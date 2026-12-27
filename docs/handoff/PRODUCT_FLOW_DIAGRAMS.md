@@ -768,7 +768,7 @@ flowchart TD
 stateDiagram-v2
   [*] --> in_production: Mark WON creates it
   in_production --> ready
-  ready --> shipped: needs tracking_ref
+  ready --> shipped
   shipped --> delivered
   in_production --> cancelled: manager or MD
   ready --> cancelled: manager or MD
@@ -777,7 +777,8 @@ stateDiagram-v2
 ```
 
 * List: `GET /v1/orders` (a salesperson: their own). Update: `PATCH /v1/deals/orders/{order_id}` `{status,
-  on_date, tracking_ref}`. The buyer is told when that is set up.
+  on_date, tracking_ref}` (the tracking number is optional, #402). WON takes the stock down, a cancel gives it back
+  (#396). The buyer is told when that is set up.
 
 ### D12. LOST, reopen, win-back
 

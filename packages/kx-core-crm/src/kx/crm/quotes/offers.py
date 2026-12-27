@@ -36,6 +36,27 @@ async def rounds_of(session: AsyncSession, version_id: uuid.UUID) -> list[Negoti
     return list((await session.execute(stmt)).scalars())
 
 
+async def asks_and_moves(
+    session: AsyncSession, deal_id: uuid.UUID, currency: str
+) -> tuple[Decimal | None, int]:
+    """27 Dec: the last price the buyer named that we answered with an offer of our own, and the price moves
+    made so far, over every version of the deal in this currency: a revised quotation never starts the
+    bargaining again."""
+    stmt = (
+        select(NegotiationRound)
+        .join(QuoteVersion, QuoteVersion.id == NegotiationRound.quote_version_id)
+        .where(NegotiationRound.deal_id == deal_id, QuoteVersion.currency == currency)
+        .order_by(NegotiationRound.round_no)
+    )
+    rounds = list((await session.execute(stmt)).scalars())
+    asks = [
+        r.buyer_ask_unit_price
+        for r in rounds
+        if r.verdict in ("concession", "within_range") and r.buyer_ask_unit_price is not None
+    ]
+    return (asks[-1] if asks else None), sum(1 for r in rounds if r.traded_for is not None)
+
+
 def quantity_traded(rounds: Sequence[NegotiationRound], line: QuoteLine) -> Decimal:
     """The quantity the terms are for: the quotation's, or more when the buyer traded or accepted more (an
     accepted larger quantity in the same tier is the buyer's order, 4 Dec audit)."""

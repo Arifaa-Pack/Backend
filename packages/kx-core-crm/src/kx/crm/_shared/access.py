@@ -28,12 +28,11 @@ def _mine(p: Principal, deal: Deal, covering: uuid.UUID | None) -> bool:
 
 
 def _not_yours(deal: Deal) -> Forbidden:
-    """19 Dec final live test: a NEW deal has no salesperson until it is qualified (assignment, §9), and the
-    refusal said "assigned to another salesperson"; it now says why, with a reason a screen can use."""
+    """19 Dec final live test: a deal nobody has yet said "assigned to another salesperson"; it now says why,
+    with a reason a screen can use (27 Dec: only an older deal; a new one has its salesperson at once)."""
     if deal.owner_user_id is None:
         return Forbidden(
-            "this deal has no salesperson yet: it is assigned when it is qualified; the manager or the MD "
-            "can open it now",
+            "this deal has no salesperson yet: the manager or the MD can open it, or give it to you",
             reason="not_assigned",
         )
     return Forbidden("this deal is assigned to another salesperson", reason="other_salesperson")

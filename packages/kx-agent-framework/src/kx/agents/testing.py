@@ -62,8 +62,8 @@ from kx.core.identity import recipient_hash
 
 # #229 (16 Dec): the line the first reply of a conversation gets when it does not say it is the AI assistant
 # (AgentService's default company name; the app passes the real one)
-INTRO: Final = "I'm the company's AI assistant."
-INTRO_AR: Final = "أنا المساعد الذكي لشركة the company."
+INTRO: Final = "I'm Zara, the company's AI assistant!"
+INTRO_AR: Final = "أنا زارا، المساعدة الذكية لشركة the company!"
 
 
 class ScriptedChatModel(BaseChatModel):
@@ -255,7 +255,7 @@ class FakeCrmGateway:
         self.verdicts = list(verdicts)
         self.secret_unit_cost = Decimal("0.1234")  # never part of any DTO
         self.calls: list[tuple[str, Any]] = []
-        self.asks: list[tuple[Decimal, Decimal | None]] = []  # (price, quantity) each counter reached the CRM
+        self.asks: list[tuple[Decimal | None, Decimal | None]] = []  # (price, quantity) as the CRM got them
         self.english: dict[int, str] = {}  # #323: the English saved per timeline line
         self.bases: list[str | None] = []  # D67: what each counter was tied to
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
@@ -268,6 +268,7 @@ class FakeCrmGateway:
         # #179: what the contact check shows next (once: as the CRM, the same details are never shown twice)
         self.check: ContactCheckView = ContactCheckView()
         self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_whatsapp answers
+        self.email_copy: QuoteEmailCopy = "on_approval"  # #148: what quote_by_email_too answers
         self.enquiries = BuyerEnquiries()  # #365: the list a Telegram link shows
         self.changes: list[OrderChange] = []  # #368: what the buyer wants changed on the quotation
         self.change_results: list[OrderChangeResult] = []  # what the CRM answers, in order (default: ask)
@@ -438,12 +439,12 @@ class FakeCrmGateway:
 
     async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
         self.calls.append(("quote_by_email_too", None))
-        return "on_approval"
+        return self.email_copy
 
     async def evaluate_counter(
         self,
         deal_id: uuid.UUID,
-        ask_unit_price: Decimal,
+        ask_unit_price: Decimal | None,
         ask_quantity: Decimal | None,
         channel: Channel,
         basis: str | None = None,
@@ -461,6 +462,8 @@ class FakeCrmGateway:
                 offer_unit_price=None,
                 currency=self.deal.currency,
                 concessions_left=0,
+                # as kx.crm does: the manager is still deciding the last price
+                reason="open_request" if self.deal.open_request == "special_price" else "below_range",
             )
         )
         if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:  # as kx.crm does: an open request (D65)

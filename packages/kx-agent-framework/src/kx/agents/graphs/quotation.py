@@ -16,6 +16,7 @@ from langgraph.runtime import Runtime
 from langgraph.types import Checkpointer, interrupt
 
 from kx.agents.graphs.compose import compose
+from kx.agents.guard.text import few_emojis
 from kx.agents.llm.service import ModelSet
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.next_step import channel_chosen
@@ -28,10 +29,20 @@ COVER_NOTE = (
     "language, that invites them to tell us more about their plans (regular orders, a bigger volume) so the "
     "offer fits them. It only hints (#27): never say 'open to discuss', 'negotiable' or that the price can "
     "come down. Sound natural and personal, never like a template. No numbers, prices or percentages. "
+    # live check, 27 Dec: "Thank you for your patience while we prepare your quotation!" came WITH the PDF
+    "The buyer reads it together with the finished quotation, so write only that invitation and nothing "
+    "about the quotation itself: not that it is ready, on its way, being prepared or reviewed, and no thanks "
+    "for waiting. No emoji. Like this: 'If you order for more than one shop, tell us your plans and we shape "
+    "the offer around them.' "
     "Never mention a discount, delivery date, payment or advance."
 )
 
 log = get_logger(__name__)
+
+
+def cover_line(text: str) -> str:
+    """The AI's line for the quotation message, without an emoji (27 Dec: none in a quotation or an email)."""
+    return few_emojis(text, "email").strip()
 
 
 class QuotationState(TypedDict, total=False):
@@ -81,7 +92,7 @@ def build_quotation_graph(
             log.info("quote.request_already_open", reason=exc.extra.get("reason"))
         # D9 / §11.4: the natural "open to discuss" line for the quote message (never the PDF). Written per
         # buyer so it varies; the guard allows no amount at all; the salesperson sees it before approving.
-        cover = await compose(models, ctx, "", COVER_NOTE, ())
+        cover = cover_line(await compose(models, ctx, "", COVER_NOTE, ()))
         if not ctx.log.blocked:
             await ctx.gateway.set_cover_note(ctx.deal_id, cover, ctx.spec.role)
         return {"reply": await compose(models, ctx, state.get("text", ""), _waiting(ctx), ())}

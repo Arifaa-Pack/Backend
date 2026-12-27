@@ -273,7 +273,7 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
         ],
     )
     assert reply == (  # #150 / #250 (16 Dec): the fixed sentence, then the AI's own question
-        "Good question — I've passed this to Sara from our sales team. You'll get an updated quotation "
+        "Sure! I've passed this to Sara from our sales team. You'll get an updated quotation "
         "within 4 working hours. Is the 5 days for the first delivery only?"
     )
     (cr,) = await w.sql("SELECT id, fields FROM crm.change_requests WHERE deal_id = :d", d=deal)
@@ -381,13 +381,13 @@ async def test_scenario_6_the_salesperson_does_not_respond(world: World) -> None
 async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
     w = world
     await setting(w, "assignment.rules", ["language"])
-    await setting(w, "quote.currency_by_country", {"SA": "SAR"})
+    await setting(w, "quote.currency_by_country", {"SA": "USD"})
     async with w.dbs.transaction(CRM) as s:
-        if await s.get(m.FxRate, ("SAR", w.now.date().replace(month=1, day=1))) is None:
+        if await s.get(m.FxRate, ("USD", w.now.date().replace(month=1, day=1))) is None:
             s.add(
                 m.FxRate(
-                    currency="SAR",
-                    rate_to_aed=D("0.9793"),
+                    currency="USD",
+                    rate_to_aed=D("3.6725"),
                     as_of=w.now.date().replace(month=1, day=1),
                     source="test",
                 )
@@ -422,12 +422,12 @@ async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
         assert reply and "عرض السعر" in reply
         await decide(w, deal_id, SARA)
         msg = w.buyer_messages()[-1]
-        assert msg.body and msg.body.startswith("مرحباً") and "SAR" in msg.body
+        assert msg.body and msg.body.startswith("مرحباً") and "USD" in msg.body
         (v,) = await w.sql(
             "SELECT currency, fx_rate FROM crm.quote_versions v JOIN crm.quotes q ON q.id = v.quote_id WHERE q.deal_id = :d",
             d=deal_id,
         )
-        assert (v[0], v[1]) == ("SAR", D("0.97930000"))  # prices in SAR at the printed FX rate
+        assert (v[0], v[1]) == ("USD", D("3.67250000"))  # prices in USD at the printed FX rate
     finally:
         await setting(w, "assignment.rules", [])
         await setting(w, "quote.currency_by_country", {})

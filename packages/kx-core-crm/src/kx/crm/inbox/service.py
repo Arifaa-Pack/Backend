@@ -123,7 +123,8 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
         .join(QuoteVersion, QuoteVersion.id == Approval.quote_version_id)
         .join(Quote, Quote.id == QuoteVersion.quote_id)
         .join(Deal, Deal.id == Quote.deal_id)
-        .where(Approval.status.in_(approvals.OPEN))
+        # 27 Dec: nobody works on a deleted deal; its open work comes back when it is restored
+        .where(Approval.status.in_(approvals.OPEN), Deal.deleted_at.is_(None))
     )
     if who is not None:
         stmt = stmt.where(Approval.assigned_user_id.in_(who))
@@ -145,7 +146,7 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
     cr_stmt = (
         select(ChangeRequest, Deal.number)
         .join(Deal, Deal.id == ChangeRequest.deal_id)
-        .where(ChangeRequest.status.in_(change_requests.OPEN))
+        .where(ChangeRequest.status.in_(change_requests.OPEN), Deal.deleted_at.is_(None))
     )
     if who is not None:
         cr_stmt = cr_stmt.where(ChangeRequest.assigned_to.in_(who))
@@ -167,7 +168,7 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
     t_stmt = (
         select(Task, Deal.number)
         .join(Deal, Deal.id == Task.deal_id)
-        .where(Task.status == "open", Task.kind.in_(tuple(_TASKS)))
+        .where(Task.status == "open", Task.kind.in_(tuple(_TASKS)), Deal.deleted_at.is_(None))
     )
     if who is not None:
         t_stmt = t_stmt.where(Task.assigned_user_id.in_(who))
@@ -200,7 +201,7 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
     m_stmt = (
         select(TimelineEvent, Deal.number)
         .join(Deal, Deal.id == TimelineEvent.deal_id)
-        .where(TimelineEvent.kind == "message_in", or_(off, taken))
+        .where(TimelineEvent.kind == "message_in", or_(off, taken), Deal.deleted_at.is_(None))
         .order_by(TimelineEvent.at.desc())
     )
     if who is not None:
@@ -221,6 +222,7 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
         .where(
             TimelineEvent.kind == "message_in_unverified",
             TimelineEvent.at >= now - timedelta(days=UNVERIFIED_DAYS),
+            Deal.deleted_at.is_(None),
         )
         .order_by(TimelineEvent.at.desc())
     )

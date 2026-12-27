@@ -14,10 +14,11 @@ from test_telegram_agents_db import telegram_message, wired
 
 from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Conversation, Turn
+from kx.agents.runtime import service as runtime
 from kx.agents.testing import FakeCrmGateway, make_deal
 from kx.core import events as ev
 from kx.core.contracts import DealStage
-from kx.core.event_payloads import StaffReplied, make_event
+from kx.core.event_payloads import ChangeRequestClosed, StaffReplied, make_event
 from kx.core.settings import LogicalDb
 
 pytestmark = pytest.mark.db
@@ -50,3 +51,35 @@ async def test_a_staff_reply_joins_the_ai_conversation_on_that_channel_only(data
     assert [t for t in turns if t.speaker == "human"] == [("human", STAFF)]
     last = history.messages[-1]
     assert isinstance(last, AIMessage) and (last.content, last.name) == (STAFF, "staff")
+
+
+async def test_the_teams_answer_is_written_with_the_chat_and_kept_in_it(
+    databases: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """27 Dec (live check): the answer asked "Shall I note the delivery to Ajman?" of a buyer who had said so,
+    and the AI's next reply did not know that it had been given."""
+    deal = make_deal(DealStage.QUALIFIED)
+    handlers, _, _ = wired(databases, FakeCrmGateway(deal), "Noted. Which size do you need?")
+    assert await handlers.dispatch(telegram_message(deal.deal_id, "Deliver to Ajman. Is it halal?"))
+    seen: list[str] = []
+
+    async def compose(_models: Any, ctx: Any, *_: Any, **__: Any) -> str:
+        seen.append(ctx.chat_so_far)
+        return "Yes, our factory is halal certified."
+
+    monkeypatch.setattr(runtime, "compose", compose)
+    closed = ChangeRequestClosed(
+        deal_ref=deal.deal_id,
+        change_request_ref=uuid.uuid4(),
+        status="resolved",
+        question="Is it halal?",
+        answer="Yes",
+    )
+    event = make_event(ev.CHANGE_REQUEST_CLOSED, "change_request", closed.change_request_ref, closed)
+    assert await handlers.dispatch(event)
+    assert "Buyer: Deliver to Ajman. Is it halal?" in seen[0]
+    async with databases.transaction(AGENTS) as s:
+        conv = await TurnStore.conversation_on(s, deal.deal_id, "telegram")
+        assert conv is not None
+        last = (await TurnStore().history(s, conv)).messages[-1]
+    assert isinstance(last, AIMessage) and last.content == "Yes, our factory is halal certified."

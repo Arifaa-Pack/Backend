@@ -2,8 +2,9 @@
 saved, and close empty ones after 30 days."
 
 Every chat needs a deal row before the AI reads its first message, so a visitor who only said hello leaves an
-empty one. It is hidden (`service.only_a_visit`); here the daily job closes it once nothing happened on it
-for 30 days. A visitor who comes back later simply gets a new one."""
+empty one. It is in the Visitors list (`service.only_a_visit`), or on the board once there is a name or a
+contact detail (27 Dec); here the daily job closes it once nothing happened on it for 30 days. A visitor who
+comes back later simply gets a new one."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core.contracts import DealStage
 from kx.core.logging import get_logger
 from kx.crm._shared.journal import Actor
-from kx.crm.deals.service import move_stage, only_a_visit
+from kx.crm.deals.service import asked_for_nothing, move_stage
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Deal, TimelineEvent
 
@@ -37,7 +38,7 @@ async def close_empty(session: AsyncSession, deps: CrmDeps) -> int:
             Deal.stage == DealStage.NEW.value,
             Deal.created_at < since,
             Deal.deleted_at.is_(None),
-            only_a_visit(),
+            asked_for_nothing(),
             ~exists().where(TimelineEvent.deal_id == Deal.id, TimelineEvent.at >= since),
         )
         .order_by(Deal.created_at)

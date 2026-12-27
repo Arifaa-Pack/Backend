@@ -16,12 +16,12 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Final
 
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Request
 
 from kx.core.errors import Forbidden, Unauthorized
 from kx.core.logging import bind_ids
@@ -218,12 +218,33 @@ def _get_verifier(settings: Annotated[CoreSettings, Depends(get_settings)]) -> J
 
 
 async def current_principal(
+    request: Request,
     authorization: Annotated[str | None, Header()] = None,
     verifier: JwtVerifier = Depends(_get_verifier),
 ) -> Principal:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise Unauthorized("missing bearer token", cause="no_bearer_token")
-    return _who(verifier.verify(authorization.split(" ", 1)[1]))
+    p = _who(verifier.verify(authorization.split(" ", 1)[1]))
+    if p.is_human:  # 27 Dec: a refusal then says why and how to fix it (kx.core.errors.problem_response)
+        request.state.staff = described(p)
+    return p
+
+
+# how a refusal names the people of each role (27 Dec, Hamthan: "requires role manager" explained nothing)
+_ROLE_WORDS: Final[dict[Role, str]] = {
+    Role.MD: "the MD",
+    Role.MANAGER: "a manager",
+    Role.ADMIN: "an administrator",
+    Role.SALES: "a salesperson",
+    Role.CONTENT_EDITOR: "a content editor",
+    Role.SERVICE: "a service",
+}
+
+
+def described(p: Principal) -> str:
+    """ "Rizwan (salesperson)": who is signed in, as an error names them."""
+    role = _ROLE_WORDS[p.role].split(" ", 1)[1]
+    return f"{p.name} ({role})" if p.name else role
 
 
 def _who(p: Principal) -> Principal:
@@ -246,11 +267,16 @@ def bearer_principal(authorization: str | None, verifier: JwtVerifier) -> Princi
 
 
 def _role_refused(p: Principal, roles: tuple[Role, ...]) -> Forbidden:
+    """27 Dec (Hamthan): who is signed in, who may do this, and what to do, in the answer itself."""
+    # the MD holds every role (D70), named last
+    allowed = [_ROLE_WORDS[r] for r in dict.fromkeys((*(r for r in roles if r is not Role.MD), Role.MD))]
+    who = ", ".join(allowed[:-1]) + (" or " if len(allowed) > 1 else "") + allowed[-1]
     need = " or ".join(r.value for r in roles)
     return Forbidden(
-        f"requires role {need}",
+        f"Only {who} can do this. You are signed in as {described(p)}.",
         cause=f"role_not_allowed (signed in as {p.role.value}, needs {need})",
-        fix=f"sign in as a {need} user; the user signed in now is a {p.role.value}",
+        fix=f"ask {who} to do it, or sign in with such an account",
+        reason="role_not_allowed",
     )
 
 

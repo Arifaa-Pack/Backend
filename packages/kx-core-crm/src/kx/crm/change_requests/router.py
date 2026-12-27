@@ -18,6 +18,7 @@ from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm._shared.schemas import (
     AnswerIn,
+    AskManagerIn,
     ChangeRequestOut,
     DeclineIn,
     QuoteEditsIn,
@@ -69,6 +70,8 @@ class RequestFilter:
         )
 
     def apply[S: Select[Any]](self, stmt: S, p: Principal) -> S:
+        # 27 Dec: the cards of a deleted deal wait with it (they come back when it is restored)
+        stmt = stmt.where(ChangeRequest.deal_id.in_(select(Deal.id).where(Deal.deleted_at.is_(None))))
         if self.deal_id is not None:
             stmt = stmt.where(ChangeRequest.deal_id == self.deal_id)
         if self.type is not None:
@@ -160,9 +163,20 @@ def router(ctx: ApiContext) -> APIRouter:
     async def answer(cr_id: uuid.UUID, body: AnswerIn, s: Session, p: Staff) -> ChangeRequestOut:
         """#376: answer the buyer's question (a card of type `question`, or any request that needs no new
         quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is
-        resolved. 422 `price_in_answer`: a price goes on a quotation."""
+        resolved. 422 `price_in_answer`: a price goes on a quotation. 422 `needs_revision` (27 Dec): a price,
+        quantity or product request ends with "Revise quote" or "Decline". 422 `not_in_catalogue` (27 Dec):
+        the answer names an item code that is not for sale in the catalogue (`fields`: the codes)."""
         return ChangeRequestOut.model_validate(
             await change_requests.answer(s, deps, cr_id, body.answer, p, tell_buyer=body.tell_buyer)
+        )
+
+    @r.post("/{cr_id}/ask-manager", response_model=ChangeRequestOut)
+    async def ask_manager(cr_id: uuid.UUID, body: AskManagerIn, s: Session, p: Staff) -> ChangeRequestOut:
+        """27 Dec: the salesperson asks the manager for help on an open request (otherwise the manager hears
+        of it after 2 working hours without an answer). The card stays open; either of them answers, revises
+        or declines it. 409 `already_escalated`: the manager was told already."""
+        return ChangeRequestOut.model_validate(
+            await change_requests.ask_manager(s, deps, cr_id, body.note, p)
         )
 
     @r.post("/{cr_id}/decline", response_model=ChangeRequestOut)

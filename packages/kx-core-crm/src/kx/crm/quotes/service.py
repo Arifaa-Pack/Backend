@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
 from kx.core.contracts import ChangeField, DealStage
+from kx.core.currencies import QUOTE_CURRENCIES, STANDARD
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
@@ -37,6 +38,7 @@ from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
     Approval,
+    ChangeRequest,
     Deal,
     DealRequirement,
     Product,
@@ -608,10 +610,10 @@ async def _request_list_quote(
     """v1 (D6, §11.1): every line at its tier's list price, converted at the day's FX, VAT by country. #368:
     a change the buyer confirmed keeps the price they already have in the same tier. Returns the version and
     whether a kept price is below the minimum (the manager approves it first, D3)."""
-    currency = plan.currency or s.quote_currency(reqs[0].delivery_country, "AED")
+    currency = plan.currency or s.quote_currency(reqs[0].delivery_country, deal.currency)
     try:
         fx, fx_date = await fx_with_date(session, currency, now.date())
-    except RuleViolation:  # #6: no stored rate for that currency yet: the central currency, never a guess
+    except RuleViolation:  # no stored rate yet: AED, never a guess
         currency, (fx, fx_date) = "AED", (Decimal(1), None)
     deal.currency = currency
     inputs = [await list_pricing_inputs(session, r, quote_fx=fx, now=now) for r in reqs]
@@ -850,6 +852,12 @@ async def create_final_version(
             drafts.append(DraftLine(pl, cost=snap))
             continue
         tier_snap = None if tier is None else QuoteLineTier(**{c: getattr(tier, c) for c in _TIER_COLS})
+        if tier_snap is not None and qty != line.quantity and line.product_id is not None:
+            # 27 Dec: a larger quantity is agreed inside the range of its own price tier
+            own = await _tier_snapshot(
+                session, line.product_id, qty, line.pieces_per_unit, fx=issued.fx_rate_to_aed, s=s, now=now
+            )
+            tier_snap = own or tier_snap
         drafts.append(
             DraftLine(
                 LineValues(
@@ -1139,6 +1147,20 @@ async def warn_catalogue_gap(
     return True
 
 
+async def _already_asked(session: AsyncSession, deal_id: uuid.UUID, why: str) -> bool:
+    """One open card per reason, as for the "Pricing needed" task. Live check 27 Dec: the AI asked for the
+    quotation, the step after "qualified" asked for it again two seconds later, and the salesperson got the
+    same card and the same alert twice. The deal lock serialises the two."""
+    await deal_svc.get_deal(session, deal_id, lock=True)
+    same = select(ChangeRequest.id).where(
+        ChangeRequest.deal_id == deal_id,
+        ChangeRequest.type == "quantity",
+        ChangeRequest.buyer_text == why[:4000],
+        ChangeRequest.status.in_(change_requests.OPEN),
+    )
+    return await session.scalar(same.limit(1)) is not None
+
+
 async def draft_first_quote(
     session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor
 ) -> QuoteVersion | None:
@@ -1159,6 +1181,8 @@ async def draft_first_quote(
     except QuantityOutsideTiers as exc:
         log.info("quote.needs_person", why=str(exc.extra.get("reason") or "quantity_outside_tiers"))
         await warn_catalogue_gap(session, deps, deal_id, exc, actor)  # #206: tiers that do not cover it
+        if await _already_asked(session, deal_id, str(exc)):
+            return None
         reqs = await deal_svc.requirements_of(session, deal_id)
         req = reqs[0] if reqs else None
         # #362: the line counts units for an item sold in packs: "6 units (3,000 pcs)", else "3,000 pcs"
@@ -1174,6 +1198,7 @@ async def draft_first_quote(
             type="quantity",
             buyer_text=str(exc),
             fields=(ChangeField(field="quantity", requested=asked),),
+            by_system=True,
             actor=actor,
         )
     return None
@@ -1417,11 +1442,17 @@ async def revise_quote(
     assert quote is not None
     waiting_for_manager = plan.into is not None and await _open_kind(session, plan.into.id) == "special_price"
     currency, fx, fx_date = base.currency, base.fx_rate_to_aed, base.fx_rate_date
+    if base.currency not in QUOTE_CURRENCIES and not edits.currency:  # issued before 27 Dec
+        edits = replace(edits, currency=STANDARD)
     if edits.currency and edits.currency.upper() != base.currency:
         # The buyer asked for another currency (live test 18 Nov: "can you share me in the usd"). Before,
         # the quote currency followed the delivery country only, so staff could not do it. Prices typed
         # with the edit are in the new currency; the others convert at today's rate; tiers are re-read.
         currency = edits.currency.upper()
+        if currency not in QUOTE_CURRENCIES:
+            raise RuleViolation(
+                f"a quotation is in AED or USD; {currency} is not one of them", reason="currency"
+            )
         fx, fx_date = await fx_with_date(session, currency, now.date())
         deal.currency = currency
     based = await tiers_of(session, base.id)

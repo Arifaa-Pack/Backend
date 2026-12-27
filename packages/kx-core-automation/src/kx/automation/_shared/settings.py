@@ -190,6 +190,7 @@ class AutomationSettings(BaseSettings):
     http_timeout_seconds: float = 15.0
     company_name: str = ""  # shown in buyer messages ("You're unsubscribed from <company> messages")
     public_base_url: str = "http://localhost:8000"  # https://api.<domain>: callbacks and unsubscribe links
+    crm_url: str | None = None  # 27 Dec: https://crm.<domain>: "Open the deal" in a staff alert
     # #144 (16 Dec): check an email's domain for mail servers (MX) before sending; a local test stack whose
     # buyers have made-up domains sets KX_AUTO_EMAIL_MX_CHECK=false
     email_mx_check: bool = True

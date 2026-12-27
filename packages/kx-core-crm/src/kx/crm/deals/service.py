@@ -298,22 +298,32 @@ def has_product() -> ColumnElement[bool]:
     return line.correlate(Deal)  # also inside a query that reads the lines itself (the reports)
 
 
-def only_a_visit() -> ColumnElement[bool]:
-    """#367 (26 Dec, Hamthan: "hide orders without a product from the pipeline"): a chat opened it, nobody
-    named a product and nobody works on it. Not in the pipeline or the counts, and closed after 30 days
-    (`empty_deals`). A deal with a salesperson (the enquiry form, one entered by hand), with an open task
-    (the buyer asked for a person) or with a card nobody has closed (the buyer's question, #376) is work, so
-    it always shows."""
+WEB_FORM: Final = "web_form"  # the deal source of the website's enquiry desk (CT-01)
+_MANUAL: Final = "manual"  # a deal staff entered by hand (#103)
+
+
+def asked_for_nothing() -> ColumnElement[bool]:
+    """#367 (26 Dec, Hamthan): a chat opened it and nobody named a product. The enquiry form, a deal entered
+    by hand, an open task (the buyer asked for a person) and a card nobody has closed (the buyer's question,
+    #376) are work. Quiet for 30 days, it is closed (`empty_deals`)."""
     card = exists().where(ChangeRequest.deal_id == Deal.id, ChangeRequest.status.in_(("open", "in_progress")))
     return and_(
-        Deal.owner_user_id.is_(None),
+        Deal.source.not_in((WEB_FORM, _MANUAL)),
         ~has_product(),
         ~exists().where(Task.deal_id == Deal.id, Task.status == "open").correlate(Deal),
         ~card.correlate(Deal),
     )
 
 
-WEB_FORM: Final = "web_form"  # the deal source of the website's enquiry desk (CT-01)
+def only_a_visit() -> ColumnElement[bool]:
+    """27 Dec (Hamthan): every chat is in the CRM from its first message ("even hi"), in the Visitors list. It
+    moves to the board, the pipeline and the counts once there is a name, a product or a contact detail, or
+    work on it; the salesperson, chosen at the first message, is told then (`assignment.alert_when_known`)."""
+    details = (Contact.full_name, Contact.phone_e164, Contact.whatsapp_e164, Contact.email)
+    known = exists().where(
+        Contact.id == Deal.primary_contact_id, or_(*(detail.is_not(None) for detail in details))
+    )
+    return and_(Deal.owner_alerted_at.is_(None), asked_for_nothing(), ~known.correlate(Deal))
 
 
 async def open_web_enquiry(session: AsyncSession, visitor_ref: uuid.UUID, actor: Actor) -> Deal:
@@ -407,6 +417,7 @@ async def open_deal_for_product(
     contact = await contact_of(session, from_deal)
     deal = await create_deal(session, contact, source=from_deal.source, actor=actor)
     deal.owner_user_id, deal.currency = from_deal.owner_user_id, from_deal.currency
+    deal.owner_alerted_at = from_deal.owner_alerted_at
     line = await patch_requirement(
         session, deal, first_line.model_copy(update={"same_deal": True}), actor, separate_order=separate_order
     )
@@ -516,6 +527,8 @@ async def patch_requirement(
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
     line_id = data.pop("requirement_id", None)
     same_deal = bool(data.pop("same_deal", False))
+    if (currency := data.pop("currency", None)) is not None:
+        await _quote_in(session, deal, currency, actor)
     req: DealRequirement | None
     corrected = None
     if data.pop("corrects", False) and ("product_sku" in data or "product_text" in data):
@@ -540,6 +553,31 @@ async def patch_requirement(
     return await _apply(session, deal, req, data, patch=patch, actor=actor, corrected=corrected)
 
 
+async def _quote_in(session: AsyncSession, deal: Deal, currency: str, actor: Actor) -> None:
+    """27 Dec: the buyer asked for another currency than AED and takes US dollars (or dirhams again): the
+    quotation we prepare is written in it. One already with them is changed by the salesperson."""
+    if deal.currency == currency:
+        return
+    if DealStage(deal.stage) not in (DealStage.NEW, DealStage.QUALIFIED):
+        raise RuleViolation(
+            "the buyer already has our quotation: another currency is a change request for the salesperson",
+            reason="quote_sent",
+        )
+    before, deal.currency = deal.currency, currency
+    await record(
+        session,
+        actor,
+        "deal.currency",
+        "deal",
+        deal.id,
+        before={"currency": before},
+        after={"currency": currency},
+        timeline=Timeline(
+            "deal", f"The buyer wants the quotation in {currency}", deal.id, deal.primary_contact_id
+        ),
+    )
+
+
 async def add_line(
     session: AsyncSession, deal: Deal, patch: RequirementPatch, actor: Actor
 ) -> DealRequirement:
@@ -548,7 +586,7 @@ async def add_line(
     session.add(line)
     await session.flush()
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
-    for key in ("requirement_id", "same_deal", "corrects"):
+    for key in ("requirement_id", "same_deal", "corrects", "currency"):
         data.pop(key, None)
     return await _apply(session, deal, line, data, patch=patch, actor=actor)
 
@@ -838,6 +876,8 @@ async def _apply(
                 held_pieces = pricing.in_pieces(req.quantity, req.pieces_per_unit or 1)
             req.product_id = product.id
             req.unit = product.unit
+            if not req.product_text:  # live check, 27 Dec: "a product x 12 units" in the buyer's own list
+                data.setdefault("product_text", product.name)
         # D61 (live test 20 Nov): the AI knows the website product (ac-8325) or the buyer's reference
         # (8325), not the generated ERP code; with several packings the salesperson (or product_variants)
         # picks one. Refusing it made the AI tell the buyer "8325 is not in our system" while it was on
@@ -847,8 +887,10 @@ async def _apply(
                 "product_text", f"{website.name} ({website.ref})" if website.ref else website.name
             )
             req.spec = {**req.spec, "website_product": website.cms_id}
-        elif not req.product_text:
-            data.setdefault("product_text", sku)
+        else:
+            await _refuse_not_for_sale(session, sku, actor)
+            if not req.product_text:
+                data.setdefault("product_text", sku)
     if (spec := data.pop("spec", None)) is not None:
         req.spec = {**req.spec, **spec}
     if (country := data.pop("delivery_country", None)) is not None:
@@ -1205,11 +1247,34 @@ def _product_carton(product: Product | None, size: Decimal) -> Decimal | None:
     return per if per == per.to_integral_value() and per > 0 else None
 
 
+async def _refuse_not_for_sale(session: AsyncSession, code: str, actor: Actor) -> None:
+    """27 Dec: `30CMINNER-01-ALFAS-PIECES`, a packing part of the ERP list, was offered to a buyer, and a code
+    staff typed that nothing answers to became a line nobody could quote ("not matched"). An item we do not
+    sell is refused for everyone, an unknown code for staff (a buyer's own word for a product is kept)."""
+    known = await session.scalar(select(Product.name).where(func.upper(Product.sku) == code.strip().upper()))
+    if known is not None:
+        raise RuleViolation(
+            f"{code} ({known}) is not for sale: choose an item that is on sale, or switch it on under "
+            "Catalogue > Products",
+            reason="not_for_sale",
+            fields=["product_sku"],
+        )
+    if actor.type == "user":
+        raise RuleViolation(
+            f"there is no item {code} in the catalogue: pick the item from the list, or describe the product "
+            "in words",
+            reason="unknown_item",
+            fields=["product_sku"],
+        )
+
+
 async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None, WebsiteProduct | None]:
     """The CRM product for what the AI or the buyer called it: the CRM code itself, else the one sellable ERP
     item of the website product named by its id or its reference (D61). (None, website product) when that
     product has several packings or none yet."""
-    exact = select(Product).where(Product.sku == code, Product.is_active)
+    exact = select(Product).where(
+        Product.sku == code, Product.is_active, Product.sellable, Product.deleted_at.is_(None)
+    )
     if (product := (await session.execute(exact)).scalar_one_or_none()) is not None:
         return product, None
     key = code.strip().lower()
@@ -1884,7 +1949,7 @@ async def create_manual_deal(
     contact = await find_contact(session, kind, value)
     if contact is None:
         contact = await _insert_contact(session, channel, kind, value, None)
-    deal = await create_deal(session, contact, source="manual", actor=actor)
+    deal = await create_deal(session, contact, source=_MANUAL, actor=actor)
     await patch_contact(
         session, deal, ContactPatch(name=name, phone=phone, email=email, company=company), actor
     )
@@ -1950,6 +2015,30 @@ async def products_of(session: AsyncSession, deal_ids: list[uuid.UUID]) -> dict[
         if label := (name or text or "").strip():
             out.setdefault(deal_id, []).append(label)
     return out
+
+
+async def last_words(session: AsyncSession, deal_ids: list[uuid.UUID]) -> dict[uuid.UUID, dict[str, Any]]:
+    """27 Dec: the Visitors list shows what each visitor wrote last, when, and how many messages they sent (a
+    chat that said only "hi" has nothing else to show). One query a page."""
+    if not deal_ids:
+        return {}
+    of_deal = TimelineEvent.deal_id
+    rows = await session.execute(
+        select(
+            of_deal,
+            TimelineEvent.summary,
+            TimelineEvent.at,
+            func.count().over(partition_by=of_deal),
+        )
+        .where(of_deal.in_(deal_ids), TimelineEvent.kind == "message_in")
+        .distinct(of_deal)
+        .order_by(of_deal, TimelineEvent.at.desc(), TimelineEvent.id.desc())
+    )
+    return {
+        deal_id: {"last_message": text[:300], "last_message_at": at, "messages": count}
+        for deal_id, text, at, count in rows.tuples()
+        if deal_id is not None
+    }
 
 
 async def stage_facts(session: AsyncSession, deal: Deal, targets: tuple[DealStage, ...]) -> StageFacts:

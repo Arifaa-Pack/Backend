@@ -280,8 +280,8 @@ async def test_an_approved_quotation_the_window_stopped_goes_by_email_once(
     databases: Databases, deps: CrmDeps
 ) -> None:
     deal_id = await sara_deal(databases, deps)
-    email = await email_of(databases, deps, deal_id)  # typed in the chat: no copy of its own (19 Dec)
     await decide(databases, deps, deal_id, SARA)
+    email = await email_of(databases, deps, deal_id)  # typed after the approval: no copy of its own (27 Dec)
     (approved,) = await outbox(databases, ev.QUOTE_APPROVED, deal_id)
     assert await resend(databases, deps, held(approved))
     (copy,) = await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id)
@@ -304,12 +304,13 @@ async def test_an_approved_quotation_the_window_stopped_goes_by_email_once(
 async def test_a_quotation_already_copied_by_email_is_not_sent_there_again(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """19 Dec: a buyer who asked for it gets every chat quotation by email as well. The fallback used to send
-    the same quotation a second time."""
+    """19 Dec: a buyer whose email is confirmed gets every chat quotation by email as well. The fallback used
+    to send the same quotation a second time."""
     deal_id = await sara_deal(databases, deps)
     await email_of(databases, deps, deal_id)
-    async with databases.transaction(CRM) as s:
-        await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values(quote_also_email=True))
+    gw = CrmGatewayImpl(databases, deps)
+    await gw.contact_check(deal_id, AiRole.CONTACT_CAPTURE)
+    await gw.confirm_contact(deal_id, (), AiRole.CONTACT_CAPTURE)
     approved = await approve_and_send(databases, deps, deal_id, SARA)
     assert len(await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id)) == 1  # its own copy
     assert await resend(databases, deps, not_delivered(approved))  # D32: ten minutes, not delivered

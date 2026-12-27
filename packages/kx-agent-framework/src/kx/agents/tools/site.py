@@ -208,11 +208,12 @@ def unit_size(v: VariantView) -> Decimal:
 
 def _unit_words(v: VariantView) -> str:
     """4 Dec (the owner): the item is sold in its ERP unit (column D of the stock list). `1*1000 PCS` is ONE
-    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later. #363 (26
-    Dec): foil by weight (`1*1.500 KG`) is spoken as rolls and kg, and priced per kg."""
+    unit of 1,000 pieces, never "a carton": cartons are only the shipping packing, agreed later. #363, 27 Dec
+    (Hamthan): foil by weight (`1*1.500 KG`) is spoken in kg only and priced per kg; the roll's weight is only
+    for a buyer who counts in rolls."""
     size = unit_size(v)
     if v.unit == "kg" and size != 1:
-        return f"sold by weight, in rolls of {num(size)} kg (priced per kg)"
+        return f"sold by weight, in kg (a buyer who counts in rolls: 1 roll = {num(size)} kg; you say kg)"
     if size > 1:
         return f"sold by the unit: 1 unit = {v.packing} ({num(size)} {v.unit})"
     return f"sold by the {'kg' if v.unit == 'kg' else 'piece'} ({v.packing or v.unit})"
@@ -245,15 +246,17 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
         "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
-        "1,000 pieces; for an item sold by weight: how many rolls, or how many kg?). Save it with "
-        "update_requirement exactly as the buyer said it: units = the number of units or rolls; quantity "
+        "1,000 pieces; for foil, sold by weight: how many kg?). Save it with "
+        "update_requirement exactly as the buyer said it: units = the number of units (or rolls); quantity "
         "with unit pcs, kg or cartons when they said pieces, kg or cartons (#372: the CRM counts it and its "
         "answer has the figures to say; never do the sum yourself). Never call a unit a carton "
         "and never bring up cartons yourself: cartons are only the shipping packing, after the units are "
         "agreed (shipping_cartons)."
         "\nSave each item the buyer asked for with update_requirement, product_sku = its item code (the code "
-        "is for the tool only: never say it to the buyer). Never add an item the buyer did not ask for, such "
-        "as the lid: you may ask once whether they need it. Never state or estimate a price; the quotation "
+        "is for the tool only: never say it to the buyer). Never add an item the buyer did not agree to. "
+        "When a container's matching lid is listed, it is an item of its own with its own price, never "
+        "included with the container: ask whether to add it, at most twice in a conversation, "
+        "never again after a no. Never state or estimate a price; the quotation "
         "has it. Never mention a stock level or a brand: say only that Arifa can supply it, or that it is "
         "made to order."
     )
@@ -317,8 +320,9 @@ async def _ask(ctx: AgentContext, kind: Literal["product", "manufacturing"], que
 
 @tool
 async def ask_product_specialist(question: str, runtime: Runtime) -> str:
-    """Ask the product specialist (sizes, capacities, packing, which product fits which food or use). You
-    may ask both specialists at once for a mixed question."""
+    """Ask the product specialist (sizes, capacities, packing, which product fits which food or use). Only
+    about what the buyer asks in the message you answer now, never again about something you already answered
+    in this conversation. You may ask both specialists at once for a mixed question."""
     return await _ask(runtime.context, "product", question)
 
 

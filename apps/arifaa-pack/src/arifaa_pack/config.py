@@ -91,7 +91,7 @@ class AppSettings(BaseSettings):
     web_turn_seconds: float = 25.0  # #243 (16 Dec): a website turn stops waiting after this
     # 19 Nov: a WhatsApp or email message's AI turn waits this long for the buyer's next quick message and
     # answers them together (website chat is not merged); 0 = one turn per message
-    reply_merge_seconds: float = Field(default=8.0, ge=0, le=60)
+    reply_merge_seconds: float = Field(default=4.0, ge=0, le=60)
 
     # ---- knowledge search (D47: BGE-M3 or Qwen3 on TEI, chosen by KX_PLATFORM__EMBEDDINGS; full-text
     # fallback)

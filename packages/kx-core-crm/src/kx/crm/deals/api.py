@@ -15,6 +15,7 @@ from kx.crm._shared.surface import resolve
 if TYPE_CHECKING:
     from kx.crm.deals.followups import on_quote_sent, pause, restart_if_waiting, stop_followups
     from kx.crm.deals.identity import (
+        ask_email_again,
         buyers_by_deal,
         claim_details,
         edit_identity,
@@ -49,6 +50,7 @@ if TYPE_CHECKING:
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "BUYER_CHANNELS": "kx.crm.deals.takeover",
+    "ask_email_again": "kx.crm.deals.identity",
     "buyers_by_deal": "kx.crm.deals.identity",
     "add_note": "kx.crm.deals.service",
     "channel_state": "kx.crm.deals.takeover",
@@ -84,6 +86,7 @@ _EXPORTS: dict[str, str] = {
 __all__ = [
     "BUYER_CHANNELS",
     "add_note",
+    "ask_email_again",
     "buyers_by_deal",
     "channel_state",
     "claim_details",

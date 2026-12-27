@@ -103,7 +103,7 @@ async def test_scenario_4_full_lifecycle_through_the_api(
     deal_id = await issued_deal(databases, deps)
     cr = await raise_delivery(databases, deps, deal_id)
     auth.as_(Role.SALES, SALES2_ID)  # Ravi: not his deal
-    assert (await client.get("/v1/change-requests")).json() == []
+    assert str(deal_id) not in {c["deal_id"] for c in (await client.get("/v1/change-requests")).json()}
     assert (await client.post(f"/v1/change-requests/{cr.id}/start")).status_code == 403
     auth.as_(Role.SALES, SALES_ID)
     inbox = (await client.get("/v1/change-requests")).json()

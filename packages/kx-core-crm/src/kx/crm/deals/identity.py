@@ -129,18 +129,32 @@ async def email_trusted(session: AsyncSession, contact: Contact) -> bool:
     return bool(await session.scalar(select(wrote)))
 
 
+def ask_email_again(contact: Contact) -> bool:
+    """#406 (27 Dec): the buyer wants the quotation by email and never confirmed the address: the check may
+    show it once more. False when there is no address we may show (none, or a saved one they never typed:
+    whoever knows a buyer's phone must not read their email)."""
+    if not contact.email or "email" in _hidden(contact):
+        return False
+    shown, done = _state(contact)
+    shown.pop("email", None)
+    _keep(contact, shown, done, _hidden(contact))
+    return True
+
+
 def identified(contact: Contact) -> bool:
     """A website visitor is identified once we can reach them (a phone, WhatsApp, email or Telegram chat of
     their own); until then the board shows "Website visitor (not identified)"."""
     return bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email or contact.telegram_chat_id)
 
 
-def to_check(contact: Contact, country: str | None) -> dict[str, str]:
+def to_check(contact: Contact, country: str | None, *, email_wanted: bool = False) -> dict[str, str]:
     """The details to show now: nothing until we know the name, a phone or an email, and the country (#179);
     then each detail not confirmed yet and not already shown with this value (never twice; after a
-    correction only the changed detail)."""
+    correction only the changed detail). `email_wanted` (#148): the buyer asked for the quotation by email,
+    which goes only to a confirmed address, so the check does not wait for the name and the country."""
     details = _details(contact, country)
-    if not {"name", "country"} <= details.keys() or not {"email", "phone"} & details.keys():
+    complete = {"name", "country"} <= details.keys() and {"email", "phone"} & details.keys()
+    if not complete and not (email_wanted and "email" in details):
         return {}
     shown, done = _state(contact)
     hidden = _hidden(contact)
@@ -169,7 +183,7 @@ async def deal_country(session: AsyncSession, deal_id: uuid.UUID) -> str | None:
 async def contact_check(session: AsyncSession, deal: Deal, contact: Contact, actor: Actor) -> dict[str, str]:
     """#179: the details to show the buyer in this reply, in the order name, email, phone, country (empty:
     nothing to check now). They count as shown from here, so the same details are never shown twice."""
-    show = to_check(contact, await deal_country(session, deal.id))
+    show = to_check(contact, await deal_country(session, deal.id), email_wanted=deal.quote_also_email)
     if not show:
         return {}
     shown, done = _state(contact)

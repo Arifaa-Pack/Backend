@@ -68,7 +68,7 @@ is implemented.
 | Retention, partitions, archive | `kx.core.retention`: `prune_batches`, `ensure_month_partitions`, `drop_old_partitions`, `archive_query`; `BlobStore` protocol in `kx.core.contracts` (the S3 file store) |
 | Daily spend caps | `kx.core.spend.SpendMeter` (Redis counters; 80 % alert, 100 % degrade) |
 | Metrics | `kx.core.metrics.emit_metric` (OpenTelemetry counters / gauges; a no-op until the app installs a meter provider; exported to SigNoz) |
-| Errors → HTTP | `DomainError` subclasses (`NotFound`, `Conflict`, `Forbidden`, `Unauthorized`, `RuleViolation`, `TooManyRequests`) + `install_problem_handlers(app)`; why it happened: `cause=` / `fix=` in the log only (`kx.core.causes`: `FIXES`, `fix_for`, `explain`, `with_why`; a new cause gets a `FIXES` entry) |
+| Errors → HTTP | `DomainError` subclasses (`NotFound`, `Conflict`, `Forbidden`, `Unauthorized`, `RuleViolation`, `TooManyRequests`) + `install_problem_handlers(app)`; why it happened: `cause` / `fix` in the log and, for signed-in staff, in the answer with `signed_in_as` (#400, 27 Dec; visitors and failed sign-ins get a simple message) (`kx.core.causes`: `FIXES`, `fix_for`, `explain`, `with_why`; a new cause gets a `FIXES` entry) |
 | Auth | `current_principal`, `require_role(...)`, `require_human_mfa(...)` (approvals), `Role`, `Principal`, `TokenIssuer` (RS256 access tokens), `TokenIssuer.jwks()` (served at `/.well-known/jwks.json`) |
 | Passwords, one-time codes | `kx.core.passwords`: `hash_password` / `verify_password` (Argon2id), `totp_now` / `verify_totp` (RFC 6238), `new_numeric_code` |
 | Logging | `get_logger(__name__)`, `configure_logging`, `mask_pii`; PII is masked by a processor — don't hand-mask; Python warnings arrive as one `python.warning` line (15 Dec) |
@@ -139,8 +139,9 @@ the older rules:
 
 - **Approvals:** the MD is the master user and may act on any deal (#105); only the manager or the MD sets, approves
   or declines a special price; a salesperson may propose one (#14, #101).
-- **Pricing:** inside the list price and the minimum the AI judges how to negotiate; steps 2–3 no longer require a
-  bigger quantity (#9), but it never jumps straight to the minimum. The minimum is still never crossed.
+- **Pricing:** inside the list price and the minimum the AI negotiates alone, in one to six moves (#388, 27 Dec): it
+  counters at least once, then agrees when the buyer holds firm. The minimum is still never crossed; below it, or
+  above the largest quantity, the salesperson and the manager are alerted.
 - **Payment:** the AI, the system's messages and the quotation never mention payment or the advance; a payment
   question gets a holding line (not a change request) and the salesperson is alerted; the advance amount is optional
   in v1, required in v2 (#7).
@@ -177,7 +178,7 @@ the older rules:
   - a price **below the tier minimum** needs a manager-approved `special_price` approval.
 - **Pricing v1 = price list:**
   - per product and quantity tier, a list price (the AI quotes it) and a minimum (the AI never goes below it);
-  - at most 3 equal concession steps; steps 2–3 only for a bigger quantity;
+  - one to six price moves inside that range, no person involved (#388, 27 Dec; before: 3 equal steps); prices in AED, or USD when the buyer asks for another currency (#385);
   - cost/markup pricing, scraping and the staleness block are v2 and off by flag.
 - **The AI negotiates price only.** Product, spec, printing, quantity outside the tiers, delivery, samples and payment all become a **change request** to the salesperson. Payment is never discussed by the AI.
 - **Every AI reply passes `check_prices`** against `DealContext.allowed_prices` (the approved quote plus the ladder steps for that deal) before it is sent or spoken — **[11 Nov]** whichever model answered (Claude, a tested backup, or the safe reply). A backup that fails the guard twice gives the safe reply and a hand-over. **[19 Nov, security review M7]** `kx.agents.guard.service.PriceGuard` also fails closed on money written in words or digits split by spaces (`kx.core.price_words`), and, when the reply talks about money or quantities, on a FAST-model second opinion (`KX_APP_PRICE_SECOND_OPINION`, default on); the prompts require digits.

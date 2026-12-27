@@ -18,8 +18,8 @@ from langchain_core.tools import BaseTool
 
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.middleware import buyer_zone
-from kx.agents.runtime.next_step import channel_chosen, only_what_was_said
+from kx.agents.runtime.middleware import buyer_zone, in_the_right_year
+from kx.agents.runtime.next_step import channel_chosen, missing_for_link, only_what_was_said, stored
 from kx.agents.tools.choice import nothing_left, only_chosen
 from kx.agents.tools.enquiries import (
     SAY_FIGURES,
@@ -31,7 +31,7 @@ from kx.agents.tools.enquiries import (
     save_line,
 )
 from kx.agents.tools.order_change import change_quotation, quotation_out
-from kx.agents.tools.site import WEB_TOOLS
+from kx.agents.tools.site import WEB_TOOLS, describe_variants
 from kx.agents.tracing.service import current_trail
 from kx.core.contact_text import bad_detail, check_email
 from kx.core.contracts import (
@@ -87,13 +87,20 @@ async def get_deal_context(runtime: Runtime) -> str:
     return json.dumps(data, ensure_ascii=False)
 
 
+def _dated(ctx: AgentContext, patch: RequirementPatch, words: str) -> RequirementPatch:
+    """The line with its delivery date in the year the buyer means."""
+    return patch.model_copy(update={"needed_by": in_the_right_year(patch.needed_by, words, ctx.deal)})
+
+
 @tool
 async def update_requirement(
     requirement: RequirementPatch, runtime: Runtime, all_enquiries: bool = False
 ) -> str:
     """Save what the buyer said about a product, its quantity, application or delivery (country, city, date,
-    collect or deliver). Save a quantity exactly as they said it: the product's units (or rolls) in `units`
-    (6 units = 6 units of 1*1000 PCS); pieces, kg or cartons in `quantity` with that `unit`. The answer gives
+    collect or deliver). application: what they pack, serve or sell with it ("biryani takeaway"), saved with
+    the line also when they said it before they named a product, so nobody asks for it again. Save a quantity
+    exactly as they said it: the product's units (or rolls) in `units` (6 units = 6 units of 1*1000 PCS);
+    pieces, kg or cartons in `quantity` with that `unit`. The answer gives
     the figures we have now: say those. One line per product (#115): pass the line's requirement_id when the
     buyer talks about a product already here. A buyer who corrects the product ("actually 45 cm") is still on
     the same enquiry: its requirement_id and corrects=true. Another product they want as well is its own
@@ -112,6 +119,7 @@ async def update_requirement(
         )
     try:
         words, before = _buyer_words(runtime), _before(runtime)
+        requirement = _dated(ctx, requirement, words)
         if (told := await change_quotation(ctx, requirement, words, before)) is not None:
             return told
         saved = await save_line(ctx, requirement, all_enquiries=all_enquiries)
@@ -136,7 +144,7 @@ async def save_products(products: list[RequirementPatch], runtime: Runtime) -> s
         if which is not None:
             asks.append(which)
         if which is None or kept.product_text is not None:
-            chosen.append(kept)
+            chosen.append(_dated(ctx, kept, _buyer_words(runtime)))
     return " ".join((await save_all(ctx, chosen) if chosen else "nothing was saved.", *asks))
 
 
@@ -153,6 +161,7 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
     requirement, which = await only_chosen(ctx, requirement, runtime.state)  # #380
     if which is not None and requirement.product_text is None:
         return f"not opened. {which}"
+    requirement = _dated(ctx, requirement, _buyer_words(runtime))
     known = {d.number for d in ctx.deal.other_open_deals}
 
     async def opened_for(patch: RequirementPatch) -> uuid.UUID:
@@ -174,11 +183,16 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
             "with its details"
         )
     on_file = "; ".join(line_words(r) for r in ctx.deal.requirements)
+    tell = (
+        "Tell the buyer, in one short phrase, that this product has its own enquiry reference ID "
+        f"{ctx.deal.number}."
+        if ctx.reference_due
+        else "Do not give its enquiry reference ID yet; it is too early in the chat."
+    )
     return " ".join(
         (
             f"opened enquiry {ctx.deal.number} for this product and moved to it. On file now: {on_file}. "
-            f"{SAY_FIGURES} Tell the buyer, in one short phrase, that this product has its own enquiry "
-            f"reference ID {ctx.deal.number}, then carry on with its details.",
+            f"{SAY_FIGURES} {tell} Then carry on with its details.",
             *questions,
             *((which,) if which is not None else ()),
         )
@@ -236,13 +250,27 @@ async def shipping_cartons(
 
 
 @tool
-async def offer_telegram_link(runtime: Runtime) -> str:
+async def offer_telegram_link(runtime: Runtime, already_asked: bool = False) -> str:
     """Website chat only: the buyer wants to continue on Telegram (or to get the quotation there). Gives a
-    link for the buyer to tap: it opens our Telegram bot and joins their Telegram to this conversation."""
+    link for the buyer to tap: it opens our Telegram bot and joins their Telegram to this conversation. The
+    product, quantity, name and a phone or email come first: the answer says what is missing. already_asked:
+    true when you asked the buyer for those details before in this conversation, whatever they answered."""
     ctx = runtime.context
     url = ctx.channel_links.telegram_url(ctx.deal_id) if ctx.channel_links is not None else None
     if ctx.channel not in WEBSITE_CHANNELS or url is None:
         return "Telegram is not available here: offer WhatsApp or email instead."
+    # 27 Dec (Hamthan): the details before the link, asked once; a buyer who would rather not gets it anyway
+    if (missing := missing_for_link(ctx.deal)) and not already_asked:
+        ctx.log.link_held = True
+        return (
+            f"The link comes right after one question. Still missing: {', '.join(missing)}. Say yes to "
+            "Telegram, then ask for these in ONE friendly question, with the reason: so our team knows who "
+            "they are and nothing gets lost when the chat moves. Do not mention a link yet. When they "
+            "answer, also when they would rather not say, save what they gave and call offer_telegram_link "
+            "with already_asked true. If you asked for these before in this conversation, call it with "
+            "already_asked true now"
+        )
+    ctx.log.link_held = False
     return (
         f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens our "
         "Telegram, shows their enquiries there (this one and their earlier ones) and lets them carry on, and "
@@ -300,7 +328,7 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
         contact, dropped = only_what_was_said(contact, _buyer_words(runtime))
         if dropped:
             log.info("tool.set_contact_unsaid", dropped=",".join(dropped))
-        contact, held = _not_in_doubt(contact, ctx.confirm_value)
+        contact, held = _not_in_doubt(contact, ctx.confirm_value, ctx.deal.contact)
         if held:
             log.info("tool.set_contact_held", held=",".join(held))
     if contact.whatsapp_opt_in or contact.email_opt_in:
@@ -368,11 +396,14 @@ def _without_unreadable(contact: ContactPatch) -> tuple[ContactPatch, tuple[str,
     return contact.model_copy(update=out), tuple(asks)
 
 
-def _not_in_doubt(contact: ContactPatch, confirming: str | None) -> tuple[ContactPatch, list[str]]:
+def _not_in_doubt(
+    contact: ContactPatch, confirming: str | None, known: ContactView
+) -> tuple[ContactPatch, list[str]]:
     """WP-H7 (15 Dec): the model saved "ismail@gmial.com" as typed. On the website an email the rules doubt,
-    or the email / number the visitor is being asked to confirm, waits for their yes."""
+    or the email / number the visitor is being asked to confirm, waits for their yes. Live check, 27 Dec:
+    after that yes it is on record, and the buyer still read "your email needs your confirmation"."""
     held: dict[str, None] = {}
-    if contact.email is not None:
+    if contact.email is not None and not stored(known, "email", contact.email):
         checked = check_email(contact.email)
         if checked is None or not checked.sure or checked.value == (confirming or "").lower():
             held["email"] = None
@@ -447,13 +478,33 @@ def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
     )
 
 
+# live check, 27 Dec: "Your enquiry is qualified ... Will it be collected, or delivered?" Our
+# own word is not in this answer, so it cannot reach the buyer
+_COMPLETE: Final = (
+    "Everything needed is on file: do not ask again for the product, the quantity, the place, the date, or "
+    "whether they collect it or we deliver it."
+)
+
+
+async def _items_to_choose(ctx: AgentContext) -> str:
+    """What to do about a line without its exact catalogue item, with the items of its website product already
+    looked up (27 Dec: one round of the model less before the quotation)."""
+    open_lines = [r for r in ctx.deal.requirements if r.product_sku is None and r.spec.get("website_product")]
+    found = []
+    for r in open_lines[:3]:
+        product = str(r.spec["website_product"])
+        items = describe_variants(await ctx.gateway.product_variants(product, deal_id=ctx.deal_id))
+        found.append(f"Line {r.requirement_id}, product_variants of {product}:\n{items}")
+    return "\n".join((_PRODUCT_DETAILS, *found))
+
+
 @tool
 async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
     """Check whether the deal has everything needed for a quotation; lists what is still missing (#103).
     Every product with its quantity, and by when the buyer needs it (needed_by, #319), gives the automatic
-    quotation. Set accept_basic=true only when the buyer clearly will not give more details (no quantity, an
-    unclear product, no date after you asked once) and wants an offer anyway: a salesperson then prepares the
-    quotation by hand."""
+    quotation, which is requested here at once: the answer says where it will go. Set accept_basic=true only
+    when the buyer clearly will not give more details (no quantity, an unclear product, no date after you
+    asked once) and wants an offer anyway: a salesperson then prepares the quotation by hand."""
     ctx = runtime.context
     if ctx.channel in WEBSITE_CHANNELS:
         # WP-H2 (live website test, 15 Dec): qualifying sends the Requirement Summary to the buyer at once
@@ -465,19 +516,22 @@ async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
                 return (
                     f"Not checked yet: still missing {', '.join(f.replace('_', ' ') for f in first)}. Get "
                     "that first (one question at a time); then ask where they want the quotation."
-                    + (_PRODUCT_DETAILS if "product_details" in first else "")
+                    + (await _items_to_choose(ctx) if "product_details" in first else "")
                 )
             return ASK_CHANNEL_FIRST
     result = await ctx.gateway.try_qualify(ctx.deal_id, ctx.spec.role, accept_basic)
     if not result.qualified:
         if "product_details" in result.missing_fields:
-            return result.model_dump_json() + _PRODUCT_DETAILS
+            return result.model_dump_json() + await _items_to_choose(ctx)
         return result.model_dump_json()
     # live test 2 Dec: the buyer's "please prepare the quotation" qualified the deal in the same turn, but the
     # turn still saw the stage it started with, so no quote was requested until the buyer wrote again
     ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
-    # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer
-    return result.model_dump_json() + "\nQualified: call request_quote now."
+    # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer. 27 Dec
+    # (the reply took 17 s on Telegram): requested here, the model needs no other round for the tool
+    if ctx.deal.stage is not DealStage.QUALIFIED or "request_quote" not in ctx.spec.tools:
+        return result.model_dump_json()
+    return f"{_COMPLETE} {await _request_quotation(ctx)}"
 
 
 @tool
@@ -525,13 +579,20 @@ async def request_quote(runtime: Runtime) -> str:
     fresh = await ctx.gateway.deal_context(ctx.deal_id)
     if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(fresh):
         return ASK_CHANNEL_FIRST
+    return await _request_quotation(ctx)
+
+
+async def _request_quotation(ctx: AgentContext) -> str:
+    """Ask the CRM for the quotation, once a turn, and tell the AI what to say about it."""
+    if ctx.log.quote_requested:
+        return "The quotation is already requested in this turn; tell the buyer once and carry on."
     await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
     ctx.log.quote_requested = True
     after = await ctx.gateway.deal_context(ctx.deal_id)
     where = quote_destination(after.contact, ctx.channel)
     return (
-        f"Quotation requested; our team reviews it and then sends it once, {where}. Tell the buyer exactly "
-        "that, once. If they asked for it by email as well, call quote_by_email_too: only then may you say "
+        f"Quotation requested; our team reviews it and then sends it {where}. Tell the buyer that in a few "
+        "words. If they asked for it by email as well, call quote_by_email_too: only then may you say "
         "it also goes by email. "
         "If they want it on a different channel instead, save that with set_contact preferred_channel."
         + await _other_orders_too(ctx, after.other_open_deals)
@@ -564,7 +625,12 @@ async def _other_orders_too(ctx: AgentContext, others: tuple[OtherDeal, ...]) ->
     if done:
         text += (
             f" The buyer's other enquiries had everything too, and their quotation is requested as well: "
-            f"{'; '.join(done)}. Tell the buyer each enquiry reference ID with its product, once."
+            f"{'; '.join(done)}. Tell the buyer so, once, "
+            + (
+                "with each enquiry reference ID and its product."
+                if ctx.past_opening
+                else "naming the products."
+            )
         )
     if waiting:
         text += (
@@ -583,6 +649,11 @@ _EMAIL_COPY: Final[dict[str, str]] = {
     "already": "The quotation already went to their email. Tell them so, once.",
     "no_email": "We have no email address for them yet: ask for it and save it with set_contact, then call "
     "quote_by_email_too again. Until then never promise an email copy.",
+    # #406 (27 Dec, Hamthan): "email always gets the double confirmation, after that we send"
+    "unconfirmed": "Not sent yet: a quotation goes only to an email address the buyer has confirmed. The "
+    "address is shown to them under your reply, with the question whether it is right: do not ask it "
+    "yourself and do not repeat the address. Say in one short sentence that the email goes out as soon as "
+    "they confirm it.",
 }
 
 
@@ -598,7 +669,10 @@ async def quote_by_email_too(runtime: Runtime) -> str:
 # WP-H2 (live website test, 15 Dec): the visitor gave a phone and an email, never chose, and read "our team
 # will send it on WhatsApp"; another heard "our team will contact you" before giving any channel at all
 ASK_CHANNEL_FIRST: Final = (
-    "Not done yet: the visitor has not told us where they want the quotation. Ask ONE short question first: "
+    "Not done yet: no channel is saved for the quotation. When the visitor left the choice to us ('whatever "
+    "is easier', 'WhatsApp or email'), do not ask: save email as preferred_channel when we have their email, "
+    "else WhatsApp, tell them in a few words which one it is, and call this tool again. Otherwise ask ONE "
+    "short question first: "
     "would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact "
     "(preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram "
     "call offer_telegram_link), then call this tool again. Until then never say that our team will send, "
@@ -614,6 +688,10 @@ def quote_destination(contact: ContactView, channel: str) -> str:
     that sends it). Live Telegram test, 3 Dec: the AI told the buyer "by email", then "to your phone", while
     the CRM sent the quotation to Telegram."""
     where = contact.quote_channel
+    if contact.preferred_channel == "telegram" and where != "telegram":
+        # 27 Dec (live check: "once, by email" to a buyer who had just chosen Telegram on the website)
+        other = _QUOTE_CHANNEL_WORDS.get(where or "")
+        return "on Telegram once they open the Telegram link" + (f" (until then {other})" if other else "")
     if where in _QUOTE_CHANNEL_WORDS:
         return "here in this chat" if where == channel else _QUOTE_CHANNEL_WORDS[where]
     return "once we have a way to reach them (ask for a phone number or email)"
@@ -707,7 +785,15 @@ async def handoff_to_human(reason: str, runtime: Runtime) -> str:
         "it; never argue, never explain it away, never promise a solution. "
     )
     how = await _where_to_answer(ctx)
-    return f"{name} is alerted now. {sorry}Tell the buyer that {name} has their message. {how}"
+    # live check, 27 Dec: "I still need 20 units for Sharjah, but I am angry" was handed over, the 20 units
+    # never reached the deal, the reply said they were noted, and then we asked how many units
+    order = (
+        "If their message also names a product, a quantity, a date or a place, save it with "
+        "update_requirement now, before you answer: never say you noted something you did not save. "
+        if "update_requirement" in ctx.spec.tools
+        else ""
+    )
+    return f"{name} is alerted now. {order}{sorry}Tell the buyer that {name} has their message. {how}"
 
 
 async def _where_to_answer(ctx: AgentContext) -> str:

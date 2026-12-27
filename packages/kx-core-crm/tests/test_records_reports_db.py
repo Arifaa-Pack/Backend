@@ -53,11 +53,13 @@ async def test_fx_override_wins(api: Api, seed: Seed) -> None:
     client, auth = api
     auth.as_(Role.MANAGER, MGR_ID)
     r = await client.post(
-        "/v1/fx-rates", json={"currency": "SAR", "rate_to_aed": "0.98", "as_of": "2026-11-12"}
+        "/v1/fx-rates", json={"currency": "USD", "rate_to_aed": "3.68", "as_of": "2025-11-12"}
     )
     assert r.status_code == 201 and r.json()["source"] == "manual"
     rates = {x["currency"]: x for x in (await client.get("/v1/fx-rates")).json()}
-    assert rates["SAR"]["rate_to_aed"] == "0.98000000"
+    assert set(rates) <= {"AED", "USD"}  # 27 Dec: the only currencies a quotation is written in
+    refused = {"currency": "SAR", "rate_to_aed": "0.98", "as_of": "2025-11-12"}
+    assert (await client.post("/v1/fx-rates", json=refused)).status_code == 422
 
 
 async def test_dashboards_per_role(api: Api, seed: Seed) -> None:

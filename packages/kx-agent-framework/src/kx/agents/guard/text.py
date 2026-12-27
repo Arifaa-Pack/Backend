@@ -11,8 +11,11 @@ ends with its question when it had one.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from decimal import Decimal
 from typing import Final
+
+from kx.core.visible_text import EMOJI
 
 # a sentence and the space / line break after it (kept, so the pieces join back exactly)
 _PIECE: Final = re.compile(r".+?(?:[.!?؟。](?=\s)|\n|$)\s*", re.DOTALL)
@@ -51,14 +54,35 @@ def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str, *, add_c
     return f"{''.join(kept).rstrip()}{sep}{confirm}"
 
 
-# #295 (15 Dec, Hamthan): at most one friendly emoji in a website, WhatsApp or Telegram reply, none in an
-# email. One emoji = a pictograph with its skin tone, variation selector and zero-width-joined parts, or a
-# flag (two regional letters). A check on the AI's own reply (#304), not on the buyer's words.
-_PICTO: Final = "\u2600-\u27bf\U0001f000-\U0001faff"
-_MODS: Final = "\ufe0f\U0001f3fb-\U0001f3ff"
-EMOJI: Final = re.compile(
-    rf"[\U0001f1e6-\U0001f1ff]{{2}}|[{_PICTO}][{_MODS}]*(?:\u200d[{_PICTO}][{_MODS}]*)*"
+# 27 Dec (live test: 'The buyer just said "yes" to our question ... so I should write only ...' reached the
+# buyer): a sentence in which the model talks to itself about the buyer, its task or its instructions. A reply
+# to a buyer never needs one. A check on the AI's own words (#304), whichever model wrote them.
+_INNER: Final = re.compile(
+    r"\b(?:the|this|our) (?:buyer|user|customer|visitor)(?:'s|\u2019s)? (?:just |now |only |already |also )*"
+    r"(?:has|is|was|wants|said|says|asked|asks|agreed|agrees|confirmed|confirms|replied|message|wrote|gave|"
+    r"seems|did|does)\b"
+    r"|\bI (?:should|need to|must|have to|am supposed to|will|can)(?: now| only| just| simply)* "
+    r"(?:write|reply|respond|output|produce|generate|compose|phrase)\b"
+    r"|\b(?:my|these|the system) instructions?\b|\bsystem prompt\b|\b(?:INSTRUCTION|ALLOWED PRICES)\b"
+    r"|\bfollow-up question\b|\bfixed (?:message|sentence|line)\b",
+    re.IGNORECASE,
 )
+
+
+def without_inner_notes(text: str) -> str:
+    """The reply without the model's notes to itself; "" when nothing was meant for the buyer."""
+    if _INNER.search(text) is None:
+        return text
+    kept = "".join(p for p in pieces(text) if p.strip() and _INNER.search(p) is None).strip()
+    for mark in ('"', "\u201c", "\u201d"):  # 'so I should write only: "Great! Which city?"'
+        if kept.count(mark) == 1:
+            kept = kept.replace(mark, "").strip()
+    return kept
+
+
+# #295 (15 Dec), 27 Dec (Hamthan: "add more emojis"): at most two friendly emojis in a website, WhatsApp or
+# Telegram reply, none in an email. A check on the AI's own reply (#304), not on the buyer's words.
+MAX_EMOJIS: Final = 2
 _LOOSE_SPACE: Final = re.compile(r"[ \t]{2,}")
 _SPACE_BEFORE_MARK: Final = re.compile(r"[ \t]+([.,!?\u061f\u060c])")
 
@@ -89,10 +113,26 @@ def enquiry_reference(text: str) -> str:
     )
 
 
-def one_emoji(text: str, channel: str) -> str:
-    """The reply with its first emoji only (none on email): the model is asked for at most one; weaker models
-    sprinkle them. The spacing an emoji leaves behind is tidied."""
-    keep = 0 if channel == "email" else 1
+_ROLLS_SAID: Final = re.compile(r"\b(\d[\d,]*(?:\.\d+)?)\s+rolls?\b", re.IGNORECASE)
+
+
+def foil_in_kg(text: str, weights: Mapping[Decimal, Decimal]) -> str:
+    """27 Dec (Hamthan: foil in kg only, never rolls; live check: "your quotation for 15 rolls of foil" for a
+    line of 22.5 kg). `weights`: rolls -> kg of the foil on the enquiry. A reply that says the kg as well
+    explains the two to a buyer who counts in rolls, and stays. A check on the AI's own words (#304)."""
+
+    def said(match: re.Match[str]) -> str:
+        kg = weights.get(Decimal(match.group(1).replace(",", "")))
+        weight = "" if kg is None else f"{kg.normalize():f} kg"
+        return weight if weight and weight not in text else match.group(0)
+
+    return _ROLLS_SAID.sub(said, text) if weights else text
+
+
+def few_emojis(text: str, channel: str) -> str:
+    """The reply with its first two emojis only (none on email): the model is asked for one or two; weaker
+    models sprinkle them. The spacing an emoji leaves behind is tidied."""
+    keep = 0 if channel == "email" else MAX_EMOJIS
     seen = 0
 
     def cut(match: re.Match[str]) -> str:

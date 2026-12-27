@@ -29,11 +29,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import ChangeField, RequirementPatch
+from kx.core.currencies import quote_currency
 from kx.core.logging import get_logger
 from kx.core.texts import TEXTS
 from kx.crm._shared.journal import Actor
 from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
-from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
@@ -286,7 +286,7 @@ async def follow_order(
         into=version,
         keep=await _kept(session, version),
         change=change,
-        currency=_currency(await deps.settings.get(session), version, before, after),
+        currency=_currency(version),
         incoterm=version.incoterm,
     )
     if after.lines == before.lines:
@@ -311,15 +311,9 @@ async def follow_order(
     return redrafted
 
 
-def _currency(
-    s: BusinessSettings, version: QuoteVersion, before: OrderFacts, after: OrderFacts
-) -> str | None:
-    """The quotation keeps its currency. Only when the goods go to another country, and the currency was the
-    first country's usual one, the new country's counts (None: the settings decide)."""
-    was, now = (facts.lines[0].country if facts.lines else None for facts in (before, after))
-    if was != now and version.currency == s.quote_currency(was, "AED"):
-        return None
-    return version.currency
+def _currency(version: QuoteVersion) -> str:
+    """The quotation keeps its currency; one from before 27 Dec in a third currency goes on in AED."""
+    return quote_currency(version.currency)
 
 
 async def _withdraw(session: AsyncSession, deps: CrmDeps, version: QuoteVersion) -> None:
@@ -374,7 +368,7 @@ async def revise_for_buyer(
         into=base if base.status in WAITING else None,
         keep=() if expired else await _kept(session, base),
         change=f"{what_changed(before, after)} (confirmed in the chat)",
-        currency=base.currency,
+        currency=_currency(base),
         incoterm=base.incoterm,
     )
     if expired or (quantities and not len(behind) == len(lines) == len(reqs)):

@@ -7,6 +7,7 @@ in one transaction when the run ends (no DB round-trips inside the agent loop).
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -44,6 +45,15 @@ class GuardEventRecord:
     guard: GuardKind
     action: GuardAction
     detail: dict[str, Any]
+
+
+REFERENCE_FROM: Final = 3  # 27 Dec: our third reply is the first that tells the enquiry reference ID
+_ENQUIRY_NUMBER: Final = re.compile(r"\bD-[\d-]*\d\b")
+
+
+def numbers_told(said: Sequence[str]) -> frozenset[str]:
+    """The enquiry numbers our own earlier messages named."""
+    return frozenset(n for text in said for n in _ENQUIRY_NUMBER.findall(text))
 
 
 _CHANGE_AR: Final = (  # the words the CRM puts a change in ("10 units (10,000 pcs) instead of 6 units ...")
@@ -110,6 +120,8 @@ class RunLog:
     # the reply goes with that deal, so the buyer's thread follows it
     moved_to: uuid.UUID | None = None
     statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
+    # 27 Dec: details are still missing for the Telegram link and the reply asks for them: no link this turn
+    link_held: bool = False
     passed_on: bool = False  # #376: a card for our team was opened this turn, so a promise is a real one
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
     quote_requested: bool = False  # 27 Dec: the CRM has the quotation request of this turn
@@ -145,6 +157,9 @@ class AgentContext:
     other_channels: str | None = None  # #113 rule 7: the buyer's latest turns on the deal's other channels
     # the AI already wrote in this conversation: no second greeting (live Telegram test, 3 Dec: "Hello again")
     replied_before: bool = False
+    # 27 Dec (Hamthan): the enquiry reference ID is told only from our third reply on, and only once
+    replies: int = 0  # how many replies the AI already wrote in this conversation
+    told_numbers: frozenset[str] = frozenset()  # the enquiry numbers they named
     # M7 layer 3: the FAST-model second opinion on a reply the deterministic guard found clean (None = off)
     price_check: PriceCheck | None = None
     # D55 website turns: where the visitor is, what the site has, and where to send an action at once (the
@@ -166,6 +181,22 @@ class AgentContext:
     # asked how the buyer wants to be reached
     asked_lately: tuple[str, ...] = ()
     asked_channel: bool = False
+    chat_so_far: str = ""  # 27 Dec: the last turns as plain lines, for the replies of the deal graph
+
+    @property
+    def told_reference(self) -> bool:
+        return self.deal.number in self.told_numbers
+
+    @property
+    def past_opening(self) -> bool:
+        """The first moments of the chat are over: enquiry reference IDs may be told. An email is one whole
+        message, so there they may at once."""
+        return self.channel == "email" or self.replies + 1 >= REFERENCE_FROM
+
+    @property
+    def reference_due(self) -> bool:
+        """The buyer hears this enquiry's reference ID now: not in the first moments, and only once."""
+        return self.past_opening and not self.told_reference
 
     @property
     def deal_id(self) -> uuid.UUID:

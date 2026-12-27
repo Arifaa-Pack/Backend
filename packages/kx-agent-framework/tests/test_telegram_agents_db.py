@@ -147,8 +147,19 @@ async def test_a_price_the_deal_does_not_allow_never_reaches_telegram(databases:
     assert await handlers.dispatch(event)
     # WP-H3 (15 Dec): the guard's line, then the next question (the chat never stops on a fixed line)
     ((channel, body),) = [(o.channel, o.body) for o in sender.sent]
-    assert channel == "telegram" and body.startswith(f"{INTRO} Our team will confirm pricing shortly. ")
+    # 27 Dec: before a quotation there is no price to hand over about, so nobody is alerted
+    assert channel == "telegram" and body.startswith(f"{INTRO} The price comes with your quotation")
     assert body.endswith("?") and "0.1" not in body
+    assert ("pause_ai", "exception") not in gw.calls
+
+    quoted = make_deal(DealStage.QUOTATION, allowed=[("0.25", "line 1 unit price")])
+    gw = FakeCrmGateway(quoted)
+    asks = BuyerAsk(intent="question")
+    handlers, sender, _ = wired(databases, gw, asks, "They cost AED 0.15 each.", "Fine, AED 0.14 each.")
+    event = telegram_message(quoted.deal_id, "And the lids?")
+    assert await handlers.dispatch(event)
+    (out,) = sender.sent
+    assert "Our team will confirm pricing shortly." in (out.body or "") and "0.1" not in (out.body or "")
     assert ("pause_ai", "exception") in gw.calls  # D27: the salesperson takes the deal
     assert await _run_status(databases, event) == "blocked"
 

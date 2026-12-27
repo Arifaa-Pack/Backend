@@ -9,8 +9,9 @@ two missing fields to every refusal and every error line:
   `cause=session_revoked`, `cause=session_expired` or `cause=refresh_locked`.
 * `fix=`: one line on what to do about it.
 
-Refusals name their cause where they are raised (`RuleViolation(..., cause=..., fix=...)`, both log-only,
-never in the answer) or through their stable `reason` code; the rest get a fix by HTTP status. Crashes are
+Refusals name their cause where they are raised (`RuleViolation(..., cause=..., fix=...)`: in the log and,
+since 27 Dec, in the answer of a signed-in staff user, never for a visitor or a failed sign-in) or through
+their stable `reason` code; the rest get a fix by HTTP status. Crashes are
 explained from the exception chain (database, Redis, an outside service, a timeout, a bug in our code).
 Nothing here imports a database or HTTP library: exceptions are recognised by class name, so the core stays
 light.

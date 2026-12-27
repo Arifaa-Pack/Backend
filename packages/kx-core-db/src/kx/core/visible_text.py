@@ -8,6 +8,7 @@ emoji, line breaks, and the joiners that shape Persian, Hindi and Sinhala words 
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Final
 
@@ -34,3 +35,12 @@ def _stays(text: str, i: int, c: str) -> bool:
         return False
     kind = unicodedata.category(c)
     return (kind != "Cf" or c in _SEEN) and (kind != "Cc" or c in _LINES)
+
+
+# One emoji: a pictograph with its skin tone, variation selector and zero-width-joined parts, or a flag (two
+# regional letters). Read by the guard and by the turn engine, so it lives here (27 Dec).
+_PICTO: Final = "\u2600-\u27bf\U0001f000-\U0001faff"
+_MODS: Final = "\ufe0f\U0001f3fb-\U0001f3ff"
+EMOJI: Final = re.compile(
+    rf"[\U0001f1e6-\U0001f1ff]{{2}}|[{_PICTO}][{_MODS}]*(?:\u200d[{_PICTO}][{_MODS}]*)*"
+)

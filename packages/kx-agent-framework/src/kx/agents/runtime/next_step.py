@@ -3,12 +3,12 @@
 Live website test, 15 Dec (Hamthan): every model failed for a moment and the buyer read "Let me check with our
 sales team." and nothing more, again and again; "there must always be a follow-up question, relevant to the
 conversation". When no model can answer, nothing can write that question, so it comes from the deal: the
-first thing the quotation still needs, in the order a salesperson asks it (#184, 15 Dec: product and quantity;
-on the website where the quotation should go and that address; the name once; the delivery place; then, once
-and optional, the needed-by date #238 and collect-or-deliver #322; on WhatsApp and Telegram a missing email
-once after the Requirement Summary #298), else an offer to help further. A detail the conversation already
-asked is skipped (#183: asked at most once). Fixed, editable texts (`kx.core.texts` "ai.next_*"): no model,
-no price, nothing to guard.
+first thing the quotation still needs, in the order a salesperson asks it (#184, 15 Dec, and 27 Dec: product
+and quantity; what they use it for; the name once; where the quotation should go and that address; the
+delivery place; then, once and optional, the needed-by date #238 and collect-or-deliver #322; on WhatsApp and
+Telegram a missing email once after the Requirement Summary #298), else a suggestion of a product that goes
+with it. A detail the conversation already asked is skipped (#183: asked at most once). Fixed, editable texts
+(`kx.core.texts` "ai.next_*"): no model, no price, nothing to guard.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Sequence
 from difflib import SequenceMatcher
-from typing import Final
+from typing import Final, NamedTuple
 
 from kx.agents.roles.registry import Phrase, PromptStore
 from kx.agents.site.models import ShowProduct, SiteAction, SiteContext
@@ -29,6 +29,7 @@ from kx.core.contracts import (
     SiteManifest,
 )
 from kx.core.identity import recipient_hash
+from kx.core.visible_text import EMOJI
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
@@ -49,9 +50,28 @@ _WORDS: Final = re.compile(r"\w+")
 _NO_SPACES: Final = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # a script without spaces: letter by letter
 
 
+def without_last_emojis(text: str) -> str:
+    """The text without the emojis at its end. Live check, 27 Dec: "Is this your email? \U0001f60a" was no
+    question for the checks below, so the contact check came after it as a second question."""
+    out = text.rstrip()
+    while (last := next((m for m in EMOJI.finditer(out) if m.end() == len(out)), None)) is not None:
+        out = out[: last.start()].rstrip()
+    return out
+
+
+def asks_to_confirm(reply: str, question: str, value: str | None) -> bool:
+    """The reply asks the buyer to confirm this email or number: our fixed question, or the AI's own words
+    with the value itself in a closing question."""
+    text = reply.lower()
+    if question.lower() in text:
+        return True
+    return bool(value) and str(value).lower() in text and without_last_emojis(reply).endswith(QUESTION_MARKS)
+
+
 def questions_in(text: str) -> list[str]:
     """The question sentences of one of our own messages."""
-    return [s for p in SENTENCE_END.split(text) if (s := p.strip()).endswith(QUESTION_MARKS)]
+    pieces = (without_last_emojis(p.strip()) for p in SENTENCE_END.split(text))
+    return [p for p in pieces if p.endswith(QUESTION_MARKS)]
 
 
 def lately_asked(said: Sequence[str]) -> tuple[str, ...]:
@@ -105,8 +125,36 @@ def channel_chosen(deal: DealContext) -> bool:
     return where == "telegram"
 
 
+class Topic(NamedTuple):
+    """The product the visitor is looking at (or the AI just showed), before one is saved on the deal."""
+
+    name: str
+    by_weight: bool = False
+
+
+_FOIL: Final = "foil"  # the site map's own family (and the start of its product ids): sold in kg (27 Dec)
+
+
 def _product(r: RequirementView) -> str | None:
     return r.product_text or r.product_sku
+
+
+def by_weight(r: RequirementView) -> bool:
+    """27 Dec (Hamthan): foil is counted in kg only, also before its item is matched."""
+    return r.unit == "kg" or str(r.spec.get("website_product") or "").startswith(_FOIL)
+
+
+def missing_for_link(deal: DealContext) -> list[str]:
+    """27 Dec (Hamthan): what we ask for, once, before the website chat moves to Telegram: the product, its
+    quantity, the buyer's name and a phone or email."""
+    lines = deal.requirements
+    have = (
+        ("the product they are interested in", any(_product(r) for r in lines)),
+        ("the quantity", any(r.quantity is not None or r.units is not None for r in lines)),
+        ("their name", bool(deal.contact.name)),
+        ("a phone number or email", deal.contact.has_phone or deal.contact.has_email),
+    )
+    return [what for what, known in have if not known]
 
 
 def summary_sent(deal: DealContext) -> bool:
@@ -154,11 +202,12 @@ def _email_for_documents(deal: DealContext, channel: str) -> tuple[str, Phrase] 
 
 
 def _missing(deal: DealContext, channel: str) -> list[tuple[str, Phrase] | None]:
-    """The details still missing before the quotation, in the order of #184 / #238 / #322 / #298."""
+    """The details still missing before the quotation, in the order of #184 (27 Dec: the name before the phone
+    or email) / #238 / #322 / #298."""
     lines = deal.requirements
     return [
-        _address_question(deal),  # 19 Dec: asked on every channel, never taken from a link tap
         None if deal.contact.name else ("name", Phrase.NEXT_NAME),
+        _address_question(deal),  # 19 Dec: asked on every channel, never taken from a link tap
         None
         if any(r.delivery_country or r.delivery_city for r in lines)
         else ("delivery", Phrase.NEXT_DELIVERY),
@@ -178,6 +227,7 @@ DETAIL_QUESTIONS: Final[tuple[tuple[str, Phrase], ...]] = (
     ("delivery", Phrase.NEXT_DELIVERY),
     ("needed_by", Phrase.NEXT_NEEDED_BY),
     ("transport", Phrase.NEXT_TRANSPORT),
+    ("use", Phrase.NEXT_USE),
 )
 
 
@@ -186,8 +236,9 @@ def asked_details(said: Sequence[str], prompts: PromptStore, language: str) -> f
     from our own earlier replies (never the buyer's words), so the fallback question never asks twice."""
     asked: set[str] = set()
     for kind, phrase in DETAIL_QUESTIONS:
-        question = prompts.phrase(phrase, language)
-        if any(question in text for text in said):
+        # {product} stands for whatever the buyer called it
+        parts = prompts.phrase(phrase, language).split("{product}")
+        if any(all(part in text for part in parts) for text in said):
             asked.add(kind)
     return frozenset(asked)
 
@@ -204,7 +255,7 @@ def open_questions(
     channel: str,
     prompts: PromptStore,
     language: str,
-    topic: str | None = None,
+    topic: Topic | None = None,
     *,
     asked: Collection[str] = frozenset(),
 ) -> list[str]:
@@ -212,19 +263,30 @@ def open_questions(
     first was asked a moment ago the next one is taken, so "which product, how many units?" no longer ends
     every reply."""
     lines = deal.requirements
-    named = next((p for r in lines if (p := _product(r))), None) or topic
+    named = _named(deal, topic)
     more = more_question(deal, prompts, language, topic)
+    # 27 Dec (Hamthan): the buyer's use, asked once, so the AI can recommend; then what goes with the product
+    known = named is None or any(r.application for r in lines)
+    use = None if known else ("use", Phrase.NEXT_USE)
     if deal.stage not in BEFORE_QUOTE:
-        later = _unasked([_email_for_documents(deal, channel)], asked, channel)
-        return [*(prompts.phrase(p, language) for p in later), more]
+        later = _unasked([_email_for_documents(deal, channel), use], asked, channel)
+        return [*(prompts.phrase(p, language).format(product=named or "") for p in later), more]
     if named is None:
         return [prompts.phrase(Phrase.NEXT_PRODUCT, language), more]
-    details = [prompts.phrase(p, language) for p in _unasked(_missing(deal, channel), asked, channel)]
+    still = _unasked([use, *_missing(deal, channel)], asked, channel)
+    details = [prompts.phrase(p, language).format(product=named) for p in still]
     unsized = next((r for r in lines if r.quantity is None and r.units is None and _product(r)), None)
     if unsized is not None or not lines:  # not lines: only the topic is known
         what = _product(unsized) if unsized is not None else named
-        details.insert(0, prompts.phrase(Phrase.NEXT_QUANTITY, language).format(product=what))
+        weighed = by_weight(unsized) if unsized is not None else topic is not None and topic.by_weight
+        count = Phrase.NEXT_QUANTITY_KG if weighed else Phrase.NEXT_QUANTITY
+        details.insert(0, prompts.phrase(count, language).format(product=what))
     return [*details, more]
+
+
+def _named(deal: DealContext, topic: Topic | None) -> str | None:
+    saved = next((p for r in deal.requirements if (p := _product(r))), None)
+    return saved or (topic.name if topic is not None else None)
 
 
 def next_question(
@@ -232,7 +294,7 @@ def next_question(
     channel: str,
     prompts: PromptStore,
     language: str,
-    topic: str | None = None,
+    topic: Topic | None = None,
     *,
     asked: Collection[str] = frozenset(),
     lately: Sequence[str] = (),
@@ -240,15 +302,15 @@ def next_question(
     """One short question for the most useful thing still missing. `topic`: the product the visitor is
     looking at (or the AI just showed) when none is saved on the deal yet, so the question fits the chat.
     `asked`: the details the AI already asked in this conversation (#183: never twice). `lately`: the
-    questions of our last replies (#375); when each of ours was among them, the offer to help further."""
+    questions of our last replies (#375); when each of ours was among them, the last one (a suggestion)."""
     questions = open_questions(deal, channel, prompts, language, topic, asked=asked)
     return new_question(questions, lately) or questions[-1]
 
 
-def more_question(deal: DealContext, prompts: PromptStore, language: str, topic: str | None = None) -> str:
-    """The offer to help further: after a holding line (#150) it asks for nothing the deal is missing."""
-    named = next((p for r in deal.requirements if (p := _product(r))), None) or topic
-    if named is not None:
+def more_question(deal: DealContext, prompts: PromptStore, language: str, topic: Topic | None = None) -> str:
+    """27 Dec: what else the buyer packs or serves, so the AI can suggest a product that goes with this one
+    (never an empty "anything else about the product?"); it asks for nothing the deal is missing."""
+    if (named := _named(deal, topic)) is not None:
         return prompts.phrase(Phrase.NEXT_MORE, language).format(product=named)
     return prompts.phrase(Phrase.NEXT_MORE_GENERAL, language)
 
@@ -260,7 +322,7 @@ def with_next_question(
     prompts: PromptStore,
     language: str,
     *,
-    topic: str | None = None,
+    topic: Topic | None = None,
     asked: Collection[str] = frozenset(),
     lately: Sequence[str] = (),
 ) -> str:
@@ -271,7 +333,7 @@ def with_next_question(
 
 def topic_of(
     manifest: SiteManifest | None, site: SiteContext | None, shown: Sequence[SiteAction]
-) -> str | None:
+) -> Topic | None:
     """The product the AI showed this turn, else the one the visitor has open: "Aluminium Foil (30 cm)"."""
     if manifest is None:
         return None
@@ -281,7 +343,8 @@ def topic_of(
     product = next((p for p in manifest.products if p.id == pid), None) if pid else None
     if product is None:
         return None
-    return product.name if product.ref in product.name else f"{product.name} ({product.ref})"
+    name = product.name if product.ref in product.name else f"{product.name} ({product.ref})"
+    return Topic(name, by_weight=product.family == _FOIL)
 
 
 def with_buyer_words(contact: ContactPatch, buyer_words: str) -> ContactPatch:

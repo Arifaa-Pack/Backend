@@ -514,6 +514,8 @@ async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
         remind_at=(clock.now + timedelta(minutes=30), clock.now + timedelta(minutes=60)),
         escalate_at=clock.now + timedelta(minutes=120),
         escalate_to=MANAGER,
+        headline="Price below the minimum on D-2026-0042",
+        detail="Buyer: Faris\nThe buyer asks AED 100.00 per unit.",
     )
     assert await handlers.dispatch(make_event(ev.NEGOTIATION_PAUSED, "deal", paused.deal_ref, paused))
     assert [r.to_address for r in sender.requests] == [MANAGER.whatsapp]  # the manager, at once
@@ -529,10 +531,43 @@ async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
         ("email", "sara@arifa.example"),  # 30 min: the preferred channel
     ]
     assert sender.requests[1].template_params == ("11:00",)
+    mail = sender.requests[2]  # 27 Dec: the email says who, what and which price, never only a time
+    assert mail.subject == "Reminder: Price below the minimum on D-2026-0042"
+    assert mail.body is not None and "The buyer asks AED 100.00 per unit." in mail.body
     await ladder.step(t, 3)
     assert [c[0] for c in caller.calls] == [sara.phone] and "below the approved range" in caller.calls[0][1]
     await ladder.step(t, 4)
     assert caller.calls[-1][0] == MANAGER.phone
+
+
+async def test_a_buyer_who_waits_for_a_colleague_reaches_the_manager_only_at_120_minutes(
+    auto_db: Any, clock: Clock
+) -> None:
+    """27 Dec (Hamthan): the salesperson first; the manager after 2 working hours without an answer."""
+    sender = RecordingSender()
+    handlers, ladder, scheduler, caller = build(auto_db, clock, sender)
+    paused = NegotiationPaused(
+        deal_ref=uuid.uuid4(),
+        deal_number="D-2026-0042",
+        reason="exception",
+        alert=(SALES,),
+        respond_by=clock.now + timedelta(minutes=60),
+        request_ref=uuid.uuid4(),
+        remind_at=(clock.now + timedelta(minutes=30),),
+        escalate_at=clock.now + timedelta(minutes=120),
+        escalate_to=MANAGER,
+        headline="The AI needs your help on D-2026-0042",
+    )
+    assert await handlers.dispatch(make_event(ev.NEGOTIATION_PAUSED, "deal", paused.deal_ref, paused))
+    (start,) = scheduler.named("ladder")
+    t = start["ticket"]
+    assert t.kind == "review" and sender.requests == []
+    for step in (1, 2):
+        await ladder.step(t, step)
+    assert {r.to_address for r in sender.requests} == {SALES.whatsapp} and caller.calls == []
+    assert [s["step"] for s in scheduler.named("ladder")] == [1, 2, 4]  # no alert call in between
+    await ladder.step(t, 4)
+    assert sender.requests[-1].to_address == MANAGER.whatsapp and caller.calls[-1][0] == MANAGER.phone
 
 
 async def test_a_review_request_messages_without_calling(auto_db: Any, clock: Clock) -> None:

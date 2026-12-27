@@ -71,7 +71,7 @@ def test_the_ai_uses_the_edit_but_never_for_legal_wording() -> None:
         }
     )
     assert store.phrase(Phrase.SAFE_REPLY, "en") == "Let me check that with a colleague."
-    assert store.phrase(Phrase.RECORDING_NOTICE, "en").startswith("Hello, I'm the AI assistant")
+    assert store.phrase(Phrase.RECORDING_NOTICE, "en").startswith("Hello, I'm Zara, the AI assistant")
     assert store.phrase(Phrase.OPTOUT_CHECK, "en") == "Just to check, should we stop messaging you?"
     assert "ai.optout_check" not in CATALOG and "ai.voice_stop_check" not in CATALOG
 
@@ -100,6 +100,8 @@ def test_staff_alert_and_summary_texts_come_from_the_catalogue() -> None:
             "sla_due_at": now,
             "type": "delivery",
             "deal_number": "D-9",
+            "headline": "",
+            "detail": "",
         },
     )()
     assert LadderTicket.for_change(p).title == "Change request (delivery) on D-9"  # type: ignore[arg-type]

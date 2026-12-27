@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, cast
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -48,6 +48,20 @@ _CHANNEL_STYLE = {
 log = get_logger(__name__)
 
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
+# 27 Dec (Hamthan: "add more emojis"): the rule in the long role prompt was followed in one reply of four; as
+# the last line the model reads, in most (live check)
+# 27 Dec (live check, on Telegram: "sent here in the chat, or by WhatsApp, email or Telegram?")
+_ANY_CHANNEL: Final = "WhatsApp, email or Telegram"
+_CHANNEL_CHOICE: Final = {
+    "telegram": "here on Telegram, on WhatsApp or by email",
+    "whatsapp": "here on WhatsApp, by email or on Telegram",
+    "email": "here by email, on WhatsApp or on Telegram",
+}
+EMOJI_CHANNELS: Final = frozenset({"web_chat", "whatsapp", "telegram"})
+EMOJI_REMINDER: Final = (
+    "Write this reply in your own cheerful voice with one or two fitting emojis inside its sentences, never "
+    "after the closing question; no emoji and no joke when the buyer is unhappy or complaining."
+)
 # #313 (16 Dec): the live line the website chat shows while a tool works (fixed, editable texts; no price)
 STATUS_OF_TOOL: Final[dict[str, Phrase]] = {
     "find_products": Phrase.STATUS_LOOKING_UP,
@@ -87,8 +101,8 @@ WEBSITE_GUIDE: Final = (
     "For a question that needs product and factory knowledge, ask both specialists at once. Give real help "
     "first; when the visitor wants a quotation, details or a call (or after two or three useful answers), "
     # step 15 (17 Dec): this line still named the retired contact card tool and its ticks (#176)
-    "ask once, in plain words, for a phone or an email. WhatsApp or email only with the visitor's own typed "
-    "yes. "
+    "ask once, in plain words, for their name, then for a phone or an email. WhatsApp or email only with the "
+    "visitor's own typed yes. "
     # live test 20 Nov: the model asked for quantity, country and contact in every reply, showed internal ids
     # ("ac-83120") and repeated what a tool "came back" with
     "Ask for missing details (quantity, country, name and phone or email) at most once every three replies, "
@@ -164,15 +178,22 @@ def _qty(quantity: Decimal | None) -> str:
 
 def line_figures(r: RequirementView) -> str:
     """#372 (26 Dec): the quantity as the CRM counts it, ready to be said: "20 units (20,000 pcs)", foil by
-    weight "5 rolls of 1.5 kg (7.5 kg)" (#363), else the pieces or kg. Empty while there is none."""
+    weight "7.5 kg" (27 Dec, Hamthan: kg only, never rolls), else the pieces. Empty while there is none."""
     if r.quantity is None:
         return ""
     amount = f"{_qty(r.quantity)} {r.unit}"
-    if r.units is None:
+    if r.units is None or r.unit == "kg":
         return amount
-    if r.unit == "kg":
-        return f"{_qty(r.units)} rolls of {_qty(r.quantity / r.units)} kg ({amount})"
     return f"{_qty(r.units)} {'unit' if r.units == 1 else 'units'} ({amount})"
+
+
+def line_name(r: RequirementView) -> str | None:
+    """What the line is called, with our item's own name when it differs. Live check, 27 Dec: "5 units of the
+    8325 container with its lid" was noted, and the order and the quotation held the container only."""
+    said = r.product_text or r.product_sku
+    if r.item_name is None or r.item_name.casefold() == (said or "").casefold():
+        return said
+    return f"{said} (our item, and nothing else: {r.item_name})"
 
 
 def _line_fact(r: RequirementView) -> str:
@@ -182,6 +203,8 @@ def _line_fact(r: RequirementView) -> str:
     if r.units is not None and r.unit != "kg":  # #331 (16 Dec): the unit's size after it
         size = r.unit_label or (f"{r.pieces_per_unit:,} {r.unit}" if r.pieces_per_unit > 1 else r.unit)
         qty = f"{qty}, 1 unit = {size}"
+    elif r.unit == "kg" and r.units and r.quantity:
+        qty = f"{qty} (for a buyer who counts in rolls: 1 roll = {_qty(r.quantity / r.units)} kg; say kg)"
     if r.cartons and r.carton_units:  # #284: shipping cartons counted in units
         cartons = f" Shipping: {r.cartons:,} cartons of {_qty(r.carton_units)} units ({r.carton_plan})."
     elif r.cartons and r.carton_pcs:
@@ -198,7 +221,7 @@ def _line_fact(r: RequirementView) -> str:
     details = "; ".join(f"{k} {v}" for k, v in r.spec.items() if v is not None)
     said = f" Details they gave: {details}." if details else ""
     return (
-        f"Requirement line {r.requirement_id}: {r.product_text or r.product_sku or '?'}, qty {qty}, "
+        f"Requirement line {r.requirement_id}: {line_name(r) or '?'}, qty {qty}, "
         f"to {where}.{when}{terms}{use}{said}{cartons}"
     )
 
@@ -227,6 +250,16 @@ def buyer_zone(d: DealContext) -> ZoneInfo:
         return ZoneInfo("Asia/Dubai")
 
 
+def in_the_right_year(day: date | None, words: str, d: DealContext) -> date | None:
+    """ "18 January" said on 27 December is next month. Live check, 27 Dec: the model saved it as this year's
+    January, and the buyer read that their date is behind us. A year the buyer wrote stays as it is."""
+    today = datetime.now(buyer_zone(d)).date()
+    if day is None or day >= today or day.year != today.year or str(day.year) in words:
+        return day
+    leap = (day.month, day.day) == (2, 29)
+    return day.replace(year=day.year + 1, day=28 if leap else day.day)
+
+
 def today_fact(d: DealContext) -> str:
     """#238: today's date where the buyer is, so "within 3 weeks" becomes the right day (needed_by); the time
     too (#378), for "write to me in two hours"."""
@@ -248,12 +281,35 @@ def team_facts(d: DealContext) -> list[str]:
     return lines
 
 
-def _enquiry_fact(d: DealContext) -> str:
+def _enquiry_fact(ctx: AgentContext) -> str:
     """#367 / #374 (26 Dec, Hamthan: "give no number until something is saved"; the buyer hears "enquiry
-    reference ID", never "order number")."""
-    if any(r.product_sku or r.product_text for r in d.requirements):
-        return f"This enquiry's reference ID: {d.number}."
-    return "A new enquiry: no product is saved yet, so there is no enquiry reference ID to tell the buyer."
+    reference ID", never "order number"). 27 Dec: only after the first messages, and once."""
+    d = ctx.deal
+    if not any(r.product_sku or r.product_text for r in d.requirements):
+        return (
+            "A new enquiry: no product is saved yet, so there is no enquiry reference ID to tell the buyer."
+        )
+    fact = f"This enquiry's reference ID: {d.number}."
+    if ctx.told_reference:
+        return f"{fact} The buyer has it already: repeat it only when they ask."
+    if ctx.reference_due:
+        return (
+            f"{fact} The buyer does not have it yet: tell it in this reply with its product, briefly, once."
+        )
+    return f"{fact} It is too early in the chat to give it: tell it now only when they ask for it."
+
+
+def _salesperson_fact(d: DealContext) -> str:
+    """27 Dec (Hamthan): the work number whenever talking to a person would help the buyer; the CRM holds no
+    other number of the salesperson."""
+    if not d.salesperson_name:
+        return ""
+    if not d.salesperson_phone:
+        return f"The buyer's salesperson: {d.salesperson_name}. No work number on file: never give one."
+    return (
+        f"The buyer's salesperson: {d.salesperson_name}, work number {d.salesperson_phone}. Give it whenever "
+        "talking to a person would help the buyer; otherwise do not mention it."
+    )
 
 
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
@@ -261,12 +317,14 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     d = ctx.deal
     prices = (d.allowed_prices if ctx.spec.may_quote_prices else ()) if allowed is None else tuple(allowed)
     lines = [
-        f"{_enquiry_fact(d)} Stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
+        f"{_enquiry_fact(ctx)} Stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
         _CHANNEL_STYLE.get(ctx.channel, ""),
         today_fact(d),
     ]
+    if person := _salesperson_fact(d):
+        lines.append(person)
     if d.missing_fields:
-        lines.append("Still missing before qualification: " + ", ".join(d.missing_fields) + ".")
+        lines.append("Still missing for the quotation: " + ", ".join(d.missing_fields) + ".")
     if known := _known_contact(d):
         # WP-H2 (live website test, 15 Dec): the AI asked again for an email the visitor had given
         lines.append(f"We already have the buyer's {known}: never ask for it again.")
@@ -278,8 +336,10 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         # up questions about preferred channels, clearly"): writing here or tapping a link chooses nothing
         lines.append(
             "The buyer has NOT yet said where they want the quotation and our messages. Once the product and "
-            "quantity are known, ask them clearly, once: WhatsApp, email or Telegram? Save their answer with "
-            "set_contact preferred_channel."
+            f"quantity are known, ask them clearly, once: {_CHANNEL_CHOICE.get(ctx.channel, _ANY_CHANNEL)}? "
+            "Save their answer with "
+            "set_contact preferred_channel. When they leave the choice to us, choose this chat's own "
+            "channel, save it and say so; do not ask again."
         )
     if d.other_open_deals:
         lines.append(
@@ -363,6 +423,8 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
             "An email or number the visitor gave is in doubt. Make this your one question this turn, word "
             f'for word: "{ctx.confirm_question}" {doubt}'
         )
+    if ctx.channel in EMOJI_CHANNELS:
+        lines.append(EMOJI_REMINDER)
     return "\n".join(x for x in lines if x)
 
 

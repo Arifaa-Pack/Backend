@@ -262,10 +262,10 @@ async def test_the_managers_special_price_only_lowers_an_open_quote(
     assert refused.value.extra["reason"] == "stage"
 
 
-async def test_shipped_needs_its_tracking_reference_and_no_date_is_in_the_future(
+async def test_shipped_goes_without_a_tracking_number_and_no_date_is_in_the_future(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """§15.3: "Shipped (with tracking number or documents)"."""
+    """27 Dec (Hamthan): "tracking is not needed, no need of it"; a reference given is kept (§15.3)."""
     deal_id = await _final_deal(databases, deps)
     async with databases.transaction(CRM) as s:
         await orders.record_payment(s, deps, deal_id, Actor.user(SARA))
@@ -273,13 +273,6 @@ async def test_shipped_needs_its_tracking_reference_and_no_date_is_in_the_future
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
     async with databases.transaction(CRM) as s:
         await orders.update_order_status(s, deps, order.id, "ready", Actor.user(SARA))
-    for blank in (None, "  "):
-        async with databases.transaction(CRM) as s:
-            with pytest.raises(RuleViolation) as refused:
-                await orders.update_order_status(
-                    s, deps, order.id, "shipped", Actor.user(SARA), tracking_ref=blank
-                )
-        assert refused.value.extra["reason"] == "tracking_ref"
     tomorrow = deps.now().date() + timedelta(days=1)
     async with databases.transaction(CRM) as s:
         with pytest.raises(RuleViolation) as refused:
@@ -289,9 +282,14 @@ async def test_shipped_needs_its_tracking_reference_and_no_date_is_in_the_future
     assert refused.value.extra["reason"] == "on_date"
     async with databases.transaction(CRM) as s:
         done = await orders.update_order_status(
-            s, deps, order.id, "shipped", Actor.user(SARA), tracking_ref="BL-9"
+            s, deps, order.id, "shipped", Actor.user(SARA), tracking_ref="  "
         )
-        assert (done.status, done.tracking_ref) == ("shipped", "BL-9")
+        assert (done.status, done.tracking_ref) == ("shipped", None)
+    async with databases.transaction(CRM) as s:
+        done = await orders.update_order_status(
+            s, deps, order.id, "delivered", Actor.user(SARA), tracking_ref="BL-9"
+        )
+        assert (done.status, done.tracking_ref) == ("delivered", "BL-9")
 
 
 async def test_a_special_price_rejected_on_the_approval_screen_is_a_decline(

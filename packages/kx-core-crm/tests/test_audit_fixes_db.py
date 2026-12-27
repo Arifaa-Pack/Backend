@@ -86,6 +86,7 @@ async def test_team_board_unassigned_and_escalated(api: Api, databases: Any, dep
     nobody = await _deal(databases, deps, owner=None)
     cups = RequirementPatch(product_text="Paper cups")  # #367: without a product it is not on the board
     await CrmGatewayImpl(databases, deps).update_requirement(nobody, cups, AiRole.PRODUCT)
+    await assign(databases, nobody, None)  # 27 Dec: a chat gets its salesperson at the first message
     owned = await _deal(databases, deps)
     auth.as_(Role.MANAGER, MGR_ID)
     unassigned = (await client.get("/v1/deals", params={"unassigned": "true", "limit": 100})).json()["items"]
@@ -159,7 +160,10 @@ async def test_quote_version_needs_deal_access_and_admin_never_contacts_buyers(
         AiRole.QUOTATION,
     )
     auth.as_(Role.MANAGER, MGR_ID)
-    r = await client.post(f"/v1/deals/{deal_id}/stage", json={"to": "QUALIFIED", "expected_version": 1})
+    version_now = (await client.get(f"/v1/deals/{deal_id}")).json()["version"]
+    r = await client.post(
+        f"/v1/deals/{deal_id}/stage", json={"to": "QUALIFIED", "expected_version": version_now}
+    )
     assert r.status_code == 200
     auth.as_(Role.SALES, SALES_ID)
     version = (await client.post(f"/v1/deals/{deal_id}/quotes")).json()

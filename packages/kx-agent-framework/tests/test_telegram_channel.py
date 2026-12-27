@@ -226,11 +226,17 @@ async def test_the_price_guard_holds_on_telegram() -> None:
     assert await _converse(model, ctx, "price?") == "Our price is AED 0.25 per piece."
     assert [(g.guard, g.action) for g in ctx.log.guard_events] == [("price_number", "rewritten")]
 
-    new = make_deal(DealStage.NEW)  # no approved price at all: any amount is refused
-    ctx = ctx_for(new, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(new))
     model = ScriptedChatModel(script=["It costs AED 0.15 each.", "Okay, AED 0.14 then."])
+    ctx = ctx_for(deal, AiRole.COMMUNICATION, FakeCrmGateway(deal))
     assert await _converse(model, ctx, "your lowest price?") == "Our team will confirm pricing shortly."
     assert ctx.log.blocked
+
+    new = make_deal(DealStage.NEW)  # no approved price at all: any amount is refused, and no one is alerted
+    ctx = ctx_for(new, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(new))
+    model = ScriptedChatModel(script=["It costs AED 0.15 each.", "Okay, AED 0.14 then."])
+    early = await _converse(model, ctx, "your lowest price?")
+    assert early is not None and "price comes with your quotation" in early and "0.1" not in early
+    assert not ctx.log.blocked
 
 
 async def test_the_claims_guard_holds_on_telegram() -> None:
@@ -364,8 +370,8 @@ async def test_the_price_guard_says_what_it_did_in_the_logs() -> None:
     from kx.core.logging import configure_logging
 
     configure_logging("INFO", json=True)  # content off: no figures in the line
-    new = make_deal(DealStage.NEW)
-    ctx = ctx_for(new, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(new))
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "line 1 unit price")])
+    ctx = ctx_for(deal, AiRole.COMMUNICATION, FakeCrmGateway(deal))
     model = ScriptedChatModel(script=["It costs AED 0.15 each.", "Okay, AED 0.14 then."])
     with capture_logs() as logs:
         await _converse(model, ctx, "your lowest price?")

@@ -1,7 +1,8 @@
-# Frontend changes for the 26 Dec decisions (backend branch `Debug_Logs`)
+# Frontend changes for the 26 and 27 Dec decisions (backend branch `Debug_Logs`)
 
-**Who reads what:** section 1 is for **Rizwan** (the website), section 2 for **Nishath** (the CRM), section 3 for the
-**tester**. The CMS screens did not change. Each change names its decision (`docs/OPEN_QUESTIONS.md` part 3, "#nnn"),
+**Who reads what:** section 1 is for **Rizwan** (the website), sections 2 and 4 for **Nishath** (the CRM), section 3 and
+4.3 for the **tester**. Section 4 is new: Hamthan's live-test list of 27 Dec (#384-#407). It is on `Hamthan_Fix` too,
+after the commits below. The CMS screens did not change. Each change names its decision (`docs/OPEN_QUESTIONS.md` part 3, "#nnn"),
 the API behind it and a short check. The exact schemas are in `CRM_API.md` and `WEBSITE_API.md`.
 
 **State on 27 Dec:** everything below is built, in the backend and on the screens. The screens are on the
@@ -131,3 +132,44 @@ inbox, so there is nothing to build.
 6. **Phone:** pick a country, type the local number, save, and open the contact again: the full number is there.
 
 The chat flows of the same decisions are in `TESTER_HELPER.docx`.
+
+## 4. CRM: Hamthan's live-test list of 27 Dec (Nishath, and the tester)
+
+All of it is built on the screens. The website and the CMS need no change.
+
+### 4.1 What changed
+
+| Screen | Change | API | Where |
+|---|---|---|---|
+| Everywhere | "Buyer agreed: finalize D-..." opens a pop-up with a sound, "Open the deal" and "Later" (#403) | notification kind `buyer_agreed`, `deal_id` | `BuyerAgreedAlert.tsx`; the bell now asks every 10 seconds, also in a hidden tab |
+| Everywhere | An error says why and what to do (#400) | `detail`, `cause`, `fix`, `signed_in_as` in the error answer | `lib/api/client.ts` adds "What to do: ..." |
+| Leads | A fourth view, **Visitors**, replaces the button "Chats without a product" (#386) | `GET /v1/deals?visits=true`; rows carry `last_message`, `last_message_at`, `messages` (the visitor's own) | `VisitorsList.tsx` |
+| Requests, deal page | A price, quantity or product request has **Revise quote** as its main button and no "Answer" (#404) | `/answer` refuses it: 422 `needs_revision` | `RequestCard.tsx`, `needsNewQuote()` |
+| Requests, deal page | A salesperson can press **Ask the manager**, with an optional note (#397) | `POST /v1/change-requests/{id}/ask-manager` `{note}`; 409 `already_escalated`, 422 `is_manager` | `RequestCard.tsx` |
+| Catalog > Prices | A warning under a price tier that looks wrong (#395) | `warning` on the price tier | `PriceTiers.tsx` |
+| Catalog | The packing items are off the product page (#398) | `packing_items` is still sent; do not show it | `ProductPanel.tsx` |
+| Deal page | The item picker lists only what may be sold (#394) | `GET /v1/products?for_sale=true` | `useProductsForSale` |
+| Orders | The tracking number shows only when there is one; "Shipped" does not need it (#402) | `tracking_ref` is optional | `DealOrder.tsx`, `OrdersScreen.tsx` |
+| Settings > Prices | Only the dollar rate; the currency box and the country filter are gone (#385) | `GET` / `POST /v1/fx-rates` take only USD | `PricesSettings.tsx` |
+
+After the live check of 27 Dec (nothing to build):
+
+- A request made because our price list has no price for a quantity says so in `ai_notes`; the card already shows it.
+- The timeline has a new kind, `quote_telegram_copy`: the quotation sent on Telegram after the buyer opened the link.
+- A deleted deal's requests, tasks and counts are gone from every list and dashboard; restoring it brings them back.
+
+### 4.2 For your next screens
+
+- A picker that adds an item to a deal or a quotation uses `for_sale=true`. Any other code answers 422 `not_for_sale`.
+- Show `fix` with every error. It is there only for signed-in staff.
+- An amount never breaks in the middle: `whitespace-nowrap` on it.
+
+### 4.3 What the tester can check
+
+1. **Visitor:** open the website chat and write only "hi". Leads > Visitors shows the chat with a salesperson. Give a
+   name: it moves to the board, and the salesperson is alerted.
+2. **Agreement:** agree on a price in the chat and confirm the terms. The salesperson's CRM shows the pop-up with a
+   sound within about ten seconds; "Open the deal" goes to that deal.
+3. **Price request:** ask for a price below the minimum. The card has "Revise quote" and no "Answer".
+4. **Stock:** mark a deal won: the item's stock goes down. Cancel the order: it comes back.
+5. **Shipped:** mark an order shipped without a tracking number.

@@ -37,9 +37,11 @@ def ctx_for(gw: FakeCrmGateway) -> AgentContext:
     )
 
 
-async def _turn(gw: FakeCrmGateway, *script: Any) -> tuple[AgentContext, list[str]]:
-    """One conversation turn with a scripted model; returns the context and what each tool answered."""
+async def _turn(gw: FakeCrmGateway, *script: Any, replies: int = 0) -> tuple[AgentContext, list[str]]:
+    """One conversation turn with a scripted model; returns the context and what each tool answered.
+    `replies`: how many the AI already wrote in this conversation."""
     ctx = ctx_for(gw)
+    ctx.replies = replies
     model = ScriptedChatModel(script=list(script))
     out = await build_conversation_agent(ModelSet(model)).ainvoke(
         {"messages": [HumanMessage("I also need cling film")]}, context=ctx
@@ -56,7 +58,7 @@ async def test_a_new_product_opens_a_new_deal_and_the_turn_moves_to_it() -> None
     gw = FakeCrmGateway(make_deal(DealStage.NEW))
     first = gw.deal.deal_id
     film = {"product_text": "cling film", "quantity": 50, "unit": "rolls"}
-    ctx, results = await _turn(gw, tool_call("open_new_deal", {"requirement": film}), "Noted.")
+    ctx, results = await _turn(gw, tool_call("open_new_deal", {"requirement": film}), "Noted.", replies=2)
     ((name, patch),) = gw.calls
     assert (name, patch.product_text) == ("open_deal", "cling film")
     assert ctx.log.moved_to is not None and ctx.log.moved_to != first
@@ -68,10 +70,14 @@ async def test_a_new_product_opens_a_new_deal_and_the_turn_moves_to_it() -> None
 
 async def test_the_first_product_on_an_order_tells_the_ai_to_give_the_buyer_its_reference() -> None:
     """19 Dec (Hamthan): the buyer hears the number with its product once, when the enquiry gets its product
-    (#374, 26 Dec: as "enquiry reference ID"); later saves give only what is on file now (#372)."""
+    (#374, 26 Dec: as "enquiry reference ID"); later saves give only what is on file now (#372). 27 Dec: not
+    in the first moments of a chat, from our third reply on."""
     gw = FakeCrmGateway(make_deal(DealStage.NEW))  # no line names a product yet
     box = {"product_text": "8325 container", "units": 20}
-    _, results = await _turn(gw, tool_call("update_requirement", {"requirement": box}), "Noted.")
+    _, early = await _turn(gw, tool_call("update_requirement", {"requirement": box}), "Noted.")
+    assert "Do not give an enquiry reference ID yet" in early[0] and gw.deal.number not in early[0]
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
+    _, results = await _turn(gw, tool_call("update_requirement", {"requirement": box}), "Noted.", replies=2)
     assert results[0].startswith("saved. On file now: 8325 container: 20 units")
     assert f"This is the buyer's enquiry {gw.deal.number}: tell them this enquiry reference ID" in results[0]
     line = RequirementView(
@@ -168,7 +174,8 @@ async def test_the_turn_that_qualifies_the_deal_requests_the_quotation() -> None
         gw, tool_call("try_qualify", {}), tool_call("request_quote", {}), "On its way."
     )
     assert [c[0] for c in gw.calls] == ["try_qualify", "request_quote"]
-    assert "call request_quote now" in results[0] and results[1].startswith("Quotation requested")
+    # 27 Dec: requested in the same step, so a model that still calls the tool asks for nothing twice
+    assert "Quotation requested" in results[0] and "already requested" in results[1]
     assert ctx.deal.stage is DealStage.QUALIFIED
 
 
@@ -183,10 +190,10 @@ async def test_the_quote_request_says_the_one_channel_the_quotation_goes_to() ->
     gw = FakeCrmGateway(make_deal(DealStage.QUALIFIED))
     _with_contact(gw, quote_channel="whatsapp")  # the CRM's answer; this turn is on WhatsApp
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "sends it once, here in this chat" in results[0] and "call quote_by_email_too" in results[0]
+    assert "then sends it here in this chat" in results[0] and "call quote_by_email_too" in results[0]
     _with_contact(gw, quote_channel="email", preferred_channel="phone")  # never the AI's own guess
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "sends it once, by email" in results[0]
+    assert "then sends it by email" in results[0]
     _with_contact(gw, quote_channel=None)
     _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
     assert "once we have a way to reach them" in results[0]
@@ -289,3 +296,11 @@ async def test_here_and_by_email_goes_through_the_crm() -> None:
     _, results = await _turn(gw, tool_call("quote_by_email_too", {}), "It will come by email too.")
     assert ("quote_by_email_too", None) in gw.calls
     assert results[0].startswith("Noted: once our team approves the quotation")
+
+
+async def test_an_unconfirmed_email_is_never_promised_the_quotation() -> None:
+    """#406 (27 Dec, Hamthan): "email always gets the double confirmation, after that we send"."""
+    gw = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    gw.email_copy = "unconfirmed"
+    _, results = await _turn(gw, tool_call("quote_by_email_too", {}), "Once you confirm it, it goes there.")
+    assert results[0].startswith("Not sent yet") and "do not ask it yourself" in results[0]

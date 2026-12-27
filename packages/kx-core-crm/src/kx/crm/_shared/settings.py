@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
-from kx.core.currencies import currency_of
+from kx.core.currencies import QUOTE_CURRENCIES, QuoteCurrency, quote_currency
 from kx.core.db import get_or_404
 from kx.core.errors import NotFound, RuleViolation
 from kx.core.event_payloads import SettingsChanged
@@ -91,7 +91,7 @@ class BusinessSettings(BaseModel):
     stale_block_days: int = _alias("pricing.stale_block_days", 7, gt=0)
     digest_time: time = _alias("pricing.digest_time", time(9))
     grant_ttl_hours: int = _alias("grant.ttl_hours", 48, gt=0)
-    assistant_name: str = _alias("ai.assistant_name", "Sara", min_length=1)
+    assistant_name: str = _alias("ai.assistant_name", "Zara", min_length=1)
     max_concessions_default: int = _alias("ai.max_concessions_default", 3, ge=0, le=10)
     # §22, switched off by #73 (1 Dec: nothing is deleted or anonymised for now): 0 = never (crm_0027 sets 0)
     retention_open_lead_chat_months: int = _alias("retention.open_lead_chat_months", 0, ge=0)
@@ -104,9 +104,10 @@ class BusinessSettings(BaseModel):
     # #7 (1 Dec): in v1 nobody but the salesperson talks about payment, so the quote prints no payment terms
     # by default (crm_0024 clears the old default); a salesperson may still type terms on one quote
     payment_terms_text: str | None = _alias("quote.payment_terms_text", None)
-    # §8 "delivery country ... sets currency": ISO-2 country -> ISO currency; unlisted countries quote in AED
+    # 27 Dec: AED everywhere; a country the manager maps to USD is quoted in dollars without being asked (§10)
     currency_by_country: dict[str, str] = _alias("quote.currency_by_country", {})
-    max_steps: int = _alias("negotiation.max_steps", 3, ge=0, le=10)  # §12.1, D7
+    # 27 Dec: up to six price moves, chosen from the conversation (before: three equal steps); 0 = no discount
+    max_steps: int = _alias("negotiation.max_steps", 6, ge=0, le=6)  # §12.1, D7
     free_samples_allowed: bool = _alias("negotiation.free_samples_allowed", False)  # §12.2 rule 6
     change_request_sla_working_hours: int = _alias("change_request.sla_working_hours", 4, gt=0)  # §13, D12
     # D65 (#113): working hours without a staff reply on a taken-over channel before the AI holding line
@@ -168,8 +169,8 @@ class BusinessSettings(BaseModel):
             raise ValueError("approval.reminder_minutes must be 3 increasing positive minutes")
         if len(set(self.assignment_rules)) != len(self.assignment_rules):
             raise ValueError("assignment.rules lists a rule twice")
-        if any(len(k) != 2 or len(v) != 3 for k, v in self.currency_by_country.items()):
-            raise ValueError("quote.currency_by_country maps ISO-2 countries to ISO-3 currencies")
+        if any(len(k) != 2 or v not in QUOTE_CURRENCIES for k, v in self.currency_by_country.items()):
+            raise ValueError("quote.currency_by_country maps ISO-2 countries to AED or USD")
         if self.auth_account_lock_failures < self.auth_max_failed_attempts:
             raise ValueError(
                 "auth.account_lock_failures (all PCs) must be at least auth.max_failed_attempts (one PC)"
@@ -193,11 +194,11 @@ class BusinessSettings(BaseModel):
         text = (self.quote_extra_terms.get(language) or self.quote_extra_terms.get("en") or "").strip()
         return text or None
 
-    def quote_currency(self, country: str | None, fallback: str = "AED") -> str:
-        """§8 / #6 (1 Dec): the delivery country's own currency (ISO 4217, `kx.core.currencies`); the
-        manager's map wins for a country; AED when no country is known."""
-        key = (country or "").upper()
-        return (self.currency_by_country.get(key) or currency_of(key) or fallback).upper()
+    def quote_currency(self, country: str | None, wanted: str | None = None) -> QuoteCurrency:
+        """§10 (27 Dec): AED, or US dollars when the buyer asked for another currency (`wanted`, the deal's)
+        or the manager maps the delivery country to them."""
+        mapped = self.currency_by_country.get((country or "").upper())
+        return quote_currency(wanted if quote_currency(wanted) == "USD" else mapped)
 
     def vat_for(self, country: str | None) -> Decimal:
         """§10: 5 % inside the UAE, 0 % for exports (both settings). No country yet = domestic."""

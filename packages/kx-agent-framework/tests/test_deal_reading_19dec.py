@@ -57,7 +57,8 @@ async def test_a_total_the_buyer_never_wrote_is_dropped() -> None:
     await build_deal_graph(ModelSet(model)).ainvoke(
         {"text": "That is too expensive for me"}, context=ctx_for(deal, gw)
     )
-    assert [c[0] for c in gw.calls] == []  # nothing invented reaches the CRM
+    # 27 Dec: nothing invented reaches the CRM; the wish for a better price does, without a figure
+    assert gw.asks == [(None, None)]
 
 
 async def test_when_the_crm_asks_for_more_quantity_the_ai_names_no_quantity() -> None:

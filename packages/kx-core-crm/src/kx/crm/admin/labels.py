@@ -33,7 +33,10 @@ SETTING_LABELS: Final[dict[str, tuple[str, str | None]]] = {
     "grant.ttl_hours": ("How long an approved quotation may still be sent", "hours"),
     "negotiation.below_range_reply_minutes": ("Answer promised to a buyer below the price range", "minutes"),
     "negotiation.free_samples_allowed": ("Free samples allowed", "yes / no"),
-    "negotiation.max_steps": ("Price steps per negotiation", "steps"),
+    "negotiation.max_steps": (
+        "Price moves per negotiation (6 at most, 0 = no discount)",
+        "moves",
+    ),
     "notifications.order_status_to_buyer": ("Tell the buyer each order step", "yes / no"),
     "optout.ask_reason": ("Ask the buyer why they stop", "yes / no"),
     "optout.live_minutes": ("A reply within this time counts as a live chat", "minutes"),

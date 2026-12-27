@@ -12,11 +12,14 @@ Rounding: unit prices 6 dp (numeric(14,6)), money 4 dp (numeric(14,4)), ROUND_HA
 
 from __future__ import annotations
 
+import itertools
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP, Context, Decimal
 from typing import Final
+
+from kx.core.money import plain
 
 __all__ = [
     "ListLine",
@@ -28,10 +31,12 @@ __all__ = [
     "min_price_for",
     "resolve_tier",
     "tier_in_unit",
+    "tier_warnings",
 ]
 
 _CTX: Final = Context(prec=34, rounding=ROUND_HALF_UP)
 _UP: Final = Context(prec=34, rounding=ROUND_CEILING)
+_Q2: Final = Decimal("0.01")
 _Q4: Final = Decimal("0.0001")
 _Q6: Final = Decimal("0.000001")
 _HUNDRED: Final = Decimal(100)
@@ -119,18 +124,25 @@ def min_price_for(tier: TierPrice, category_min_pct: Decimal | None) -> Decimal:
     return _UP.quantize(floor, _Q6)
 
 
+def _priced(amount: Decimal, ctx: Context) -> Decimal:
+    return ctx.quantize(amount, _Q2 if amount >= _ONE else _Q6)
+
+
 def convert_tier(tier: TierPrice, fx_to_aed: Decimal) -> TierPrice:
     """AED tier -> quote currency at `fx_to_aed` (AED per 1 unit). §10: "the negotiation range converts at
-    the same rate". The list price rounds half-up (it is what the quote prints); the minimum rounds up."""
+    the same rate". The list price rounds half-up (it is what the quote prints); the minimum rounds up. 27
+    Dec: a price of 1 or more is in whole cents ("USD 381.21", not 381.211709); a price per piece below 1
+    keeps its six places."""
     if fx_to_aed <= 0:
         raise ValueError("fx_to_aed must be positive")
     if fx_to_aed == _ONE:
         return tier
+    listed = _priced(_CTX.divide(tier.list_price, fx_to_aed), _CTX)
     return TierPrice(
-        list_price=_CTX.quantize(_CTX.divide(tier.list_price, fx_to_aed), _Q6),
+        list_price=listed,
         min_price=None
         if tier.min_price is None
-        else _UP.quantize(_UP.divide(tier.min_price, fx_to_aed), _Q6),
+        else min(listed, _priced(_UP.divide(tier.min_price, fx_to_aed), _UP)),
         tier_id=tier.tier_id,
         pieces_per_unit=tier.pieces_per_unit,
     )
@@ -145,7 +157,7 @@ def list_line(tier: TierPrice, qty: Decimal, fx_to_aed: Decimal = _ONE) -> ListL
     if fx_to_aed == _ONE:
         total = _CTX.quantize(unit_aed * qty, _Q4)
         return ListLine(qty, unit_aed, total, unit_aed, total)
-    unit = _CTX.quantize(_CTX.divide(unit_aed, fx_to_aed), _Q6)
+    unit = _priced(_CTX.divide(unit_aed, fx_to_aed), _CTX)
     total = _CTX.quantize(unit * qty, _Q4)
     return ListLine(
         quantity=qty,
@@ -154,6 +166,40 @@ def list_line(tier: TierPrice, qty: Decimal, fx_to_aed: Decimal = _ONE) -> ListL
         unit_price_aed=unit_aed,
         line_total_aed=_CTX.quantize(total * fx_to_aed, _Q4),
     )
+
+
+def tier_warnings(
+    tiers: Sequence[PriceTier], *, moq: Decimal | None = None, unit: str = "units"
+) -> dict[uuid.UUID | None, str]:
+    """27 Dec (live test: foil at AED 40 a kg for 500 kg and AED 5,555 a kg for more; and no price at all for
+    some quantities): what looks wrong in one price list, by tier. A warning only: the manager may mean it.
+
+    * a bigger quantity that costs more per unit than the smaller one before it (list price or minimum);
+    * quantities between two tiers, below the first (from the minimum order) or above the last with no price:
+      the AI cannot quote them, they go to the salesperson."""
+    out: dict[uuid.UUID | None, list[str]] = {}
+    rows = sorted(tiers, key=lambda t: t.min_qty)
+    said = {"pcs": "piece", "kg": "kg"}.get(unit, "unit")
+    if rows and moq is not None and moq < rows[0].min_qty:
+        out.setdefault(rows[0].tier_id, []).append(
+            f"no price for {moq:,.0f} to {rows[0].min_qty - 1:,.0f} {unit}, which the minimum order allows"
+        )
+    for small, big in itertools.pairwise(rows):
+        notes = out.setdefault(big.tier_id, [])
+        if big.list_price > small.list_price:
+            notes.append(
+                f"a bigger order costs more: AED {plain(big.list_price)} per {said}, against AED "
+                f"{plain(small.list_price)} for {small.min_qty:,.0f} {unit}"
+            )
+        elif big.min_price is not None and small.min_price is not None and big.min_price > small.min_price:
+            notes.append("the minimum is higher than the minimum of the smaller quantity before it")
+        if small.max_qty is not None and big.min_qty - small.max_qty > _ONE:
+            notes.append(f"no price for {small.max_qty + 1:,.0f} to {big.min_qty - 1:,.0f} {unit}")
+    if rows and (top := rows[-1].max_qty) is not None:
+        out.setdefault(rows[-1].tier_id, []).append(
+            f"no price above {top:,.0f} {unit}: a bigger order waits for the salesperson and the manager"
+        )
+    return {tier: "; ".join(notes) for tier, notes in out.items() if notes}
 
 
 def discount_from_list_pct(list_price: Decimal, agreed: Decimal) -> Decimal:

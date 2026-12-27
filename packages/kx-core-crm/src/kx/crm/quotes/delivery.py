@@ -66,6 +66,15 @@ async def _approved(session: AsyncSession, version_id: uuid.UUID) -> bool:
     )
 
 
+async def our_time(session: AsyncSession, version: QuoteVersion | None) -> str | None:
+    """The delivery time of this quotation when it is OURS to say. Live check, 27 Dec: the draft carried the
+    date the buyer had asked for, and the AI told them "our usual delivery time is by 20 January". Their own
+    date counts once a salesperson approved it on a quotation."""
+    if version is None or (version.delivery_from_buyer and not await _approved(session, version.id)):
+        return None
+    return version.delivery_time_text
+
+
 async def delivery_for(
     session: AsyncSession,
     quote_id: uuid.UUID,

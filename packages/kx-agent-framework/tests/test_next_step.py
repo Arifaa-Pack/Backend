@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-from kx.agents.roles.registry import DefaultPromptStore
+from kx.agents.roles.registry import DefaultPromptStore, Phrase
 from kx.agents.runtime.next_step import channel_chosen, next_question, with_next_question
 from kx.agents.testing import make_deal
 from kx.core.contracts import DealContext, DealStage, RequirementView, SiteManifest
@@ -23,6 +23,8 @@ def _line(
     country: str | None = None,
     needed_by: date | None = None,
     terms: str | None = None,
+    use: str | None = "restaurant take-away",
+    unit: str = "pcs",
 ) -> RequirementView:
     return RequirementView(
         requirement_id=uuid.uuid7(),
@@ -30,8 +32,8 @@ def _line(
         product_text=product,
         spec={},
         quantity=Decimal(qty) if qty else None,
-        unit="pcs",
-        application=None,
+        unit=unit,
+        application=use,
         delivery_country=country,
         delivery_city=None,
         needed_by=needed_by,
@@ -59,16 +61,22 @@ def ask(deal: DealContext, channel: str = "web_chat") -> str:
 
 
 def test_the_question_follows_what_the_quotation_still_needs() -> None:
-    """#184 / #238 / #322 (15-16 Dec): product and quantity; on the website where the quotation goes and that
-    address; the name once; the delivery place; then by when, and collect or deliver; then more help."""
+    """#184 / #238 / #322 (15-16 Dec), 27 Dec: product and quantity; what it is for; the name once; where the
+    quotation goes and that address; the delivery place; then by when, and collect or deliver; then a product
+    that goes with it."""
     assert ask(_deal()) == "Which of our products are you looking for?"
     assert ask(_deal(_line())) == "How many units of the 8325 container do you need?"
+    assert ask(_deal(_line("Aluminium Foil 30 cm", unit="kg"))) == (  # 27 Dec: foil in kg, never rolls
+        "How many kg of the Aluminium Foil 30 cm do you need?"
+    )
+    assert ask(_deal(_line(qty="2000", use=None))).startswith("What will you be using the 8325 container for")
     sized = _line(qty="2000")
-    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, email=True))  # the visitor chooses
-    assert "email address" in ask(_deal(sized, preferred="email"))  # the chosen channel's address
-    assert ask(_deal(sized, email=True, preferred="email")) == "May I have your name?"
+    assert ask(_deal(sized)) == "May I have your name?"  # 27 Dec: before the phone or email
+    who = "Ahmed"
+    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, email=True, name=who))
+    assert "email address" in ask(_deal(sized, preferred="email", name=who))  # the chosen channel's address
     # 19 Dec (Hamthan): writing on WhatsApp is no choice either; the buyer is asked once, then their words count
-    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True), channel="whatsapp")
+    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, name=who), channel="whatsapp")
     assert ask(_deal(sized, phone=True, preferred="whatsapp"), channel="whatsapp") == "May I have your name?"
     named = {"email": True, "preferred": "email", "name": "Ahmed"}
     assert "Which city" in ask(_deal(sized, **named))  # type: ignore[arg-type]
@@ -78,7 +86,7 @@ def test_the_question_follows_what_the_quotation_still_needs() -> None:
     assert "collect it from our Ajman factory" in ask(_deal(dated, **named))  # type: ignore[arg-type]
     done = _line(qty="2000", country="AE", needed_by=date(2027, 1, 20), terms="collect")
     assert ask(_deal(done, **named)) == (  # type: ignore[arg-type]
-        "Is there anything else you would like to know about the 8325 container?"
+        "Which other packaging do you use along with the 8325 container, so I can suggest a good match?"
     )
 
 
@@ -101,6 +109,8 @@ def test_a_detail_our_earlier_reply_asked_counts_as_asked() -> None:
 
     earlier = ["Thanks, Ahmed! By when do you need it?", "Great, the 8325 it is."]
     assert asked_details(earlier, PROMPTS, "en") == {"needed_by"}
+    use = "Good choice! " + PROMPTS.phrase(Phrase.NEXT_USE, "en").format(product="8325 container")
+    assert asked_details([use], PROMPTS, "en") == {"use"}  # 27 Dec: once, whatever the product is called
     assert asked_details([], PROMPTS, "en") == frozenset()
 
 
@@ -108,14 +118,13 @@ def test_on_whatsapp_a_missing_email_is_asked_once_after_the_summary() -> None:
     """#298 (16 Dec): with the reason, once, after the Requirement Summary went out; never on the website."""
     deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed", stage=DealStage.QUOTATION)
     assert "send you documents by email" in next_question(deal, "whatsapp", PROMPTS, "en")
-    assert next_question(deal, "whatsapp", PROMPTS, "en", asked={"email"}).startswith(
-        "Is there anything else"
-    )
+    assert next_question(deal, "whatsapp", PROMPTS, "en", asked={"email"}).startswith("Which other packaging")
 
 
-def test_after_a_quote_it_offers_more_help() -> None:
+def test_after_a_quote_it_asks_about_their_use_and_what_goes_with_it() -> None:
     deal = _deal(_line(), stage=DealStage.NEGOTIATION)
-    assert ask(deal).startswith("Is there anything else")
+    assert ask(deal).startswith("Which other packaging")  # 27 Dec: never "anything else about the 8325?"
+    assert ask(_deal(_line(use=None), stage=DealStage.NEGOTIATION)).startswith("What will you be using")
 
 
 @pytest.mark.parametrize(

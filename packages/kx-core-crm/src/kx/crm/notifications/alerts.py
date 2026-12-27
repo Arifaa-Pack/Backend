@@ -43,6 +43,7 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
                 _ids(n.notify),
                 kind="notice",
                 title=n.text,
+                body=n.detail or None,
                 deal_id=n.deal_ref,
                 dedup_key=n.key,
             )
@@ -53,8 +54,9 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
                 session,
                 deps,
                 _ids(q.approver),
-                kind="approval",
-                title=f"{what} {q.quote_number} ({q.total_display}) waits for your approval",
+                kind="buyer_agreed" if q.kind == "final" else "approval",
+                title=q.headline or f"{what} {q.quote_number} ({q.total_display}) waits for your approval",
+                body=q.detail or None,
                 deal_id=q.deal_ref,
                 dedup_key=key,
             )
@@ -70,7 +72,8 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
                 deps,
                 _ids(p.alert, p.notify),
                 kind="below_minimum" if p.reason in ("below_range", "concessions_exhausted") else "review",
-                title=title.replace("Deal :", "A deal:"),
+                title=p.headline or title.replace("Deal :", "A deal:"),
+                body=p.detail or None,
                 deal_id=p.deal_ref,
                 dedup_key=key,
             )
@@ -81,7 +84,9 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
                 deps,
                 _ids(c.assigned_to),
                 kind="change_request",
-                title=f"Deal {c.deal_number}: a {c.type} change request".replace("Deal :", "A deal:"),
+                title=c.headline
+                or f"Deal {c.deal_number}: a {c.type} change request".replace("Deal :", "A deal:"),
+                body=c.detail or None,
                 deal_id=c.deal_ref,
                 dedup_key=key,
             )

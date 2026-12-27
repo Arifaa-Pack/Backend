@@ -41,7 +41,7 @@ from kx.core.money import CENT, q
 from kx.core.units import per_words
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import Product, ProductPriceTier, QuoteLineTier
-from kx.crm.pricing.price_list import PriceTier, tier_in_unit
+from kx.crm.pricing.price_list import PriceTier, tier_in_unit, tier_warnings
 from kx.crm.pricing.service import current_tiers_many
 from kx.crm.pricing.units import pieces_per_unit_of
 
@@ -172,6 +172,21 @@ async def tiers_for(
         )
         if history or status != "superseded":
             out.append((t, status))
+    return out
+
+
+async def warnings_for(session: AsyncSession, product: Product, now: datetime) -> dict[uuid.UUID | None, str]:
+    """27 Dec: what looks wrong in the item's price list in force and in each scheduled one, by tier."""
+    lists: dict[datetime, list[PriceTier]] = defaultdict(list)
+    for t, _ in await tiers_for(session, product.id, now):
+        lists[t.valid_from].append(
+            PriceTier(t.id, t.min_qty, t.max_qty, t.list_price, t.min_price, t.pieces_per_unit)
+        )
+    out: dict[uuid.UUID | None, str] = {}
+    for tiers in lists.values():
+        unit = "units" if tiers[0].pieces_per_unit > 1 else product.unit
+        moq = Decimal(product.moq) if product.moq is not None else None
+        out |= tier_warnings(tiers, moq=moq, unit=unit)
     return out
 
 

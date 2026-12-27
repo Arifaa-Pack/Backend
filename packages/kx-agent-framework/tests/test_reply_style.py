@@ -1,7 +1,8 @@
 """WP-H9 b (step 3, 16 Dec): how a chat reply reads.
 
-* #295: at most one friendly emoji in a website, WhatsApp or Telegram reply, none in an email.
-* #229: the first reply of every conversation says it is the company's AI assistant.
+* #295, 27 Dec: at most two friendly emojis in a website, WhatsApp or Telegram reply, none in an email.
+* #229, 27 Dec: the first reply of every conversation says her name, Zara, and that she is the company's AI
+  assistant.
 * #238 / #322: the AI sees today's date, the needed-by date and how the order reaches the buyer, so it never
   asks for them again and works out "within 3 weeks" as the right day.
 """
@@ -16,7 +17,7 @@ from decimal import Decimal
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
-from kx.agents.guard.text import one_emoji
+from kx.agents.guard.text import few_emojis
 from kx.agents.llm.service import ModelRouter
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
 from kx.agents.runtime.context import AgentContext
@@ -32,16 +33,20 @@ from kx.core.contracts import AiRole, DealStage, RequirementView
         (
             "Great choice! 😊 We have 3 sizes 👍. Which one fits? 🙂",
             "whatsapp",
-            "Great choice! 😊 We have 3 sizes. Which one fits?",
+            "Great choice! 😊 We have 3 sizes 👍. Which one fits?",
         ),
-        ("Hello 👋🏽 there 👨‍👩‍👧 friend", "web_chat", "Hello 👋🏽 there friend"),  # a family is one emoji
+        (
+            "Hello 👋🏽 there 👨‍👩‍👧 friend 🎉",
+            "web_chat",
+            "Hello 👋🏽 there 👨‍👩‍👧 friend",
+        ),  # a family is one emoji
         ("Thanks 🙏 for your email 🇦🇪.", "email", "Thanks for your email."),  # none in an email
-        ("مرحباً 😊 كيف أساعدك؟ 👍", "telegram", "مرحباً 😊 كيف أساعدك؟"),
+        ("مرحباً 😊 كيف 🎉 أساعدك؟ 👍", "telegram", "مرحباً 😊 كيف 🎉 أساعدك؟"),
         ("No emoji here. Which size?", "whatsapp", "No emoji here. Which size?"),
     ],
 )
-def test_one_friendly_emoji_at_most_and_none_in_email(reply: str, channel: str, expected: str) -> None:
-    assert one_emoji(reply, channel) == expected
+def test_two_friendly_emojis_at_most_and_none_in_email(reply: str, channel: str, expected: str) -> None:
+    assert few_emojis(reply, channel) == expected
 
 
 def _service() -> tuple[AgentService, AgentContext]:
@@ -65,7 +70,7 @@ def _service() -> tuple[AgentService, AgentContext]:
 
 def test_the_first_reply_says_it_is_the_ai_assistant() -> None:
     svc, ctx = _service()
-    intro = "I'm Arifa Pack's AI assistant."
+    intro = "I'm Zara, Arifa Pack's AI assistant!"
     assert svc._with_intro(ctx, "Hello Ahmed! Which size do you need?", []) == (
         f"Hello Ahmed! {intro} Which size do you need?"  # after a short greeting
     )
@@ -73,8 +78,10 @@ def test_the_first_reply_says_it_is_the_ai_assistant() -> None:
     assert svc._with_intro(ctx, long_first, []) == f"{intro} {long_first}"
     yes = "Yes, we make them. Which size?"
     assert svc._with_intro(ctx, yes, []) == f"{intro} {yes}"  # no greeting: the intro goes first
-    said = "Hi, I'm the AI assistant of Arifa Pack. Which size?"
+    said = "Hi, I'm Zara, the AI assistant of Arifa Pack! Which size?"
     assert svc._with_intro(ctx, said, []) == said  # it said so already: no second line
+    nameless = "I'm Arifa Pack's AI assistant. Which size?"  # 27 Dec: her name too, never a second line
+    assert svc._with_intro(ctx, nameless, []) == f"{intro} Which size?"
     later = [HumanMessage("hi"), AIMessage("Hello! I'm Arifa Pack's AI assistant. How can I help?")]
     assert svc._with_intro(ctx, "Which size?", later) == "Which size?"  # only the first reply
 
@@ -83,7 +90,7 @@ def test_the_intro_is_in_the_buyers_language() -> None:
     svc, ctx = _service()
     ctx.language = "ar"
     out = svc._with_intro(ctx, "أهلاً بك في متجرنا ونحن سعداء بخدمتك دائماً. ما المنتج الذي تحتاجه؟", [])
-    assert out.startswith("أنا المساعد الذكي لشركة Arifa Pack.")
+    assert out.startswith("أنا زارا، المساعدة الذكية لشركة Arifa Pack!")
 
 
 def test_the_ai_sees_today_the_needed_by_date_and_the_delivery_terms() -> None:

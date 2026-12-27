@@ -15,7 +15,7 @@ import uuid
 
 import httpx
 import pytest
-from conftest import MD_ID, SALES_ID, Seed, assign, new_phone
+from conftest import MD_ID, SALES2_ID, SALES_ID, Seed, assign, new_phone
 from sqlalchemy import select
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
@@ -131,8 +131,11 @@ async def test_the_board_by_buyer_holds_each_buyers_deals(
     )
     detail = (await client.get(f"/v1/deals/{first}")).json()
     assert detail["contact_id"] == str(buyer) and detail["buyer_name"] == "Board Buyer"
-    auth.as_(Role.SALES, SALES_ID)  # §3: a salesperson sees only the buyers of their own deals
-    assert (await client.get("/v1/deals/buyers", params={"contact_id": str(buyer)})).json()["items"] == []
+    owner = uuid.UUID(detail["owner_user_id"])  # §3: a salesperson sees only the buyers of their own deals
+    for who, seen in ((owner, 1), (SALES2_ID if owner == SALES_ID else SALES_ID, 0)):
+        auth.as_(Role.SALES, who)
+        found = (await client.get("/v1/deals/buyers", params={"contact_id": str(buyer)})).json()["items"]
+        assert len(found) == seen
 
 
 async def test_staff_correct_a_phone_and_move_details_to_a_new_buyer(

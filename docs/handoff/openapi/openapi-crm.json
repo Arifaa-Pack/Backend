@@ -6379,7 +6379,7 @@
           "change-requests"
         ],
         "summary": "Answer",
-        "description": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new\nquotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is\nresolved. 422 `price_in_answer`: a price goes on a quotation.",
+        "description": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new\nquotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is\nresolved. 422 `price_in_answer`: a price goes on a quotation. 422 `needs_revision` (27 Dec): a price,\nquantity or product request ends with \"Revise quote\" or \"Decline\". 422 `not_in_catalogue` (27 Dec):\nthe answer names an item code that is not for sale in the catalogue (`fields`: the codes).",
         "operationId": "answer_v1_change_requests__cr_id__answer_post",
         "parameters": [
           {
@@ -6415,6 +6415,91 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/change-requests/{cr_id}/ask-manager": {
+      "post": {
+        "tags": [
+          "change-requests"
+        ],
+        "summary": "Ask Manager",
+        "description": "27 Dec: the salesperson asks the manager for help on an open request (otherwise the manager hears\nof it after 2 working hours without an answer). The card stays open; either of them answers, revises\nor declines it. 409 `already_escalated`: the manager was told already.",
+        "operationId": "ask_manager_v1_change_requests__cr_id__ask_manager_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskManagerIn"
               }
             }
           }
@@ -6780,7 +6865,7 @@
           "price list"
         ],
         "summary": "Tiers",
-        "description": "\u00a720.7 price list: the quantity tiers of one product (list price and minimum per tier). Default:\nthe current version and any scheduled one (`status` says which); `history=true` adds superseded\nversions.",
+        "description": "\u00a720.7 price list: the quantity tiers of one product (list price and minimum per tier). Default:\nthe current version and any scheduled one (`status` says which); `history=true` adds superseded\nversions. `warning` (27 Dec): a bigger quantity that costs more, or quantities with no price.",
         "operationId": "tiers_v1_products__product_id__price_tiers_get",
         "parameters": [
           {
@@ -10339,7 +10424,7 @@
           "records"
         ],
         "summary": "Products",
-        "description": "\u00a720.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state;\n#381: `website_warning` on a priced item the website does not show.",
+        "description": "\u00a720.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state;\n#381: `website_warning` on a priced item the website does not show. `for_sale=true` (27 Dec): only\nthe items a deal or a quotation can take, for every product picker (no packing parts, raw material or\nswitched-off items; any other code is refused with 422 `not_for_sale`).",
         "operationId": "products_v1_products_get",
         "parameters": [
           {
@@ -10372,6 +10457,22 @@
                 }
               ],
               "title": "Quotable"
+            }
+          },
+          {
+            "name": "for_sale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "For Sale"
             }
           },
           {
@@ -13819,6 +13920,25 @@
         ],
         "title": "ApprovalOut"
       },
+      "AskManagerIn": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "title": "AskManagerIn",
+        "description": "27 Dec: the salesperson asks the manager for help on an open request; what they need, if anything."
+      },
       "AvailabilityIn": {
         "properties": {
           "is_away": {
@@ -15701,6 +15821,40 @@
             ],
             "title": "Value Currency"
           },
+          "last_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Messages"
+          },
           "contact": {
             "$ref": "#/components/schemas/ContactOut"
           },
@@ -16057,6 +16211,40 @@
               }
             ],
             "title": "Value Currency"
+          },
+          "last_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message"
+          },
+          "last_message_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Message At"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Messages"
           }
         },
         "type": "object",
@@ -19508,6 +19696,17 @@
               }
             ],
             "title": "Status"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
           }
         },
         "type": "object",
@@ -24148,7 +24347,7 @@
       "Problem": {
         "title": "Problem",
         "type": "object",
-        "description": "RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.",
+        "description": "RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`. A signed-in staff user also reads `cause` (why), `fix` (what to do) and `signed_in_as`.",
         "properties": {
           "type": {
             "type": "string",
@@ -24172,6 +24371,18 @@
           "reason": {
             "type": "string",
             "example": "quote_not_sent"
+          },
+          "cause": {
+            "type": "string",
+            "example": "role_not_allowed (signed in as sales, needs manager)"
+          },
+          "fix": {
+            "type": "string",
+            "example": "ask a manager or the MD to do it"
+          },
+          "signed_in_as": {
+            "type": "string",
+            "example": "Rizwan (salesperson)"
           }
         },
         "required": [

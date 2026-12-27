@@ -6,6 +6,7 @@ Everything runs in alert hours 08:00-22:00 Asia/Dubai only; outside them a step 
 from __future__ import annotations
 
 import uuid
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Final, Protocol
 from zoneinfo import ZoneInfo
@@ -45,6 +46,30 @@ from kx.core.texts import TEXTS
 
 log = get_logger(__name__)
 _REQUESTED_BY: Final = "system:alerts"
+_SUBJECT: Final = 120
+_AGAIN: Final[dict[str, str]] = {"remind": "Reminder: ", "escalate": "Still waiting: "}
+
+
+@dataclass(frozen=True, slots=True)
+class AlertNote:
+    """27 Dec: what an alert email and the Telegram notice say: the headline, the facts to act on and the link
+    that opens the deal (the WhatsApp templates and the calls keep their one short line)."""
+
+    headline: str
+    detail: str = ""
+    link: str | None = None
+
+    @classmethod
+    def of(
+        cls, settings: AutomationSettings, deal_ref: uuid.UUID | None, headline: str, detail: str = ""
+    ) -> AlertNote:
+        crm = (settings.crm_url or "").rstrip("/")
+        return cls(headline, detail, f"{crm}/deals/{deal_ref}" if crm and deal_ref is not None else None)
+
+    @property
+    def body(self) -> str:
+        opens = f"Open the deal: {self.link}" if self.link else "Open the CRM for the details."
+        return "\n\n".join(p for p in (self.headline, self.detail, opens) if p)
 
 
 class Caller(Protocol):
@@ -315,7 +340,7 @@ class ApprovalLadder:
         acknowledged = Digit.ACKNOWLEDGE.value in digits
         a = self._settings.alerts
         match step:
-            case 1 if ticket.kind == "below_range":  # #101 at 0 min (the manager was notified already)
+            case 1 if ticket.kind in ("below_range", "review"):  # #101 at 0 min: "please answer by HH:MM"
                 await self._message(
                     ticket, ticket.approver, a.negotiation_paused_template, (self._by(ticket),), "alert"
                 )
@@ -354,9 +379,14 @@ class ApprovalLadder:
             to,
             template,
             params,
+            self._note(ticket, _AGAIN.get(tag, "")),
             key=f"ladder:{ticket.ref}:{tag}:{to.user_ref}",
             deal_ref=ticket.deal_ref,
         )
+
+    def _note(self, ticket: LadderTicket, again: str = "") -> AlertNote:
+        headline = f"{again}{ticket.headline or ticket.title}"
+        return AlertNote.of(self._settings, ticket.deal_ref, headline, ticket.detail)
 
     def _by(self, ticket: LadderTicket) -> str:
         at = ticket.respond_by or ticket.escalate_at
@@ -367,14 +397,15 @@ class ApprovalLadder:
         failed email falls back to WhatsApp, so the reminder is never lost."""
         to = ticket.approver
         if to.preferred == "email" and to.email:
+            note = self._note(ticket, _AGAIN["remind"])
             try:
                 await self._sender.send(
                     OutboundRequest(
                         channel="email",
                         to_address=to.email,
                         kind=OutboundKind.MD_NOTICE,
-                        subject=f"Reminder: {ticket.title}",
-                        body=f"Reminder: {ticket.title} is waiting for you in the CRM.",
+                        subject=note.headline[:_SUBJECT],
+                        body=note.body,
                         deal_ref=ticket.deal_ref,
                         requested_by=_REQUESTED_BY,
                         idempotency_key=f"ladder:{ticket.ref}:remind:{to.user_ref}:email",
@@ -428,6 +459,7 @@ class PauseAlerts:
         """§17 "Buyer pushes below the minimum": the salesperson is alerted at once (WhatsApp + call), the
         manager is notified (WhatsApp)."""
         respond_by = paused.respond_by.astimezone(ZoneInfo(self._settings.alerts.timezone)).strftime("%H:%M")
+        note = paused_note(self._settings, paused)
         await notify_staff(
             self._sender,
             paused.notify,
@@ -435,6 +467,7 @@ class PauseAlerts:
             (respond_by,),
             key=f"paused:{paused.deal_ref}:{_stamp(paused.respond_by)}:notify",
             deal_ref=paused.deal_ref,
+            note=note,
         )
         for contact in paused.alert:
             await _notify(
@@ -442,6 +475,7 @@ class PauseAlerts:
                 contact,
                 self._settings.alerts.negotiation_paused_template,
                 (respond_by,),
+                note,
                 key=f"paused:{paused.deal_ref}:{_stamp(paused.respond_by)}:{contact.user_ref}",
                 deal_ref=paused.deal_ref,
             )
@@ -455,6 +489,13 @@ class PauseAlerts:
                 )
 
 
+def paused_note(settings: AutomationSettings, p: NegotiationPaused) -> AlertNote:
+    """27 Dec: the below-minimum alert email said only "12:22", the time to answer by."""
+    by = p.respond_by.astimezone(ZoneInfo(settings.alerts.timezone)).strftime("%H:%M")
+    headline = p.headline or f"Deal {p.deal_number} needs you by {by}"
+    return AlertNote.of(settings, p.deal_ref, headline, p.detail)
+
+
 async def notify_staff(
     sender: MessageSender,
     contacts: tuple[StaffContact, ...],
@@ -464,14 +505,18 @@ async def notify_staff(
     key: str,
     deal_ref: uuid.UUID | None,
     not_before: datetime | None = None,
+    note: AlertNote | None = None,
 ) -> None:
-    """One WhatsApp notice to each staff contact (§17 "notified"), inside alert hours via `not_before`."""
+    """One notice to each staff contact on every channel they chose (§17 "notified"), inside alert hours via
+    `not_before`. `note`: what the email and the Telegram notice say, else the template's line."""
+    note = note or AlertNote(" — ".join(p for p in params if p))
     for contact in contacts:
         await _notify(
             sender,
             contact,
             template,
             params,
+            note,
             key=f"{key}:{contact.user_ref}",
             deal_ref=deal_ref,
             not_before=not_before,
@@ -483,6 +528,7 @@ async def _notify(
     contact: StaffContact,
     template: str,
     params: tuple[str, ...],
+    note: AlertNote,
     *,
     key: str,
     deal_ref: uuid.UUID | None,
@@ -491,9 +537,9 @@ async def _notify(
     """WhatsApp to a staff member who chose WhatsApp (D4: `StaffContact.whatsapp` is set only then), and an
     email too when the person added email to their alert channels (D71, #2: every channel they have)."""
     if contact.email_alerts and contact.email:
-        await _email(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
+        await _email(sender, contact, note, key=key, deal_ref=deal_ref, not_before=not_before)
     if contact.telegram:  # #149 (16 Dec): the staff member linked their Telegram from the CRM
-        await _telegram(sender, contact, params, key=key, deal_ref=deal_ref, not_before=not_before)
+        await _telegram(sender, contact, note, key=key, deal_ref=deal_ref, not_before=not_before)
     to = contact.whatsapp
     if to is None:
         return
@@ -523,22 +569,21 @@ async def _notify(
 async def _email(
     sender: MessageSender,
     contact: StaffContact,
-    params: tuple[str, ...],
+    note: AlertNote,
     *,
     key: str,
     deal_ref: uuid.UUID | None,
     not_before: datetime | None,
 ) -> None:
     assert contact.email is not None
-    text = " — ".join(p for p in params if p)
     try:
         await sender.send(
             OutboundRequest(
                 channel="email",
                 to_address=contact.email,
                 kind=OutboundKind.MD_NOTICE,
-                subject=f"CRM alert: {text[:80]}",
-                body=text + "\n\nOpen the CRM for the details.",
+                subject=note.headline[:_SUBJECT],
+                body=note.body,
                 deal_ref=deal_ref,
                 not_before=not_before,
                 requested_by=_REQUESTED_BY,
@@ -552,7 +597,7 @@ async def _email(
 async def _telegram(
     sender: MessageSender,
     contact: StaffContact,
-    params: tuple[str, ...],
+    note: AlertNote,
     *,
     key: str,
     deal_ref: uuid.UUID | None,
@@ -560,14 +605,13 @@ async def _telegram(
 ) -> None:
     """#149 (16 Dec): the notice on the staff member's own Telegram chat (useful before WhatsApp is live)."""
     assert contact.telegram is not None
-    text = " — ".join(p for p in params if p)
     try:
         await sender.send(
             OutboundRequest(
                 channel="telegram",
                 to_address=contact.telegram,
                 kind=OutboundKind.MD_NOTICE,
-                body=f"CRM alert: {text}\n\nOpen the CRM for the details.",
+                body=note.body,
                 deal_ref=deal_ref,
                 not_before=not_before,
                 requested_by=_REQUESTED_BY,

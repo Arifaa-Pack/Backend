@@ -30,10 +30,21 @@ from kx.agents.graphs.compose import compose
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import build_deal_graph
 from kx.agents.graphs.hold import holding_line
-from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph
-from kx.agents.guard.promises import promised_answer
+from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph, cover_line
+from kx.agents.guard.promises import (
+    not_known,
+    promised_answer,
+    with_passed_line,
+    without_approval_claim,
+)
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
-from kx.agents.guard.text import enquiry_reference, one_emoji
+from kx.agents.guard.text import (
+    enquiry_reference,
+    few_emojis,
+    foil_in_kg,
+    pieces,
+    without_inner_notes,
+)
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.memory.service import History, TurnStore
@@ -58,10 +69,12 @@ from kx.agents.runtime.contact_check import (
     shown_in,
 )
 from kx.agents.runtime.context import (
+    REFERENCE_FROM,
     AgentContext,
     GuardEventRecord,
     PriceCheck,
     RunLog,
+    numbers_told,
     read_back_line,
 )
 from kx.agents.runtime.links import ChannelLinks
@@ -71,6 +84,7 @@ from kx.agents.runtime.next_step import (
     SENTENCE_END,
     WEBSITE_CHANNELS,
     asked_details,
+    asks_to_confirm,
     channel_asked,
     channel_chosen,
     lately_asked,
@@ -103,6 +117,7 @@ from kx.core.metrics import emit_metric
 from kx.core.optout import CHANNEL_SCOPE, StopMatch, where_said
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
+from kx.core.texts import ASSISTANT_NAME
 from kx.core.visible_text import visible_text
 
 log = get_logger(__name__)
@@ -171,10 +186,13 @@ CLOSING_READ: Final = (
     "asked something, or the conversation goes on."
 )
 # #229 (16 Dec): the first reply of a conversation says it is the company's AI assistant; a reply that says it
-# already (in any of the six languages) gets no second line. A check on the AI's own reply (#304).
+# already (in any of the six languages) gets no second line. A check on the AI's own reply (#304). 27 Dec: her
+# name too; a short sentence that says "AI assistant" without it gives way to the full line
 _SAYS_AI: Final = re.compile(
     r"\bA\.?I\b|\bassistant\b|مساعد|الذكاء الاصطناعي|सहायक|உதவியாளர்|助手|සහායක", re.IGNORECASE
 )
+_SAYS_NAME: Final = re.compile(rf"\b{ASSISTANT_NAME}\b|زارا|ज़ारा|ज़ारा|ஸாரா|සාරා", re.IGNORECASE)
+_INTRO_CHARS: Final = 90  # a longer sentence says more than who she is: it stays as written
 # a short first exclamation is a greeting ("Hello Ahmed!", "Welcome!"): the intro goes after it
 _GREETING_CHARS: Final = 40
 _EXCLAIMS: Final = ("!", "\uff01")
@@ -184,8 +202,13 @@ CHAT_CHANNELS: Final = frozenset({"web_chat", "whatsapp", "telegram"})
 
 def with_intro_line(reply: str, intro: str) -> str:
     """#229: the AI line in a reply that does not say it already: after a short greeting, else first."""
-    if _SAYS_AI.search(reply):
-        return reply
+    if says := _SAYS_AI.search(reply):
+        if _SAYS_NAME.search(reply):
+            return reply
+        said = next((p for p in pieces(reply) if _SAYS_AI.search(p)), says.group(0))
+        if len(said.strip()) > _INTRO_CHARS or said.strip().endswith(QUESTION_MARKS):
+            return reply
+        return reply.replace(said, f"{intro}{said[len(said.rstrip()) :]}", 1)
     first, *rest = SENTENCE_END.split(reply.strip(), maxsplit=1)
     if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
         return f"{first} {intro} {rest[0]}"
@@ -194,12 +217,13 @@ def with_intro_line(reply: str, intro: str) -> str:
 
 # #233 / #308 (16 Dec): the one greeting before a new website visitor writes, written from the page
 WEBSITE_GREETING: Final = (
-    "You are the AI sales assistant of {company}, a packaging manufacturer, on its website. A visitor has "
-    "been on the site for a while without writing. Write ONE short greeting in {language}: say you are "
-    "{company}'s AI assistant and what you can do for them (find the right product, answer questions, "
-    "prepare a quotation), then ask ONE question that fits where they are: {page}. Two or three short "
-    "sentences, plain text, at most one emoji. No price or amount, no promise, no product the page does not "
-    "show."
+    f"You are {ASSISTANT_NAME}, the AI assistant of {{company}}, a packaging manufacturer, on its website: "
+    "warm, lively and a little playful, like a favourite salesperson. A visitor has "
+    "been on the site for a while without writing. Write ONE short greeting in {language}: say your name, "
+    "that you are {company}'s AI assistant and what you can do for them (find the right product, answer "
+    "questions, prepare a quotation), then ask ONE question that fits where they are: {page}. Two or three "
+    "short sentences, plain text, one or two friendly emojis. No price or amount, no promise, no product the "
+    "page does not show."
 )
 
 
@@ -243,12 +267,9 @@ def with_confirm_question(reply: str, question: str | None, value: str | None) -
     and gets the question after it). A reply that already asks about the value is kept as it is."""
     if not question:
         return reply
-    head = reply.rstrip()
-    if question.lower() in head.lower():
-        return reply  # the model asked it word for word (live replay: it came twice)
-    if value and value.lower() in head.lower() and head.endswith(QUESTION_MARKS):
-        return reply  # it asks about the value itself
-    head = without_closing_question(head)
+    if asks_to_confirm(reply, question, value):
+        return reply  # word for word (live replay: it came twice), or about the value itself
+    head = without_closing_question(reply.rstrip())
     log.info("turn.confirm_question_added")
     return f"{head} {question}" if head else question
 
@@ -562,6 +583,7 @@ class AgentService:
         self.company = company
         self.company_name = company_name
         self.web_turn_seconds = web_turn_seconds
+        self._after: set[asyncio.Task[None]] = set()  # summaries written after a website reply
         self.llm_breaker = llm_breaker or CircuitBreaker()  # D30: 3 failures / 60 s -> 5 min
         self.on_spend = on_spend  # D34: the daily AI spend cap counts every run's cost
         self.budget_left = budget_left  # D34: at 100 % every channel degrades to hand-over
@@ -729,6 +751,9 @@ class AgentService:
             summary=history.summary,
             other_channels=others,
             replied_before=bool(history.summary) or bool(said),
+            # a summary stands for the turns before the window: the first messages are long past
+            replies=len(said) + (REFERENCE_FROM if history.summary else 0),
+            told_numbers=numbers_told([*said, history.summary or ""]),
             price_check=self.price_check,
             site=turn.site,
             manifest=turn.manifest or await self._manifest(),
@@ -976,9 +1001,8 @@ class AgentService:
         started = time.perf_counter()
         config = self._config(ctx, GraphName.QUOTATION.value, claim.run_id)
         try:
-            note = (
-                await compose(self.runner.models.for_tier(ModelTier.FAST), ctx, "", COVER_NOTE, (), config)
-            ).strip()
+            writer = self.runner.models.for_tier(ModelTier.FAST)
+            note = cover_line(await compose(writer, ctx, "", COVER_NOTE, (), config))
         except Exception as exc:  # the approved variant goes out instead; the quote itself is not held up
             async with self.db.transaction(LogicalDb.AGENTS) as s:
                 await RunStore.fail(s, claim.run_id, f"{type(exc).__name__}: {exc}")
@@ -1145,13 +1169,17 @@ class AgentService:
         trigger_event_id: uuid.UUID,
         deliver: Deliver | None = None,
         role: AiRole = AiRole.COMMUNICATION,
+        remember: bool = True,
     ) -> str | None:
         """A message the AI starts itself (no buyer turn), e.g. a declined change request (#123) or the
         question after the website's enquiry form (#85, the lead-qualification role). Written by `role` and
         checked by the price guard like a reply; once per trigger event (a redelivered event says nothing
         twice); never after an opt-out. #382 (27 Dec): a sender that refuses it for now (a limit, a switch)
         leaves the run failed, so the job's next try sends it (it stayed "running", and the next try said
-        nothing); refused for good, None: the salesperson hears it from the sender's own report."""
+        nothing); refused for good, None: the salesperson hears it from the sender's own report.
+        27 Dec (live check): it is written with the chat in view ("Shall I note the delivery to Ajman?" came
+        with an answer, to a buyer who had said so) and is kept in the chat on that channel, so the next reply
+        knows it. `remember` False: the caller keeps it itself."""
         deal = await self.gateway.deal_context(deal_id)
         if not deal.ai_enabled:
             return None
@@ -1179,6 +1207,7 @@ class AgentService:
             gateway=self.gateway,
             prompts=self.prompts,
             price_check=self.price_check,
+            chat_so_far=await self._transcript(deal_id) or "",
         )
         started = time.perf_counter()
         with self.tracer.turn(  # WP-G15: a message the AI starts itself is a trace of its own
@@ -1221,6 +1250,10 @@ class AgentService:
         if not told:
             return None
         await self._timeline(deal_id, "out", channel, reply, spec.role)
+        if remember:
+            async with self.db.transaction(LogicalDb.AGENTS) as s:
+                if (conv := await TurnStore.conversation_on(s, deal_id, channel)) is not None:
+                    await TurnStore.append(s, conv, "ai", reply, role=spec.role.value, language=language)
         return reply
 
     async def _answer(
@@ -1307,8 +1340,10 @@ class AgentService:
         link, and promised neither)."""
         if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
             return reply
-        if any(call.tool == "record_stop" for call in ctx.log.tool_calls):
-            return reply
+        if any(call.tool == "record_stop" for call in ctx.log.tool_calls) or ctx.log.link_held:
+            return (
+                reply  # 27 Dec: we first ask for what is missing (name, phone or email), then give the link
+            )
         if not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
             return reply
         url = ctx.channel_links.telegram_url(ctx.deal_id)
@@ -1355,10 +1390,11 @@ class AgentService:
         come back to the buyer, and nobody was told this turn: the buyer's message becomes a question card
         for the salesperson, who is alerted (the CRM keeps one open card per deal and adds to it). True when
         this turn told them. The quotation the AI just asked for has its own approval."""
-        quote = any(c.tool == "request_quote" for c in ctx.log.tool_calls)
-        if ctx.log.passed_on or ctx.log.handoff or quote or not buyer_text.strip():
+        quote = ctx.log.quote_requested or any(c.tool == "request_quote" for c in ctx.log.tool_calls)
+        unknown = not_known(reply)  # 27 Dec: "our product information doesn't say ..." is theirs to answer
+        if ctx.log.passed_on or ctx.log.handoff or not buyer_text.strip() or (quote and unknown is None):
             return False
-        promise = promised_answer(reply, before_quote=ctx.deal.stage in BEFORE_QUOTE)
+        promise = unknown or promised_answer(reply, before_quote=ctx.deal.stage in BEFORE_QUOTE)
         if promise is None:
             return False
         log.info("turn.promise_needs_task", **content(promise=promise))
@@ -1431,7 +1467,7 @@ class AgentService:
                 fix=FIXES["greeting_not_written"],
             )
             return None, run_log.cost_usd
-        text = one_emoji(msg.text.strip(), "web_chat")
+        text = few_emojis(msg.text.strip(), "web_chat")
         if not text or not check_prices(text, (), default_currency="AED").ok:
             log.info("website.greeting_dropped", empty=not text)
             return None, run_log.cost_usd
@@ -1497,10 +1533,10 @@ class AgentService:
         return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
 
     def _with_intro(self, ctx: AgentContext, reply: str, history: Sequence[BaseMessage]) -> str:
-        """#229 (16 Dec): the first reply of a conversation (on any channel) says it is the company's AI
-        assistant. When the AI's own reply does not say it, the fixed, editable line goes in: after a short
-        greeting ("Hello Ahmed!"), else first."""
-        if any(isinstance(m, AIMessage) for m in history) or _SAYS_AI.search(reply):
+        """#229 (16 Dec), 27 Dec: the first reply of a conversation (on any channel) says her name and that
+        she is the company's AI assistant. When the AI's own reply does not say it, the fixed, editable line
+        goes in: after a short greeting ("Hello Ahmed!"), else first."""
+        if any(isinstance(m, AIMessage) for m in history):
             return reply
         intro = self.prompts.phrase(Phrase.ASSISTANT_INTRO, ctx.language).format(company=self.company_name)
         return with_intro_line(reply, intro)
@@ -1588,20 +1624,35 @@ class AgentService:
             except Exception:  # metering must never fail the buyer's turn
                 log.warning("agents.spend_record_failed", exc_info=True)
         if ctx.conversation_id is not None:
-            try:
-                await self.turns.summarise(
-                    self.db,
-                    self.runner.models.for_tier(ModelTier.FAST),
-                    ctx.conversation_id,
-                    self.tracer.config(
-                        "memory.summary", conversation_id=ctx.conversation_id, deal_ref=ctx.deal_id
-                    ),
-                )
-            except Exception:  # summary is an optimisation; never fail the turn for it
-                log.warning("agents.summary_failed", conversation_id=str(ctx.conversation_id), exc_info=True)
-            # §7A.2: the deal page summary (refreshed every few turns and at hand-over)
-            await self._refresh_deal_summary(ctx.conversation_id, ctx.deal_id, force=status == "handoff")
+            summaries = self._summaries(ctx.conversation_id, ctx.deal_id, force=status == "handoff")
+            if deliver is None and ctx.channel in WEBSITE_CHANNELS:
+                # 27 Dec ("more than 10 seconds is too slow"): the website shows the reply once the turn
+                # returns, and the summaries took up to 6 of its seconds. The next message loses nothing: the
+                # history keeps the turns that are not in the summary yet.
+                task = asyncio.create_task(summaries)
+                self._after.add(task)
+                task.add_done_callback(self._after.discard)
+            else:
+                await summaries
         return TurnResult(reply, rt, status, ctx.language, run_id, ctx.log)
+
+    async def _summaries(self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, *, force: bool) -> None:
+        """What we keep of a turn once the buyer has their reply: the AI's rolling memory and the deal page's
+        summary (§7A.2: refreshed every few turns and at hand-over). It never fails the turn."""
+        try:
+            await self.turns.summarise(
+                self.db,
+                self.runner.models.for_tier(ModelTier.FAST),
+                conversation_id,
+                self.tracer.config("memory.summary", conversation_id=conversation_id, deal_ref=deal_ref),
+            )
+        except Exception:  # summary is an optimisation
+            log.warning("agents.summary_failed", conversation_id=str(conversation_id), exc_info=True)
+        await self._refresh_deal_summary(conversation_id, deal_ref, force=force)
+
+    async def settled(self) -> None:
+        """Wait for the summaries still being written after a website reply (tests, a clean shutdown)."""
+        await asyncio.gather(*tuple(self._after), return_exceptions=True)
 
     async def _finished(
         self, ctx: AgentContext, rt: Route, text: str | None, reply: str, history: Sequence[BaseMessage]
@@ -1609,15 +1660,25 @@ class AgentService:
         """The graph's answer as the buyer reads it, and what the AI's history keeps (None: the same)."""
         if ctx.log.confirm is not None:  # #302 / #303: the AI read a stop or a deletion: the one question
             return self.prompts.phrase(CONFIRM_PHRASES[ctx.log.confirm], ctx.language), None
+        reply = without_inner_notes(reply)  # 27 Dec: never a note to itself, never "our team approved it"
+        reply = (without_approval_claim(reply) if text is not None else reply) or self._fallback_line(ctx)
         reply = enquiry_reference(without_site_ids(reply, ctx.manifest))  # #374
+        foil = {
+            r.units: r.quantity for r in ctx.deal.requirements if r.unit == "kg" and r.units and r.quantity
+        }
+        reply = foil_in_kg(reply, foil)
         # #376: before the closing question is written, on the AI's own words
         told = text is not None and await self._ask_team(ctx, text, reply)
+        if told or ctx.log.passed_on:
+            passed = self.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language)
+            name = team_member(ctx.deal.salesperson_name, ctx.language)
+            reply = with_passed_line(reply, passed.format(name=name, hours=ctx.deal.change_request_hours))
         reply = self._with_promised_link(ctx, reply)
         if told and (question := await self._where_to_answer(ctx)) is not None:
             reply = f"{without_closing_question(reply)} {question}"
         elif text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
             reply = await self._with_follow_up(ctx, text, reply, history)
-        reply = one_emoji(reply, ctx.channel)  # #295
+        reply = few_emojis(reply, ctx.channel)  # #295
         if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
             reply = self._with_intro(ctx, reply, history)
         _log_long(reply, ctx.channel)

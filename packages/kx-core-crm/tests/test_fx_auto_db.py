@@ -76,5 +76,5 @@ async def test_daily_rates_keep_manual_overrides_and_refuse_big_jumps(databases:
 
 
 def test_the_currencies_asked_for() -> None:
-    assert "AED" not in fx.wanted(["AED", "jpy"], ["EUR"])
-    assert {"USD", "SAR", "INR", "CNY", "JPY", "EUR"} <= set(fx.wanted(["jpy"], ["EUR"]))
+    """27 Dec: quotations are in AED or US dollars, so only the dollar needs a rate."""
+    assert fx.wanted() == ["USD"]

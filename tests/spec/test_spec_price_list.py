@@ -3,28 +3,22 @@
 Expected values are the worked examples of the business flow, verbatim:
 * §11.1   50,000 pcs at AED 0.25 = 12,500.00; VAT 5% = 625.00; total 13,125.00; export in USD at 3.6725
           = 3,403.68
-* §12.1   ladder 0.2500 / 0.2433 / 0.2367 / 0.2300 (3 equal steps, 4 dp); line totals 12,500 / 12,165 /
-          11,835 / 11,500. #151 (16 Dec): every step has 2 decimals per unit, so the same ladder per unit of
-          1,000 pcs is 250.00 / 243.33 / 236.67 / 230.00; the §12.2 rule tests still take the SRS's
-          per-piece ladder (LADDER) as given
-* §12.2   rules 1-5 on every buyer counter-offer
-* §23     scenario 2 (70,000 x 0.2367 = 16,569.00; 2 steps; 5.3 % average discount; quantity +40 %) and
-          scenario 3 (all steps used, buyer insists lower -> the AI pauses)
+* §12.2   the quantity rules on every buyer counter-offer (27 Dec: the price moves themselves are in
+          test_spec_price_moves_27dec.py)
+* §23     scenario 2 (the SRS moved in 4 decimals to 0.2367; whole fils since #151: 70,000 x 0.23 =
+          16,100.00; 2 moves; 8.0 % discount; quantity +40 %)
 """
 
 from __future__ import annotations
 
-import itertools
 import uuid
 from decimal import Decimal as D
 
 import pytest
-from hypothesis import given, settings
-from hypothesis import strategies as st
 
 from kx.core.contracts import CounterVerdictKind
 from kx.core.money import display
-from kx.crm.pricing.engine import evaluate_ladder_counter, ladder_between, quote_totals
+from kx.crm.pricing.engine import evaluate_range_counter, quote_totals
 from kx.crm.pricing.price_list import (
     PriceTier,
     TierPrice,
@@ -34,7 +28,7 @@ from kx.crm.pricing.price_list import (
     min_price_for,
     resolve_tier,
 )
-from kx.crm.pricing.types import LadderState
+from kx.crm.pricing.types import RangeState
 
 T1, T2, T3 = uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=3)
 # §23 price list: ALC-750-L
@@ -43,13 +37,13 @@ TIERS = (
     PriceTier(T2, D(10_000), D(49_999), D("0.28"), D("0.255")),
     PriceTier(T3, D(50_000), None, D("0.25"), D("0.23")),
 )
-LADDER = (D("0.2500"), D("0.2433"), D("0.2367"), D("0.2300"))
 
 
-def state(used: int, offer: D, qty: D = D(50_000), low: int = 0, tier: uuid.UUID | None = T3) -> LadderState:
-    return LadderState(
-        ladder=LADDER,
-        steps_used=used,
+def state(used: int, offer: D, qty: D = D(50_000), low: int = 0, tier: uuid.UUID | None = T3) -> RangeState:
+    return RangeState(
+        floor=D("0.23"),
+        max_moves=6,
+        moves_used=used,
         current_offer=offer,
         base_quantity=qty,
         low_ask_count=low,
@@ -134,123 +128,16 @@ def test_negotiation_range_converts_at_the_same_rate_and_the_floor_rounds_up() -
     assert usd.min_price * D("3.6725") >= D("0.23")
 
 
-# ---------------------------------------------------------------- §12.1 the ladder
-def test_ladder_three_equal_steps_at_two_decimals_per_unit() -> None:
-    """#151 (16 Dec, SRS §12.1): with 1 unit = 1,000 pcs the §12.1 steps are AED 250.00, 243.33, 236.67 and
-    230.00 per unit; 50 units at each step."""
-    per_unit = ladder_between(D(250), D(230), 3)
-    assert per_unit == (D("250"), D("243.33"), D("236.67"), D("230.00"))
-    assert [display(p * 50, "AED") for p in per_unit] == [
-        D("12500.00"),
-        D("12166.50"),
-        D("11833.50"),
-        D("11500.00"),
-    ]
-    assert (D(250) - D(230)) / 3 == pytest.approx(D("6.666667"), abs=D("0.000001"))
-
-
-def test_steps_that_round_to_the_same_fils_collapse() -> None:
-    """#151: per piece, AED 0.25 down to 0.23 in 3 steps rounds to whole fils: 0.25, 0.24, 0.23 (one step
-    less), never 0.2433; a minimum between two fils rounds up, never below it."""
-    assert ladder_between(D("0.25"), D("0.23"), 3) == (D("0.25"), D("0.24"), D("0.23"))
-    assert ladder_between(D("0.28"), D("0.255"), 3) == (D("0.28"), D("0.27"), D("0.26"))
-    assert all(p == p.quantize(D("0.01")) for p in ladder_between(D(406), D("371.70"), 3)[1:])
-
-
-def test_a_unit_price_ladder_has_whole_fils_steps() -> None:
-    """#151 / #362 (26 Dec): a line in units negotiates per unit. AED 125.00 down to 115.00 a unit of 500
-    pieces is 125.00, 121.67, 118.33, 115.00 (the SRS's scenario 2: 0.25 down to 0.23 a piece), never
-    collapsed. The 17 Dec live case, now per unit: 56.35 down to 50.80 keeps its three steps."""
-    srs = ladder_between(D("125.00"), D("115.00"), 3)
-    assert srs == (D("125.00"), D("121.67"), D("118.33"), D("115.00"))
-    live = ladder_between(D("56.35"), D("50.80"), 3)
-    assert len(live) == 4 and live[-1] == D("50.80") and all(a > b for a, b in itertools.pairwise(live))
-    assert all(p == p.quantize(D("0.01")) for p in live)  # whole fils per unit
-    odd = ladder_between(D("0.70"), D("0.6307"), 3)  # a minimum between two fils is rounded UP
-    assert odd[-1] == D("0.64") and all(p == p.quantize(D("0.01")) for p in odd[1:])
-
-
-def test_ladder_edge_cases() -> None:
-    assert ladder_between(D("0.25"), D("0.25"), 3) == (D("0.25"),)  # no room
-    assert ladder_between(D("0.25"), D("0.23"), 0) == (D("0.25"),)
-    assert ladder_between(D("0.32"), D("0.29"), 3) == (D("0.32"), D("0.3100"), D("0.3000"), D("0.2900"))
-    assert ladder_between(D("0.2301"), D("0.23"), 3) == (D("0.2301"), D("0.2300"))  # duplicates collapse
-    with pytest.raises(ValueError, match="minimum"):
-        ladder_between(D("0.23"), D("0.25"), 3)
-
-
 # ---------------------------------------------------------------- §12.2 rules 1-5
 def test_rule1_ask_at_or_above_the_offer_is_accepted_at_the_offer() -> None:
-    v = evaluate_ladder_counter(state(1, D("0.2433")), D("0.26"), None)
-    assert (v.kind, v.offer_unit_price, v.concessions_left) == (CounterVerdictKind.ACCEPT, D("0.2433"), 2)
+    v = evaluate_range_counter(state(1, D("0.2433")), D("0.26"), None)
+    assert (v.kind, v.offer_unit_price, v.concessions_left) == (CounterVerdictKind.ACCEPT, D("0.2433"), 5)
 
 
-def test_rule2_ask_between_next_step_and_offer_is_accepted_and_uses_one_step() -> None:
-    v = evaluate_ladder_counter(state(0, D("0.25")), D("0.245"), D(50_000))
-    assert (v.kind, v.offer_unit_price, v.traded_for, v.concessions_left) == (
-        CounterVerdictKind.ACCEPT,
-        D("0.245"),
-        "goodwill",
-        2,
-    )
-
-
-def test_rule3_ask_below_next_step_gets_the_next_step() -> None:
-    v = evaluate_ladder_counter(state(0, D("0.25")), D("0.24"), D(50_000))
-    assert (v.kind, v.offer_unit_price, v.traded_for) == (CounterVerdictKind.COUNTER, D("0.2433"), "goodwill")
-
-
-def test_rule3_steps_two_and_three_need_a_bigger_quantity() -> None:
-    v = evaluate_ladder_counter(state(1, D("0.2433")), D("0.235"), D(50_000))
-    assert (v.kind, v.offer_unit_price, v.reason, v.traded_for) == (
-        CounterVerdictKind.COUNTER,
-        D("0.2433"),
-        "ask_for_quantity",
-        None,
-    )
-    v = evaluate_ladder_counter(state(1, D("0.2433")), D("0.24"), D(50_000))  # rule 2 needs quantity too
-    assert (v.kind, v.offer_unit_price, v.reason) == (
-        CounterVerdictKind.COUNTER,
-        D("0.2433"),
-        "ask_for_quantity",
-    )
-    v = evaluate_ladder_counter(state(1, D("0.2433")), D("0.235"), D(70_000))
-    assert (v.kind, v.offer_unit_price, v.traded_for) == (
-        CounterVerdictKind.COUNTER,
-        D("0.2367"),
-        "quantity_increase",
-    )
-
-
-def test_rule4_first_ask_below_minimum_gets_the_next_step_and_a_quantity_question() -> None:
-    v = evaluate_ladder_counter(state(0, D("0.25")), D("0.21"), D(50_000))
-    assert (v.kind, v.offer_unit_price, v.traded_for, v.reason) == (
-        CounterVerdictKind.COUNTER,
-        D("0.2433"),
-        "goodwill",
-        "ask_for_quantity",
-    )
-
-
-def test_rule4_insisted_ask_below_minimum_needs_a_human() -> None:
-    v = evaluate_ladder_counter(state(1, D("0.2433"), low=1), D("0.21"), D(50_000))
-    assert (v.kind, v.offer_unit_price, v.reason) == (CounterVerdictKind.NEEDS_MANAGER, None, "below_range")
-
-
-def test_rule4_all_steps_used_and_still_lower_needs_a_human() -> None:
-    """Scenario 3: offer AED 0.23 (all 3 steps used), buyer: '0.20 or I go elsewhere'."""
-    v = evaluate_ladder_counter(state(3, D("0.23"), qty=D(100_000)), D("0.20"), D(100_000))
-    assert (v.kind, v.offer_unit_price, v.reason, v.concessions_left) == (
-        CounterVerdictKind.NEEDS_MANAGER,
-        None,
-        "concessions_exhausted",
-        0,
-    )
-
-
+# rules 2-4 (27 Dec: one to six moves, counter once, then agree): test_spec_price_moves_27dec.py
 def test_rule5_quantity_into_another_tier_requotes_for_approval() -> None:
     s = state(0, D("0.28"), qty=D(20_000), tier=T2)
-    v = evaluate_ladder_counter(s, D("0.24"), D(50_000), tiers=TIERS)
+    v = evaluate_range_counter(s, D("0.24"), D(50_000), tiers=TIERS)
     assert (v.kind, v.offer_unit_price, v.requires_approval, v.reason) == (
         CounterVerdictKind.REQUOTE,
         D("0.25"),
@@ -260,7 +147,7 @@ def test_rule5_quantity_into_another_tier_requotes_for_approval() -> None:
 
 
 def test_quantity_outside_the_tiers_becomes_a_change_request() -> None:
-    v = evaluate_ladder_counter(state(0, D("0.25")), D("0.24"), D(3_000), tiers=TIERS)
+    v = evaluate_range_counter(state(0, D("0.25")), D("0.24"), D(3_000), tiers=TIERS)
     assert (v.kind, v.offer_unit_price, v.reason) == (
         CounterVerdictKind.CHANGE_REQUEST,
         None,
@@ -269,84 +156,36 @@ def test_quantity_outside_the_tiers_becomes_a_change_request() -> None:
 
 
 def test_same_tier_quantity_change_stays_in_the_negotiation() -> None:
-    v = evaluate_ladder_counter(state(1, D("0.2433")), D("0.23"), D(70_000), tiers=TIERS)
-    assert (v.kind, v.offer_unit_price) == (CounterVerdictKind.COUNTER, D("0.2367"))
+    v = evaluate_range_counter(state(0, D("0.25")), D("0.23"), D(70_000), tiers=TIERS)
+    assert (v.kind, v.offer_unit_price) == (CounterVerdictKind.COUNTER, D("0.24"))  # half of the gap
 
 
 # ---------------------------------------------------------------- §23 scenario 2, end to end on the engine
 def test_scenario_2_riyadh_distributor() -> None:
     s = state(0, D("0.25"))
-    v1 = evaluate_ladder_counter(s, D("0.21"), None, tiers=TIERS)  # "Too high, 0.21?" (below min, 1st time)
+    v1 = evaluate_range_counter(s, D("0.21"), None, tiers=TIERS)  # "Too high, 0.21?" (below min, 1st time)
     assert (v1.kind, v1.offer_unit_price, v1.reason) == (
         CounterVerdictKind.COUNTER,
-        D("0.2433"),
+        D("0.24"),
         "ask_for_quantity",
     )
-    s = state(1, D("0.2433"), low=1)
-    v2 = evaluate_ladder_counter(s, D("0.23"), D(70_000), tiers=TIERS)  # "70,000 at 0.23"
+    s = state(1, D("0.24"), low=1)
+    v2 = evaluate_range_counter(s, D("0.23"), D(70_000), tiers=TIERS)  # "70,000 at 0.23"
     assert (v2.kind, v2.offer_unit_price, v2.traded_for) == (
-        CounterVerdictKind.COUNTER,
-        D("0.2367"),
+        CounterVerdictKind.ACCEPT,  # one fils lower is their price: agreed, no further round
+        D("0.23"),
         "quantity_increase",
     )
-    s = state(2, D("0.2367"), qty=D(70_000), low=1)
-    v3 = evaluate_ladder_counter(s, D("0.2367"), D(70_000), tiers=TIERS)  # "Deal at 0.2367"
-    assert (v3.kind, v3.offer_unit_price) == (CounterVerdictKind.ACCEPT, D("0.2367"))
-    final = list_line(TierPrice(D("0.2367"), None, T3), D(70_000))
-    assert display(final.line_total, "AED") == D("16569.00")
-    assert discount_from_list_pct(D("0.25"), D("0.2367")).quantize(D("0.1")) == D("5.3")
+    final = list_line(TierPrice(D("0.23"), None, T3), D(70_000))
+    assert display(final.line_total, "AED") == D("16100.00")
+    assert discount_from_list_pct(D("0.25"), D("0.23")).quantize(D("0.1")) == D("8.0")
     assert (D(70_000) - D(50_000)) / D(50_000) * 100 == 40
-
-
-# ---------------------------------------------------------------- properties
-ASK = st.decimals(min_value=D("0.10"), max_value=D("0.40"), places=4)
-
-
-@settings(max_examples=500, deadline=None)
-@given(
-    ask=ASK,
-    used=st.integers(min_value=0, max_value=3),
-    low=st.integers(min_value=0, max_value=3),
-    qty=st.integers(min_value=50_000, max_value=500_000),
-)
-def test_no_offer_is_ever_below_the_minimum_or_more_than_one_step(
-    ask: D, used: int, low: int, qty: int
-) -> None:
-    current = LADDER[used]
-    v = evaluate_ladder_counter(state(used, current, low=low), ask, D(qty), tiers=TIERS)
-    if v.offer_unit_price is not None:
-        assert v.offer_unit_price >= LADDER[-1]  # never below the minimum
-        assert v.offer_unit_price <= current  # never raises the price
-        assert v.offer_unit_price >= LADDER[min(used + 1, len(LADDER) - 1)]  # at most one step at a time
-    assert 0 <= v.concessions_left <= len(LADDER) - 1
-
-
-@settings(max_examples=500, deadline=None)
-@given(
-    top=st.decimals(min_value=D("0.01"), max_value=D("100"), places=6),
-    cut=st.decimals(min_value=D(0), max_value=D("0.9"), places=3),
-    steps=st.integers(min_value=0, max_value=6),
-)
-def test_ladder_properties(top: D, cut: D, steps: int) -> None:
-    floor = (top * (1 - cut)).quantize(D("0.000001"))
-    if floor <= 0:
-        return
-    ladder = ladder_between(top, floor, steps)
-    assert ladder[0] == top
-    assert all(p >= floor for p in ladder)  # never below the minimum, even after rounding
-    assert all(a > b for a, b in itertools.pairwise(ladder))  # strictly decreasing
-    assert len(ladder) <= steps + 1
 
 
 # ---------------------------------------------------------------- speed
 @pytest.mark.bench
-def test_bench_ladder_between(benchmark) -> None:  # type: ignore[no-untyped-def]
-    benchmark(ladder_between, D("0.25"), D("0.23"), 3)
-
-
-@pytest.mark.bench
-def test_bench_evaluate_ladder_counter(benchmark) -> None:  # type: ignore[no-untyped-def]
-    benchmark(evaluate_ladder_counter, state(1, D("0.2433")), D("0.23"), D(70_000), tiers=TIERS)
+def test_bench_evaluate_range_counter(benchmark) -> None:  # type: ignore[no-untyped-def]
+    benchmark(evaluate_range_counter, state(1, D("0.2433")), D("0.23"), D(70_000), tiers=TIERS)
 
 
 @pytest.mark.bench

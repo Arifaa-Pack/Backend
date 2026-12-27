@@ -84,7 +84,8 @@ def test_a_wrong_role_says_who_is_signed_in_and_what_is_needed() -> None:
     p = Principal(subject="u", user_id=None, role=Role.SALES, mfa=True, is_human=True)
     exc = _role_refused(p, (Role.MD, Role.ADMIN))
     assert exc.cause == "role_not_allowed (signed in as sales, needs md or admin)"
-    assert exc.fix is not None and "sales" in exc.fix and "md or admin" in exc.fix
+    assert exc.detail == "Only an administrator or the MD can do this. You are signed in as salesperson."
+    assert exc.fix == "ask an administrator or the MD to do it, or sign in with such an account"
 
 
 # ---------------------------------------------------------------- crashes, by the exception chain
@@ -247,3 +248,47 @@ def test_a_failed_job_keeps_the_fix_in_its_stored_error() -> None:
     job = Job(uuid.uuid4(), "t", {}, None, None, datetime.now(UTC), 1, 1)
     assert asyncio.run(runner._run(job)) == "failed"
     assert stored and "KeyError" in stored[0] and "| fix: " in stored[0]
+
+
+async def test_signed_in_staff_read_who_they_are_why_and_what_to_do() -> None:
+    """27 Dec (Hamthan): "requires role manager" explained nothing. A visitor or a failed sign-in still gets the
+    simple answer."""
+    from fastapi import Depends, FastAPI
+
+    from kx.core.auth import Principal, Role, _get_verifier, require_role
+    from kx.core.errors import RuleViolation, install_problem_handlers
+
+    class Verifier:
+        def verify(self, token: str) -> Principal:
+            human = token != "service"
+            role = Role.SALES if human else Role.SERVICE
+            return Principal("u", None, role, mfa=True, is_human=human, name="Rizwan" if human else None)
+
+    app = FastAPI()
+    install_problem_handlers(app)
+    app.dependency_overrides[_get_verifier] = Verifier
+
+    @app.get("/v1/approvals", dependencies=[Depends(require_role(Role.MANAGER))])
+    async def approvals() -> None: ...
+
+    @app.post("/v1/quotes", dependencies=[Depends(require_role(Role.SALES, Role.SERVICE))])
+    async def quote(body: Body) -> None:
+        raise RuleViolation("no price covers this quantity", reason="outside_tiers")
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        c.headers["Authorization"] = "Bearer staff"
+        refused = (await c.get("/v1/approvals?status=open&limit=100")).json()
+        rule = (await c.post("/v1/quotes", json={"quantity": 3})).json()
+        bad = (await c.post("/v1/quotes", json={"quantity": "many"})).json()
+        c.headers["Authorization"] = "Bearer service"
+        service = (await c.post("/v1/quotes", json={"quantity": 3})).json()
+    assert refused["detail"] == (
+        "Only a manager or the MD can do this. You are signed in as Rizwan (salesperson)."
+    )
+    assert refused["fix"] == "ask a manager or the MD to do it, or sign in with such an account"
+    assert (refused["reason"], refused["signed_in_as"]) == ("role_not_allowed", "Rizwan (salesperson)")
+    assert rule["cause"] == "outside_tiers: no price covers this quantity" and rule["fix"].startswith(
+        "no price"
+    )
+    assert bad["detail"][0]["loc"] == ["body", "quantity"] and bad["cause"].startswith("quantity: ")
+    assert "cause" not in service and "fix" not in service

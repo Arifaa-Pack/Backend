@@ -7,6 +7,36 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 27 Dec. Hamthan's live-test list: Zara, the negotiation, alerts, Visitors, AED and USD only (#384-#407)
+
+Hamthan tested the CRM and the AI on `kxlocal` and sent one long list. Twenty decisions followed the same day
+(OPEN_QUESTIONS part 3, #384-#407; every row says what was built and where). **Not committed, not pushed.** The CRM
+screens are on `Hamthan_Fix` in `frontend/CRM`; the CMS and the website did not change.
+
+- **Migration:** crm_0052. **Env:** `KX_APP_REPLY_MERGE_SECONDS=4`; `KX_AUTO_CRM_URL` (empty: the first of
+  `KX_APP_CORS_ORIGINS`).
+- **Faults found on the way, all fixed:** Claude refused the schema that reads a price message, so every price reply
+  came from the slow standby; 12 units were written as "12 pcs" in the quotation message; moving a deal to Qualified by
+  hand crashed; "Answer" closed a price request without a quotation; amounts broke in the middle in the CRM's price
+  table and on the phone.
+- **Tests, 27 Dec:** all 121 database test files pass on throwaway PostgreSQL 17 databases (without the vector search
+  tests and `test_app_smoke.py`, which need the Docker database), and every test without a database (about 1,830).
+  ruff, mypy --strict (448 files) and import-linter are clean. The CRM type-checks, lints and builds, and its changed
+  screens were looked at with sample data on a laptop and a phone size.
+- **`make test` could not start** since 9de9f20: two packages had a `test_not_delivered_db.py`. The agents' file is
+  now `test_not_delivered_agents_db.py`. `kx map` works without Redis again.
+- **Live check with the real AI, 27 Dec** (Hamthan's yes; $0.57 of the $2 allowed). A throwaway copy of the product
+  with its own databases, a stand-in for Telegram's server and closed test mailboxes; `kxlocal` was not touched.
+  - Seen working: Zara and her tone; one counter, then the minimum; the alert below the minimum to the salesperson,
+    the manager and the MD; the manager's special price told to the buyer; the terms read back, "yes", "Buyer agreed:
+    finalize D-..."; the final PDF on Telegram and by email; an angry buyer; a staff answer in 4 seconds; "stop".
+  - Reply times: website 3.6-7.2 s, Telegram 6.4-10.5 s with the 4 s wait (before the fixes up to 18.4 s and 20.3 s).
+  - Found and fixed (#406, #408): a price question before the quotation; two cards for one missing price; the
+    quotation for a buyer who opens the Telegram link late; the AI's own "is this your email?" counted as the contact
+    check; a deal line saved by its item code said "a product"; deleted deals in the inbox and the dashboards.
+- **SRS:** updated with the tenth one-time permission, lines marked *(updated 27 Dec)*.
+- **Not checked yet:** the ten scenarios on `kxlocal` with this code, and Telegram on a real phone.
+
 ## 26-27 Dec. The Telegram link, the phone's country, delivery dates and revisions, the twelve loopholes (#363-#383)
 
 Hamthan's four points and the twelve loopholes of the tester's two lists, all decided 26 Dec (OPEN_QUESTIONS part 3,

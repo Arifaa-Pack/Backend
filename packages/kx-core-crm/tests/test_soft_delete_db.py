@@ -6,13 +6,17 @@ from __future__ import annotations
 import uuid
 from decimal import Decimal as D
 
+import httpx
 import pytest
 from conftest import MD_ID, MGR_ID, SALES_ID, Seed, new_phone
 from sqlalchemy import select
+from test_api_db import Auth
+from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 from test_flow_db import outbox
 
 from kx.core import events as ev
-from kx.core.contracts import AiRole, RequirementPatch
+from kx.core.auth import Role
+from kx.core.contracts import AiRole, ChangeField, RequirementPatch
 from kx.core.db import Databases
 from kx.core.errors import Conflict, NotFound, RuleViolation
 from kx.core.settings import LogicalDb
@@ -20,7 +24,7 @@ from kx.crm._shared.journal import Actor
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
-from kx.crm.models import AuditEvent, Product
+from kx.crm.models import AuditEvent, Product, Task
 from kx.crm.trash import service as trash
 
 pytestmark = pytest.mark.db
@@ -58,6 +62,41 @@ async def test_a_deleted_deal_is_hidden_listed_and_restored(
             .all()
         )
     assert "deal.deleted" in actions and "deal.restored" in actions
+
+
+async def test_nobody_is_asked_to_work_on_a_deleted_deal(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """27 Dec: the open card and task of a deleted deal leave the inbox, the change request list and its
+    counts, and the dashboard; restoring the deal brings them back."""
+    client, auth = api
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    line = RequirementPatch(product_text="8325 container", quantity=D(5000))
+    await gw.update_requirement(deal_id, line, AiRole.CONCIERGE)
+    async with databases.transaction(CRM) as s:
+        (await deals.get_deal(s, deal_id, lock=True)).owner_user_id = SALES_ID
+        s.add(Task(deal_id=deal_id, kind="phone_unreached", assigned_user_id=SALES_ID, payload={}))
+    asked = (ChangeField(field="delivery_time", requested="5 days"),)
+    await gw.raise_change_request(deal_id, "delivery", "In 5 days?", asked, AiRole.ORCHESTRATOR)
+
+    async def work() -> tuple[int, int, int, int]:
+        auth.as_(Role.SALES, SALES_ID)
+        items = [i for i in (await client.get("/v1/inbox")).json() if i["deal_id"] == str(deal_id)]
+        one = {"deal_id": str(deal_id)}
+        cards = (await client.get("/v1/change-requests", params=one)).json()
+        counts = (await client.get("/v1/change-requests/counts", params=one)).json()
+        board = (await client.get("/v1/dashboards/salesperson")).json()
+        return len(items), len(cards), counts["open"], board["waiting_for_me"]
+
+    items, cards, opened, waiting = before = await work()
+    assert (items, cards, opened) == (2, 1, 1)
+    auth.as_(Role.MANAGER, MGR_ID)
+    assert (await client.delete(f"/v1/deals/{deal_id}")).status_code == 200
+    assert await work() == (0, 0, 0, waiting - 2)
+    auth.as_(Role.MANAGER, MGR_ID)
+    assert (await client.post(f"/v1/deleted/deal/{deal_id}/restore")).status_code == 200
+    assert await work() == before
 
 
 async def test_a_deleted_line_leaves_the_deal(databases: Databases, seed: Seed, deps: CrmDeps) -> None:

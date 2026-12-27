@@ -15,7 +15,7 @@ import asyncio
 import pathlib
 import re
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field, fields
 from datetime import date
 from decimal import Decimal
@@ -31,6 +31,8 @@ from kx.core.logging import get_logger
 from kx.core.metrics import emit_metric
 from kx.core.money import display
 from kx.core.texts import CATALOG, TEXTS
+from kx.core.units import quantity_words
+from kx.crm._shared.spec_words import plain_spec as plain_spec  # noqa: PLC0414 - part of this module's interface
 
 log = get_logger(__name__)
 
@@ -280,7 +282,9 @@ def _summary(doc: QuoteDocument) -> str:
     if len(doc.lines) != 1:
         return f"{len(doc.lines)} items"
     line = doc.lines[0]
-    return f"{fmt_qty(line.quantity)} {line.unit} {line.description.split(' — ')[0]}"
+    # 27 Dec: "12 pcs 73365" for 12 units of 1,000 (#362); the units first, the pieces beside
+    said = quantity_words(line.quantity, line.pieces_per_unit, line.unit)
+    return f"{said} of {line.description.split(' — ')[0]}"
 
 
 def open_to_discuss(doc: QuoteDocument) -> str:
@@ -516,31 +520,6 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "cartons_of_units": "{cartons} كرتونة، في كل منها {units} وحدة",
     },
 }
-
-# #286 (16 Dec): what the CRM keeps on a requirement line for itself (the units, the carton plan, the website
-# link): never printed as a specification on the buyer's summary
-INTERNAL_SPEC_KEYS: Final = frozenset(
-    {
-        "erp_units",
-        "units_pending",
-        "website_product",
-        "carton_pcs",
-        "carton_units",
-        "cartons",
-        "carton_plan",
-        "carton_source",
-    }
-)
-
-
-def plain_spec(spec: Mapping[str, object] | None) -> tuple[tuple[str, str], ...]:
-    """#286: the buyer's own specifications in plain words ("Printing: 2-colour logo"), internal keys left
-    out."""
-    return tuple(
-        (str(k).replace("_", " ").strip().capitalize(), str(v))
-        for k, v in (spec or {}).items()
-        if v not in (None, "") and str(k) not in INTERNAL_SPEC_KEYS and not str(k).startswith("_")
-    )
 
 
 def summary_labels(lang: str) -> dict[str, str]:

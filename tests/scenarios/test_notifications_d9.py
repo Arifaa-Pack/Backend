@@ -71,7 +71,7 @@ async def test_an_approval_alert_reaches_the_bell_and_the_browser_once(world: Wo
     async with w.dbs.transaction(CRM) as s:
         rows, unread = await notifications.list_for(s, C.SALES_ID, unread_only=True)
         mine = [n for n in rows if n.deal_id == deal]
-        assert [n.kind for n in mine] == ["approval"] and "waits for your approval" in mine[0].title
+        assert [n.kind for n in mine] == ["approval"] and "Quotation to approve on D-" in mine[0].title
         assert push.sent == [endpoint] and unread >= 1
         assert await notifications.mark_read(s, C.SALES_ID, w.now, [mine[0].id]) == 1
         rows, _ = await notifications.list_for(s, C.SALES_ID, unread_only=True)

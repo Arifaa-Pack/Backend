@@ -63,7 +63,7 @@ async def issued_deal(w: World, qty: int = 50_000) -> uuid.UUID:
 async def test_ai_never_sees_the_minimum_cost_or_steps(world: World) -> None:
     w = world
     deal = await issued_deal(w)
-    for step in range(3):
+    for step in range(2):  # 27 Dec: countered once, then a firm price inside the range is agreed
         dumped = (await w.gw.deal_context(deal)).model_dump_json().lower()
         for word in ("min_price", "minimum", "floor", "ladder", "tier", "cost", "markup", "margin"):
             assert word not in dumped, (step, word)

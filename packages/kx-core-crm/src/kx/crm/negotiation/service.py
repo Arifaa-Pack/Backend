@@ -1,10 +1,12 @@
 """Deterministic negotiation. The engine decides; this module loads its state and records rounds.
 
-v1 (`pricing.mode = 'price_list'`, §12, D7): the state is the latest ISSUED version's primary line and its
-price-list snapshot (list price, minimum, steps, in the quote currency): a ladder of at most 3 equal steps
-from the line's price to the minimum. Steps used and offers count per version; asks below the minimum
-count per open negotiation (deals.low_ask_count, reset when a new version is issued). A line priced by
-hand (no snapshot: custom/printed, D8) is never negotiated by the AI.
+v1 (`pricing.mode = 'price_list'`, §12, D7; 27 Dec, the user): the state is the latest ISSUED version's
+primary line and its price-list snapshot (list price, minimum, in the quote currency). Inside that range the
+AI answers alone, in one to six price moves the engine works out (`evaluate_range_counter`): counter once,
+then agree. The moves and the buyer's asks count over the whole deal, so a revised quotation never starts the
+bargaining again; asks below the minimum count per open negotiation (deals.low_ask_count, reset when a new
+version is issued). A larger quantity is judged by the range of its own price tier. A line priced by hand (no
+snapshot: custom/printed, D8) is never negotiated by the AI.
 
 v2 (`'cost'`, kept): state from the MD-only cost snapshot; the per-piece cost is rebuilt UNROUNDED
 (cost/1000 / 1000) so the ladder top equals the quoted price exactly; max concessions from the margin rule.
@@ -32,7 +34,7 @@ from kx.core.errors import RuleViolation
 from kx.core.event_payloads import NegotiationPaused, SpecialPriceSet, StaffNotice
 from kx.core.money import display, plain
 from kx.core.units import per_words
-from kx.crm._shared import staff
+from kx.crm._shared import alert_text, staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.deals import api as deal_svc
@@ -41,21 +43,26 @@ from kx.crm.models import (
     Deal,
     MarginRuleRow,
     NegotiationRound,
+    Product,
     QuoteLine,
     QuoteLineCost,
     QuoteVersion,
     Task,
 )
 from kx.crm.pricing.api import (
+    MAX_MOVES,
     CostInputs,
-    LadderState,
     MarginBand,
     NegotiationState,
     PriceTier,
+    RangeState,
     TierPrice,
+    category_min_pct,
     convert_tier,
-    evaluate_ladder_counter,
-    ladder_between,
+    evaluate_range_counter,
+    lowest_price,
+    min_price_for,
+    resolve_tier,
     tier_in_unit,
     tiers_of_version,
     unit_cost_per_1000,
@@ -65,6 +72,7 @@ from kx.crm.pricing.api import evaluate_counter as engine_counter
 from kx.crm.quotes.api import (
     ISSUED,
     Offer,
+    asks_and_moves,
     costs_of,
     create_final_version,
     latest_version,
@@ -81,18 +89,48 @@ EventReason = Literal["below_range", "concessions_exhausted", "exception", "manu
 
 
 @dataclass(frozen=True, slots=True)
-class LadderNegotiation:
+class RangeNegotiation:
     """v1 state for the deal's primary line; `state` None = a hand-priced line the AI never negotiates."""
 
     version: QuoteVersion
     line: QuoteLine
-    state: LadderState | None
-    tiers: tuple[PriceTier, ...]  # the line's price-list version, list prices in the quote currency
-    offer: Offer | None = None  # our newest offer: a ladder step or the manager's price
+    state: RangeState | None
+    tiers: tuple[PriceTier, ...]  # the line's price-list version in the quote currency, each with its minimum
+    offer: Offer | None = None  # our newest offer: a price move or the manager's price
 
 
-async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | None:
-    """§12.1 ladder of the latest issued version (None before any quote is issued)."""
+async def _tiers_in(
+    session: AsyncSession, line: QuoteLine, tier_id: uuid.UUID | None, fx: Decimal
+) -> tuple[PriceTier, ...]:
+    """The price list the line was quoted from, in the quote currency and the line's unit (#362: a line issued
+    in pieces before 26 Dec reads a list in units), each tier with its minimum."""
+    if tier_id is None:
+        return ()
+    product = await session.get(Product, line.product_id) if line.product_id is not None else None
+    pct = None if product is None else await category_min_pct(session, product.category_code)
+    out: list[PriceTier] = []
+    for row in await tiers_of_version(session, tier_id):
+        t = tier_in_unit(row, line.pieces_per_unit)
+        listed = TierPrice(t.list_price, t.min_price, t.tier_id, t.pieces_per_unit)
+        conv = convert_tier(TierPrice(t.list_price, min_price_for(listed, pct), t.tier_id), fx)
+        out.append(
+            PriceTier(t.tier_id, t.min_qty, t.max_qty, conv.list_price, conv.min_price, t.pieces_per_unit)
+        )
+    return tuple(out)
+
+
+def _tier_of(tiers: tuple[PriceTier, ...], quantity: Decimal) -> TierPrice | None:
+    try:
+        return resolve_tier(tiers, quantity)
+    except LookupError:
+        return None
+
+
+async def load_range(
+    session: AsyncSession, deal: Deal, quantity: Decimal | None = None
+) -> RangeNegotiation | None:
+    """§12.1 range of the latest issued version (None before any quote is issued). `quantity`: what the buyer
+    asks for now; a larger one is judged by the range of its own tier, as long as our price fits in it."""
     version = await latest_version(session, deal.id, ISSUED)
     if version is None:
         return None
@@ -100,49 +138,45 @@ async def load_ladder(session: AsyncSession, deal: Deal) -> LadderNegotiation | 
     rounds = await rounds_of(session, version.id)
     offer = offer_in(rounds, line)
     if snap is None:
-        return LadderNegotiation(version, line, None, (), offer)
-    # top = the line's own price, so a quote the salesperson edited inside the range never re-opens higher;
-    # #151 / #362: the line's prices are per its unit (1,000 pcs for an item sold in packs), steps in fils
-    pack = line.pieces_per_unit
-    ladder = ladder_between(line.unit_price, min(snap.min_price, line.unit_price), snap.max_steps)
-    fx = snap.fx_rate_to_aed
-    # #362: the price list in the line's unit (a line issued in pieces before 26 Dec reads a list in units)
-    tiers = tuple(
-        PriceTier(
-            t.tier_id,
-            t.min_qty,
-            t.max_qty,
-            convert_tier(TierPrice(t.list_price, None, t.tier_id), fx).list_price,
-            pieces_per_unit=t.pieces_per_unit,
-        )
-        for t in (
-            tier_in_unit(row, pack)
-            for row in (await tiers_of_version(session, snap.price_tier_id) if snap.price_tier_id else ())
-        )
-    )
-    state = LadderState(
-        ladder=ladder,
-        steps_used=sum(1 for r in rounds if r.traded_for is not None),
-        current_offer=line.unit_price if offer is None else offer.unit_price,
-        base_quantity=quantity_traded(rounds, line),  # what the final quote is drafted with
+        return RangeNegotiation(version, line, None, (), offer)
+    tiers = await _tiers_in(session, line, snap.price_tier_id, snap.fx_rate_to_aed)
+    base = quantity_traded(rounds, line)  # what the final quote is drafted with
+    # top = the line's own price, so a quote the salesperson edited inside the range never re-opens higher
+    top, minimum, tier_id = line.unit_price, snap.min_price, snap.price_tier_id
+    current = top if offer is None else offer.unit_price
+    wanted = max(base, quantity) if quantity is not None else base
+    if wanted > line.quantity and (tier := _tier_of(tiers, wanted)) is not None and tier.tier_id != tier_id:
+        assert tier.min_price is not None
+        if tier.min_price <= current:  # else its price is higher: a revised quotation (§12.2 rule 5)
+            top, minimum, tier_id = min(top, tier.list_price), tier.min_price, tier.tier_id
+            current = min(current, top)
+    asked, moves = await asks_and_moves(session, deal.id, version.currency)
+    floor = lowest_price(minimum, top) if snap.max_steps else top  # 0 moves: the AI gives no discount
+    state = RangeState(
+        floor=floor,
+        max_moves=min(snap.max_steps, MAX_MOVES),
+        moves_used=moves,
+        current_offer=current,
+        base_quantity=base,
+        answered_ask=asked if asked is not None and asked >= floor else None,
         low_ask_count=deal.low_ask_count,
-        tier_id=snap.price_tier_id,
+        tier_id=tier_id,
         currency=version.currency,
-        pieces_per_unit=pack,
+        pieces_per_unit=line.pieces_per_unit,
         unit=line.unit,
     )
-    return LadderNegotiation(version, line, state, tiers, offer)
+    return RangeNegotiation(version, line, state, tiers, offer)
 
 
 async def steps_left(session: AsyncSession, deal: Deal, s: BusinessSettings) -> int:
-    """Concession steps still open on the deal (DealContext.concessions_left; a count, never the steps)."""
+    """Price moves still open on the deal (DealContext.concessions_left; a count, never a price)."""
     if s.pricing_mode == "price_list":
-        neg = await load_ladder(session, deal)
+        neg = await load_range(session, deal)
         if neg is None:
             return s.max_steps
         if neg.state is None:
             return 0
-        return max(len(neg.state.ladder) - 1 - neg.state.steps_used, 0)
+        return max(neg.state.max_moves - neg.state.moves_used, 0)
     cost = await load_state(session, deal, s)
     max_c = cost.state.band.max_concessions if cost else s.max_concessions_default
     return max(max_c - deal.concessions_used, 0)
@@ -154,10 +188,10 @@ async def agreed_terms(
     """The issued version, the current offer per unit of its primary line (#362) and the quantity in those
     units it was made for."""
     if s.pricing_mode == "price_list":
-        neg = await load_ladder(session, deal)
+        neg = await load_range(session, deal)
         if neg is None:
             return None
-        if neg.state is None:  # priced by hand: no ladder, but the manager may have set a special price
+        if neg.state is None:  # priced by hand: no range, but the manager may have set a special price
             offer = neg.offer or Offer(neg.line.unit_price, neg.line.quantity)
             return neg.version, offer.unit_price, offer.quantity
         return neg.version, neg.state.current_offer, neg.state.base_quantity
@@ -268,25 +302,39 @@ def ensure_discussed(deal: Deal) -> None:
         )
 
 
+async def _back_in_range(
+    session: AsyncSession, deal: Deal, s: BusinessSettings, ask: Decimal | None, quantity: Decimal | None
+) -> bool:
+    """27 Dec (live test, D-2026-00084: the buyer came back with a price inside the range and only heard "our
+    team is reviewing"): such a price needs no manager any more, so the AI answers it."""
+    if ask is None or s.pricing_mode != "price_list":
+        return False
+    neg = await load_range(session, deal, quantity)
+    return neg is not None and neg.state is not None and ask >= neg.state.floor
+
+
 async def evaluate_counter(
     session: AsyncSession,
     deps: CrmDeps,
     deal_id: uuid.UUID,
     *,
-    ask_unit_price: Decimal,
+    ask_unit_price: Decimal | None,
     ask_quantity: Decimal | None,
     channel: str,
     actor: Actor,
     basis: str | None = None,
 ) -> CounterVerdict:
     """Answer a buyer's counter-offer; every answer is a recorded round (the deal row is locked). `basis`
-    (D67): what the AI tied a further step to (a repeat order, a firm order today, another pitch)."""
+    (D67): what the AI tied a price move to (a repeat order, a firm order today, another pitch). No price: the
+    buyer asked for a better one without a figure (27 Dec)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     ensure_discussed(deal)
     await ensure_not_locked(session, deal)
     deal.terms_read_back_version_id = None  # 19 Dec: a new round replaces terms read back earlier
     s = await deps.settings.get(session)
-    if not deal.ai_enabled or await open_task(session, deal, "below_range_review") is not None:
+    special = await open_task(session, deal, "below_range_review") is not None
+    back = special and await _back_in_range(session, deal, s, ask_unit_price, ask_quantity)
+    if not deal.ai_enabled or (special and not back):
         # opted out, or a special price is open (#113): the manager decides; the AI holds, never negotiates
         return CounterVerdict(
             kind=CounterVerdictKind.NEEDS_MANAGER,
@@ -295,8 +343,12 @@ async def evaluate_counter(
             concessions_left=0,
             reason="ai_paused" if not deal.ai_enabled else "open_request",
         )
+    if back:  # nothing is left for the manager to decide
+        await deal_svc.close_open_requests(
+            session, deal, actor, deps.now(), ("below_range_review",), outcome="back_in_range"
+        )
     if s.pricing_mode == "price_list":
-        return await _evaluate_ladder(
+        return await _evaluate_range(
             session,
             deps,
             deal,
@@ -310,6 +362,8 @@ async def evaluate_counter(
     neg = await load_state(session, deal, s)
     if neg is None:
         raise RuleViolation("no approved quote to negotiate on yet")
+    if ask_unit_price is None:
+        raise RuleViolation("in cost mode a counter-offer needs the buyer's price", reason="no_price")
     now = deps.now()
     if neg.version.valid_until is not None and neg.version.valid_until < local_today(now, s):
         raise RuleViolation("the quote has expired; request a fresh quote")
@@ -399,20 +453,20 @@ async def _minimum_reached(
     )
 
 
-async def _evaluate_ladder(
+async def _evaluate_range(
     session: AsyncSession,
     deps: CrmDeps,
     deal: Deal,
     s: BusinessSettings,
     *,
-    ask_unit_price: Decimal,
+    ask_unit_price: Decimal | None,
     ask_quantity: Decimal | None,
     channel: str,
     actor: Actor,
     basis: str | None = None,
 ) -> CounterVerdict:
-    """v1: §12.2 rules 1-5 on the issued version's ladder; every answer is a recorded round."""
-    neg = await load_ladder(session, deal)
+    """v1: §12.2 on the issued version's range (27 Dec); every answer is a recorded round."""
+    neg = await load_range(session, deal, ask_quantity)
     if neg is None:
         raise RuleViolation("no approved quote to negotiate on yet")
     now = deps.now()
@@ -427,10 +481,11 @@ async def _evaluate_ladder(
             reason="custom_item",
         )
     else:
-        verdict = evaluate_ladder_counter(
+        verdict = evaluate_range_counter(
             neg.state, ask_unit_price, ask_quantity, tiers=neg.tiers, basis=basis
         )
-        if ask_unit_price < neg.state.ladder[-1] and verdict.kind in (_K.COUNTER, _K.NEEDS_MANAGER):
+        low = ask_unit_price is not None and ask_unit_price < neg.state.floor
+        if low and verdict.kind in (_K.COUNTER, _K.NEEDS_MANAGER):
             deal.low_ask_count += 1  # §12.2 rule 4: the second one pauses the AI
         grows = verdict.kind is _K.ACCEPT or verdict.traded_for == "quantity_increase"
         base = neg.state.base_quantity
@@ -448,14 +503,14 @@ async def _evaluate_ladder(
             buyer_ask_quantity=ask_quantity,
             verdict=round_verdict(verdict),
             offered_unit_price=offered,
-            concession_no=(neg.state.steps_used + 1) if neg.state and verdict.traded_for else None,
+            concession_no=(neg.state.moves_used + 1) if neg.state and verdict.traded_for else None,
             traded_for=verdict.traded_for,
             ai_reasoning=verdict.reason or None,
         )
     )
     if verdict.traded_for is not None:
         deal.concessions_used += 1
-        if neg.state is not None and verdict.concessions_left == 0:
+        if neg.state is not None and offered is not None and offered <= neg.state.floor:
             await _minimum_reached(session, deal, neg.version.id, actor, now)
     if DealStage(deal.stage) is DealStage.QUOTATION:
         await deal_svc.move_stage(
@@ -484,7 +539,7 @@ async def _evaluate_ladder(
                 event_reason=reason,
                 actor=actor,
                 task_payload={
-                    "ask_unit_price": str(ask_unit_price),
+                    "ask_unit_price": None if ask_unit_price is None else str(ask_unit_price),
                     "ask_quantity": str(ask_quantity) if ask_quantity else None,
                 },
             )
@@ -494,7 +549,7 @@ async def _evaluate_ladder(
     return verdict
 
 
-def _round_line(v: CounterVerdict, ask: Decimal, deal: Deal) -> Timeline:
+def _round_line(v: CounterVerdict, ask: Decimal | None, deal: Deal) -> Timeline:
     """19 Dec (Hamthan's live test: "Buyer asked AED 0.120000/pc → accept" showed in the chat like an AI
     message): the CRM's note of a negotiation round is a system line for the team, on no channel, never a
     message the buyer saw."""
@@ -508,7 +563,7 @@ def _round_line(v: CounterVerdict, ask: Decimal, deal: Deal) -> Timeline:
     )
 
 
-def _round_summary(v: CounterVerdict, ask: Decimal) -> str:
+def _round_summary(v: CounterVerdict, ask: Decimal | None) -> str:
     """#151 / #282 / #362: per unit with 2 decimals and the pieces beside, the way the buyer is told it (the
     prices are per unit already); an item sold by the piece or kg keeps that price."""
     n = v.pieces_per_unit or 1
@@ -518,7 +573,8 @@ def _round_summary(v: CounterVerdict, ask: Decimal) -> str:
         return f"{v.currency} {figure} {per_words(n, v.unit)}"
 
     offer = f"; we offered {priced(v.offer_unit_price)}" if v.offer_unit_price is not None else ""
-    return f"Negotiation round: the buyer asked {priced(ask)}; the CRM's answer: {v.kind.value}{offer}"
+    asked = "for a better price" if ask is None else priced(ask)
+    return f"Negotiation round: the buyer asked {asked}; the CRM's answer: {v.kind.value}{offer}"
 
 
 async def pause_ai(
@@ -535,9 +591,10 @@ async def pause_ai(
     gets a holding line plus a follow-up question and the chat goes on, on every channel. A price below the
     minimum (or every step used) is a `below_range_review` the manager or MD decides; anything else the AI
     hit (a price-guard double block, every model down, the buyer asking for a person) is an `ai_review` for
-    the salesperson. The salesperson is alerted at once and the manager notified; the reply clock counts
-    working hours only (a request at 21:40 is due at 08:40). One open request of a kind at a time
-    (idempotent)."""
+    the salesperson. The salesperson is alerted at once; the manager too for a price below the minimum, else
+    only when nobody has answered for 120 minutes (27 Dec, Hamthan: "the manager only when the salesperson
+    asks", or after 2 working hours). The reply clock counts working hours only (a request at 21:40 is due at
+    08:40). One open request of a kind at a time (idempotent)."""
     now = deps.now()
     s = await deps.settings.get(session)
     kind = "below_range_review" if event_reason in ("below_range", "concessions_exhausted") else "ai_review"
@@ -555,13 +612,15 @@ async def pause_ai(
     )
     session.add(task)
     alert = (staff.staff_contact(owner),)
-    ladder = kind == "below_range_review"
+    special = kind == "below_range_review"
     # #14 / D70: a special-price request alerts the manager AND the MD (both may decide it)
-    heads = (manager, await staff.md_user(session)) if ladder else (manager,)
+    heads = (manager, await staff.md_user(session)) if special else ()
+    remind_at = tuple(window.add_open_minutes(now, m) for m in s.reminder_minutes[:-1])
     notify = tuple({u.id: staff.staff_contact(u) for u in heads if u.id != owner.id}.values())
     await session.flush()  # #101: 0 both, 30 preferred channel, 60 call, 120 the manager
     local = respond_by.astimezone(ZoneInfo(s.alert_hours.tz or "Asia/Dubai"))
-    what = "special price" if kind == "below_range_review" else "review"
+    what = "special price" if special else "review"
+    headline, said = await _pause_words(session, deal, event_reason, task_payload or {})
     await record(
         session,
         actor,
@@ -587,14 +646,44 @@ async def pause_ai(
                 alert=alert,
                 respond_by=respond_by,
                 notify=notify,
-                request_ref=task.id if ladder else None,
-                remind_at=tuple(window.add_open_minutes(now, m) for m in s.reminder_minutes[:-1])
-                if ladder
-                else (),
-                escalate_at=window.add_open_minutes(now, s.reminder_minutes[-1]) if ladder else None,
-                escalate_to=staff.staff_contact(manager) if ladder and manager.id != owner.id else None,
+                request_ref=task.id,
+                remind_at=remind_at if special else remind_at[:1],  # a review: no call to the salesperson
+                escalate_at=window.add_open_minutes(now, s.escalate_after_minutes()),
+                escalate_to=staff.staff_contact(manager) if manager.id != owner.id else None,
+                headline=headline,
+                detail=f"{said}\nPlease answer by {local:%d %b %H:%M}.",
             ),
         ),
+    )
+
+
+async def _pause_words(
+    session: AsyncSession, deal: Deal, reason: EventReason, asked: dict[str, str | None]
+) -> tuple[str, str]:
+    """27 Dec: what the alert says: the buyer's price beside our last offer, and what to do."""
+    version = await latest_version(session, deal.id, ISSUED)
+    facts = await alert_text.deal_facts(session, deal, version)
+    if reason not in ("below_range", "concessions_exhausted"):
+        return f"The AI needs your help on {deal.number}", alert_text.detail(
+            facts,
+            "The AI stopped at this point and told the buyer a colleague will help. Read the chat and reply.",
+        )
+    price, quantity = asked.get("ask_unit_price"), asked.get("ask_quantity")
+    wish = "a better price than the catalogue allows"
+    if version is not None:
+        pieces, unit = await _counted_in(session, version)
+        rounds = await rounds_of(session, version.id)
+        offers = [r.offered_unit_price for r in rounds if r.offered_unit_price is not None]
+        if price is not None:
+            wish = alert_text.price_words(Decimal(price), version.currency, pieces, unit)
+        if quantity is not None:
+            wish += f" for {units_label(Decimal(quantity), pieces, unit)}"
+        if offers:
+            wish += f" (our last offer: {alert_text.price_words(offers[-1], version.currency, pieces, unit)})"
+    return f"Price below the minimum on {deal.number}", alert_text.detail(
+        facts,
+        f"The buyer asks {wish}.",
+        "Set a special price or decline it on the deal page; the AI tells the buyer an approved price.",
     )
 
 
@@ -771,6 +860,7 @@ async def mark_agreed(
     )
     deal.terms_read_back_version_id = None
     await _close_final_quote_tasks(session, deal, actor, deps.now())  # #138: the final version exists now
+    await deal_svc.close_open_requests(session, deal, actor, deps.now(), outcome="agreed")
     return version
 
 

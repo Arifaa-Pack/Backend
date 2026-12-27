@@ -5,7 +5,8 @@
 * #373: a date that has passed, or cartons nobody can count, never cost the rest of the save: the AI asks
   once;
 * #374: to the buyer the number is their "enquiry reference ID", never an order number ("it really confuses
-  the users"), and there is none to tell before a product is saved (#367).
+  the users"), and there is none to tell before a product is saved (#367); 27 Dec: not in the first replies
+  of a chat either (`AgentContext.reference_due`).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from functools import partial
 from typing import Final
 
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.middleware import line_figures
+from kx.agents.runtime.middleware import line_figures, line_name
 from kx.agents.tools.site import num
 from kx.core.contracts import DealContext, DealStage, RequirementPatch, RequirementView
 from kx.core.errors import DomainError, RuleViolation
@@ -29,6 +30,12 @@ MAX_PRODUCTS: Final = 12  # one message; a longer list goes in a second call
 NOT_QUOTED: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 SAY_FIGURES: Final = "Say exactly these figures, never a sum of your own."
 _PIECES: Final = frozenset({"pcs", "pc", "piece", "pieces"})
+_ROLLS: Final = frozenset({"roll", "rolls"})
+# 27 Dec (Hamthan: foil in kg only; live check: "15 rolls noted" while the exact foil was still open)
+_FOIL_IN_KG: Final = (
+    " If this is aluminium foil: we sell foil by weight. Never say rolls to the buyer; say so in a few words "
+    "and make how many kg they need your one question."
+)
 # what the CRM refuses without costing the rest: the fields left out, and what the AI asks instead
 _LEFT_OUT: Final[dict[str, tuple[str, ...]]] = {
     "past_date": ("needed_by",),
@@ -48,7 +55,7 @@ def line_words(line: RequirementView) -> str:
     figures = line_figures(line) or "no quantity yet"
     if line.quantity is not None and line.product_sku is None:
         figures += " (as the buyer said it)"  # counted in the item's units once the item is matched
-    return f"{line.product_text or line.product_sku or 'a product'}: {figures}"
+    return f"{line_name(line) or 'a product'}: {figures}"
 
 
 def refusal(exc: RuleViolation) -> str | None:
@@ -104,7 +111,7 @@ def _count_question(cartons: Decimal | None, exc: RuleViolation) -> str:
     figures is easier to answer than "how many units?", which the buyer has just answered."""
     per = exc.extra.get("pieces_per_unit")
     if exc.extra.get("unit") == "kg":
-        return "Ask once how many rolls or how many kg they need"
+        return "Ask once how many kg they need"
     if isinstance(per, int) and per > 1 and cartons is not None and cartons == cartons.to_integral_value():
         return f"Ask once whether they mean {num(cartons)} units ({num(cartons * per)} pcs)"
     return "Ask once how many units or pieces they need"
@@ -148,6 +155,8 @@ async def save_line(ctx: AgentContext, patch: RequirementPatch, *, all_enquiries
         text += (
             f" This is the buyer's enquiry {ctx.deal.number}: tell them this enquiry reference ID with the "
             "product in one short phrase, once."
+            if ctx.reference_due
+            else " Do not give an enquiry reference ID yet; it is too early in the chat."
         )
     if all_enquiries and (others := await _same_for_all(ctx, patch, questions)):
         text += f" Also saved on their other enquiries: {', '.join(others)}. Never ask it again for them."
@@ -167,7 +176,9 @@ def _on_file(before: DealContext, after: DealContext, patch: RequirementPatch) -
     if not changed:
         return "saved."
     text = f"saved. On file now: {'; '.join(line_words(r) for r in changed)}."
-    if any(r.quantity is not None for r in changed):
+    if any((r.unit or "").casefold() in _ROLLS for r in changed):
+        text += _FOIL_IN_KG
+    elif any(r.quantity is not None for r in changed):
         text += f" {SAY_FIGURES}"
     if len(changed) == 1 and _rounded_up(patch, changed[0]):
         text += " We sell whole units, so the part unit was rounded up: say so in a few words."
@@ -268,11 +279,16 @@ def _all_saved(
 ) -> str:
     if not lines:
         return " ".join(("nothing was saved.", *open_points))
+    # 27 Dec: the reference IDs only after the first messages of a chat
+    what = (
+        "the product, its quantity and its enquiry reference ID"
+        if ctx.past_opening
+        else "the product and its quantity (keep the enquiry reference IDs for later in the chat)"
+    )
     text = (
         "saved, each product as its own enquiry (its enquiry reference ID first):\n"
         + "\n".join(lines)
-        + "\nTell the buyer this as one short list: the product, its quantity and its enquiry reference ID. "
-        f"{SAY_FIGURES}"
+        + f"\nTell the buyer this as one short list: {what}. {SAY_FIGURES}"
     )
     if unknown:
         text += f" No quantity yet for {', '.join(unknown)}: ask for it."

@@ -1861,7 +1861,7 @@ One section of a page. `id` is the DOM id the website scrolls to (a contract wit
 
 ### `Problem`
 
-RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.
+RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`. A signed-in staff user also reads `cause` (why), `fix` (what to do) and `signed_in_as`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -1871,6 +1871,9 @@ RFC 9457 problem details. A refused business rule (422) also carries `reason` (a
 | `detail` | string | yes |  |
 | `instance` | string | no |  |
 | `reason` | string | no |  |
+| `cause` | string | no |  |
+| `fix` | string | no |  |
+| `signed_in_as` | string | no |  |
 
 ### `ProductDetail`
 

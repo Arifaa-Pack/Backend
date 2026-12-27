@@ -2148,7 +2148,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
 
 #### `POST /v1/change-requests/{cr_id}/answer`
 
-#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is resolved. 422 `price_in_answer`: a price goes on a quotation.
+#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is resolved. 422 `price_in_answer`: a price goes on a quotation. 422 `needs_revision` (27 Dec): a price, quantity or product request ends with "Revise quote" or "Decline". 422 `not_in_catalogue` (27 Dec): the answer names an item code that is not for sale in the catalogue (`fields`: the codes).
 
 **Who:** sales, manager, admin, md
 
@@ -2171,6 +2171,71 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
 {
   "answer": "<answer>",
   "tell_buyer": true
+}
+```
+
+</details>
+
+**Response 200:** `ChangeRequestOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "type": "<type>",
+  "buyer_text": "<buyer_text>",
+  "buyer_text_en": "<buyer_text_en>",
+  "fields": [
+    {}
+  ],
+  "ai_notes": "<ai_notes>",
+  "status": "<status>",
+  "assigned_to": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "sla_due_at": "2026-12-15T09:00:00+04:00",
+  "escalated_at": "2026-12-15T09:00:00+04:00",
+  "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/change-requests/{cr_id}/ask-manager`
+
+27 Dec: the salesperson asks the manager for help on an open request (otherwise the manager hears of it after 2 working hours without an answer). The card stays open; either of them answers, revises or declines it. 409 `already_escalated`: the manager was told already.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `cr_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `AskManagerIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `note` | string or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "note": "<note>"
 }
 ```
 
@@ -2684,7 +2749,10 @@ Remove the logo from quotes.
       ],
       "company_name": "<company_name>",
       "value": "<value>",
-      "value_currency": "AED"
+      "value_currency": "AED",
+      "last_message": "<last_message>",
+      "last_message_at": "2026-12-15T09:00:00+04:00",
+      "messages": 1
     }
   ],
   "next_cursor": "<next_cursor>"
@@ -2768,6 +2836,9 @@ Remove the logo from quotes.
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -2929,6 +3000,9 @@ Remove the logo from quotes.
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3295,6 +3369,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3434,6 +3511,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3574,6 +3654,9 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3799,6 +3882,9 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -3920,6 +4006,9 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4041,6 +4130,9 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4144,6 +4236,9 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4247,6 +4342,9 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4366,6 +4464,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4633,6 +4734,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -4736,6 +4840,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5039,6 +5146,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5158,6 +5268,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5451,6 +5564,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5554,6 +5670,9 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -5657,6 +5776,9 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "company_name": "<company_name>",
   "value": "<value>",
   "value_currency": "AED",
+  "last_message": "<last_message>",
+  "last_message_at": "2026-12-15T09:00:00+04:00",
+  "messages": 1,
   "contact": {
     "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "full_name": "<full_name>",
@@ -6756,7 +6878,7 @@ Unsubscribe
 
 #### `GET /v1/products/{product_id}/price-tiers`
 
-§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default: the current version and any scheduled one (`status` says which); `history=true` adds superseded versions.
+§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default: the current version and any scheduled one (`status` says which); `history=true` adds superseded versions. `warning` (27 Dec): a bigger quantity that costs more, or quantities with no price.
 
 **Who:** sales, manager, admin, md
 
@@ -6783,7 +6905,8 @@ Unsubscribe
     "currency": "AED",
     "valid_from": "2026-12-15T09:00:00+04:00",
     "pieces_per_unit": 1,
-    "status": "current"
+    "status": "current",
+    "warning": "<warning>"
   }
 ]
 ```
@@ -6845,7 +6968,8 @@ Manager (MFA): add a quantity tier (every change is logged, §3).
   "currency": "AED",
   "valid_from": "2026-12-15T09:00:00+04:00",
   "pieces_per_unit": 1,
-  "status": "current"
+  "status": "current",
+  "warning": "<warning>"
 }
 ```
 
@@ -6906,7 +7030,8 @@ Manager (MFA): change a tier's prices or quantities (logged with old and new val
   "currency": "AED",
   "valid_from": "2026-12-15T09:00:00+04:00",
   "pieces_per_unit": 1,
-  "status": "current"
+  "status": "current",
+  "warning": "<warning>"
 }
 ```
 
@@ -8278,7 +8403,7 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
 
 #### `GET /v1/products`
 
-§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show.
+§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show. `for_sale=true` (27 Dec): only the items a deal or a quotation can take, for every product picker (no packing parts, raw material or switched-off items; any other code is refused with 422 `not_for_sale`).
 
 **Who:** sales, manager, admin, md
 
@@ -8288,6 +8413,7 @@ Edit a company record (logged); a salesperson only a company they may see (L3).
 |---|---|---|---|---|
 | `category` | query | string or null | no |  |
 | `quotable` | query | boolean or null | no |  |
+| `for_sale` | query | boolean or null | no |  |
 
 **Response 200:** list of `ProductRow`
 
@@ -9305,6 +9431,14 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `approver_name` | string or null | no |  |
 | `decided_by_name` | string or null | no |  |
 
+### `AskManagerIn`
+
+27 Dec: the salesperson asks the manager for help on an open request; what they need, if anything.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `note` | string or null | no |  |
+
 ### `AvailabilityIn`
 
 §9.3 away / holiday and the backup who covers.
@@ -9645,6 +9779,9 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `company_name` | string or null | no |  |
 | `value` | string or null | no |  |
 | `value_currency` | string or null | no |  |
+| `last_message` | string or null | no |  |
+| `last_message_at` | string (date-time) or null | no |  |
+| `messages` | integer or null | no |  |
 | `contact` | `ContactOut` | yes |  |
 | `requirements` | list of `RequirementOut` | yes |  |
 | `missing_fields` | list of string | yes |  |
@@ -9691,6 +9828,9 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `company_name` | string or null | no |  |
 | `value` | string or null | no |  |
 | `value_currency` | string or null | no |  |
+| `last_message` | string or null | no |  |
+| `last_message_at` | string (date-time) or null | no |  |
+| `messages` | integer or null | no |  |
 
 ### `DebugWindowOut`
 
@@ -10395,6 +10535,7 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 | `valid_from` | string (date-time) | yes |  |
 | `pieces_per_unit` | integer | no | default `1` |
 | `status` | `current` \| `scheduled` \| `superseded` or null | no |  |
+| `warning` | string or null | no |  |
 
 ### `PriceTierPatch`
 
@@ -10408,7 +10549,7 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 
 ### `Problem`
 
-RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.
+RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`. A signed-in staff user also reads `cause` (why), `fix` (what to do) and `signed_in_as`.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -10418,6 +10559,9 @@ RFC 9457 problem details. A refused business rule (422) also carries `reason` (a
 | `detail` | string | yes |  |
 | `instance` | string | no |  |
 | `reason` | string | no |  |
+| `cause` | string | no |  |
+| `fix` | string | no |  |
+| `signed_in_as` | string | no |  |
 
 ### `ProductChangeOut`
 

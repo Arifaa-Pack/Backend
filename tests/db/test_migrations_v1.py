@@ -183,7 +183,7 @@ def test_settings_seeded_and_existing_values_kept(upgraded: dict[str, str]) -> N
         "pricing.mode": "price_list",
         "quote.vat_pct_domestic": 5,
         "quote.default_incoterm": "EXW",
-        "negotiation.max_steps": 3,
+        "negotiation.max_steps": 6,  # 27 Dec (crm_0052): up to six price moves
         "change_request.sla_working_hours": 4,
         "approval.reminder_minutes": [30, 60, 120],
         "approval.md_value_limit_aed": None,

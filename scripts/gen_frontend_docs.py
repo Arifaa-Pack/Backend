@@ -335,7 +335,7 @@ def _json_block(label: str, schema: dict[str, Any], comps: dict[str, Any]) -> li
     if value in (None, {}, []):
         return []
     text = json.dumps(value, indent=2, ensure_ascii=False)
-    if len(text) > 2500:  # very large shapes: the tables above say it all
+    if len(text) > 3000:  # very large shapes: the tables above say it all
         return []
     return [f"<details><summary>{label}</summary>", "", "```json", text, "```", "", "</details>", ""]
 

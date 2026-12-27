@@ -23,7 +23,7 @@ from kx.crm._shared.api_context import ApiContext, Staff
 from kx.crm._shared.journal import Actor
 from kx.crm.deals import api as deal_api
 from kx.crm.inbox import api as inbox
-from kx.crm.models import AuditEvent, Material, Product, StockItem, User
+from kx.crm.models import AuditEvent, Material, Product, ProductPriceTier, StockItem, User
 from kx.crm.orders import api as orders
 from kx.crm.pricing import api as price_lists
 from kx.crm.quotes import api as quotes
@@ -101,6 +101,9 @@ class PriceTierOut(_Out):
     # current = quotes use it now; scheduled = a later valid_from; superseded = history (CRM-01). Set on the
     # price-list read; None on the answer to a single tier change.
     status: Literal["current", "scheduled", "superseded"] | None = None
+    # 27 Dec: what looks wrong beside the other tiers: a bigger quantity that costs more, or quantities with
+    # no price (the AI cannot quote them). Shown beside the tier; nothing is refused
+    warning: str | None = None
 
 
 _DUBAI = ZoneInfo("Asia/Dubai")
@@ -444,12 +447,21 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def tiers(product_id: uuid.UUID, s: Session, _: Staff, history: bool = False) -> list[PriceTierOut]:
         """§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default:
         the current version and any scheduled one (`status` says which); `history=true` adds superseded
-        versions."""
-        await get_or_404(s, Product, product_id, f"product {product_id} not found")  # ARIFA-010
+        versions. `warning` (27 Dec): a bigger quantity that costs more, or quantities with no price."""
+        product = await get_or_404(s, Product, product_id, f"product {product_id} not found")  # ARIFA-010
+        warnings = await price_lists.warnings_for(s, product, deps.now())
         return [
-            PriceTierOut.model_validate(t).model_copy(update={"status": status})
+            PriceTierOut.model_validate(t).model_copy(
+                update={"status": status, "warning": warnings.get(t.id)}
+            )
             for t, status in await price_lists.tiers_for(s, product_id, deps.now(), history=history)
         ]
+
+    async def _tier_out(s: AsyncSession, tier: ProductPriceTier) -> PriceTierOut:
+        product = await s.get(Product, tier.product_id)
+        assert product is not None
+        warnings = await price_lists.warnings_for(s, product, deps.now())
+        return PriceTierOut.model_validate(tier).model_copy(update={"warning": warnings.get(tier.id)})
 
     @r.post(
         "/products/{product_id}/price-tiers",
@@ -470,7 +482,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             now=deps.now(),
             actor=Actor.user(p),
         )
-        return PriceTierOut.model_validate(tier)
+        return await _tier_out(s, tier)
 
     @r.patch("/price-tiers/{tier_id}", response_model=PriceTierOut, tags=["price list"])
     async def edit_tier(tier_id: uuid.UUID, body: PriceTierPatch, s: Session, p: PriceEditor) -> PriceTierOut:
@@ -478,7 +490,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         `valid_from` moves the whole price list the tier belongs to (every quantity of the item in it)."""
         changes: dict[str, Any] = body.model_dump(exclude_unset=True)
         tier = await price_lists.update_tier(s, tier_id, changes, Actor.user(p), now=deps.now())
-        return PriceTierOut.model_validate(tier)
+        return await _tier_out(s, tier)
 
     @r.delete("/price-tiers/{tier_id}", status_code=204, tags=["price list"])
     async def remove_tier(tier_id: uuid.UUID, s: Session, p: PriceEditor) -> None:

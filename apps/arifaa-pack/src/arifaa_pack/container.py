@@ -492,8 +492,10 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         async with dbs.transaction(LogicalDb.CRM) as crm_session:  # §8.1 settings live in the CRM
             business = await SettingsService(ttl_seconds=0).get(crm_session)
         check_letterhead(co, core.env, business.company_profile.model_dump())
-        auto_s = AutomationSettings(  # init values win over KX_AUTO_* env for these two
+        crm_url = AutomationSettings().crm_url or next(iter(s.cors_origins), None)
+        auto_s = AutomationSettings(  # init values win over KX_AUTO_* env for these three
             company_name=co.name,
+            crm_url=crm_url,  # 27 Dec: "Open the deal" in a staff alert; the CRM's own address by default
             optout=OptOutSettings(
                 ask_reason=business.optout_ask_reason,
                 live_minutes=business.optout_live_minutes,

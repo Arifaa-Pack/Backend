@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
-    from kx.crm.quotes.offers import Offer, newest_offer, offer_in, quantity_traded, rounds_of
+    from kx.crm.quotes.offers import Offer, asks_and_moves, newest_offer, offer_in, quantity_traded, rounds_of
     from kx.crm.quotes.pdf import (
         FileRemover,
         Letterhead,
@@ -61,6 +61,7 @@ _EXPORTS: dict[str, str] = {
     "WAITING": "kx.crm.quotes.buyer_changes",
     "Offer": "kx.crm.quotes.offers",
     "newest_offer": "kx.crm.quotes.offers",
+    "asks_and_moves": "kx.crm.quotes.offers",
     "offer_in": "kx.crm.quotes.offers",
     "quantity_traded": "kx.crm.quotes.offers",
     "rounds_of": "kx.crm.quotes.offers",
@@ -123,6 +124,7 @@ __all__ = [
     "SummaryLine",
     "allowed_prices_for",
     "approvals_out",
+    "asks_and_moves",
     "buyer_country",
     "can_price",
     "costs_of",

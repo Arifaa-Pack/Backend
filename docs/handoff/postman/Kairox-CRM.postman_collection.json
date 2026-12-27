@@ -4507,10 +4507,16 @@
                   "value": "",
                   "description": "optional",
                   "disabled": true
+                },
+                {
+                  "key": "for_sale",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
                 }
               ]
             },
-            "description": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state; #381: `website_warning` on a priced item the website does not show. `for_sale=true` (27 Dec): only the items a deal or a quotation can take, for every product picker (no packing parts, raw material or switched-off items; any other code is refused with 422 `not_for_sale`).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -4554,7 +4560,7 @@
                 }
               ]
             },
-            "description": "§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default: the current version and any scheduled one (`status` says which); `history=true` adds superseded versions.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "§20.7 price list: the quantity tiers of one product (list price and minimum per tier). Default: the current version and any scheduled one (`status` says which); `history=true` adds superseded versions. `warning` (27 Dec): a bigger quantity that costs more, or quantities with no price.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -6905,10 +6911,55 @@
                 "answer"
               ]
             },
-            "description": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is resolved. 422 `price_in_answer`: a price goes on a quotation.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation). The AI passes the answer on to the buyer, unless `tell_buyer` is false, and the card is resolved. 422 `price_in_answer`: a price goes on a quotation. 422 `needs_revision` (27 Dec): a price, quantity or product request ends with \"Revise quote\" or \"Decline\". 422 `not_in_catalogue` (27 Dec): the answer names an item code that is not for sale in the catalogue (`fields`: the codes).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"answer\": \"QA test\",\n  \"tell_buyer\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ask manager",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/change-requests/{{cr_id}}/ask-manager",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "change-requests",
+                "{{cr_id}}",
+                "ask-manager"
+              ]
+            },
+            "description": "27 Dec: the salesperson asks the manager for help on an open request (otherwise the manager hears of it after 2 working hours without an answer). The card stays open; either of them answers, revises or declines it. 409 `already_escalated`: the manager was told already.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"QA test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

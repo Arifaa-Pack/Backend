@@ -26,7 +26,7 @@ class LadderTicket(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     ref: uuid.UUID  # approval_ref or change_request_ref (the CRM status reader knows both)
-    kind: Literal["approval", "change_request", "below_range"]
+    kind: Literal["approval", "change_request", "below_range", "review"]
     deal_ref: uuid.UUID
     approver: StaffContact
     escalate_to: StaffContact | None
@@ -34,6 +34,9 @@ class LadderTicket(BaseModel):
     escalate_at: datetime  # 120 min: the manager (WhatsApp + call)
     title: str  # what the message and the call say, e.g. "Quote Q-2026-00012 for AED 13,125.00"
     respond_by: datetime | None = None  # below_range: the reply the buyer was told to expect (working hours)
+    # 27 Dec: what the email and the Telegram notice say (the WhatsApp templates and the call keep `title`)
+    headline: str = ""
+    detail: str = ""
 
     @classmethod
     def for_approval(cls, p: QuoteSubmitted) -> LadderTicket:
@@ -47,6 +50,8 @@ class LadderTicket(BaseModel):
             remind_at=p.remind_at,
             escalate_at=p.due_at,
             title=TEXTS.get(key, "en", quote=p.quote_number, total=p.total_display),
+            headline=p.headline,
+            detail=p.detail,
         )
 
     @classmethod
@@ -62,22 +67,29 @@ class LadderTicket(BaseModel):
             title=TEXTS.get("staff.change_request_title", "en", type=p.type, deal=p.deal_number).replace(
                 "  ", " "
             ),
+            headline=p.headline,
+            detail=p.detail,
         )
 
     @classmethod
-    def for_below_range(cls, p: NegotiationPaused) -> LadderTicket:
-        """D66 (#101): the buyer insists below the minimum: an open request the manager or MD decides."""
+    def for_pause(cls, p: NegotiationPaused) -> LadderTicket:
+        """D66 (#101): the buyer insists below the minimum: an open request the manager or MD decides. 27 Dec:
+        any other stop of the AI (`review`) is the salesperson's; the manager only at the last step."""
         assert p.request_ref is not None and p.alert
+        price = p.reason in ("below_range", "concessions_exhausted")
+        what = "The below-minimum request" if price else "The buyer who waits for a colleague"
         return cls(
             ref=p.request_ref,
-            kind="below_range",
+            kind="below_range" if price else "review",
             deal_ref=p.deal_ref,
             approver=p.alert[0],
             escalate_to=p.escalate_to,
             remind_at=p.remind_at,
             escalate_at=p.escalate_at or p.respond_by,
-            title=f"The below-minimum request on deal {p.deal_number}".replace("  ", " "),
+            title=f"{what} on deal {p.deal_number}".strip(),
             respond_by=p.respond_by,
+            headline=p.headline,
+            detail=p.detail,
         )
 
     @property

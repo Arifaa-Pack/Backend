@@ -5,6 +5,10 @@ was told: no card, no alert, no answer. The prompt asks the AI to pass such a qu
 raise_change_request; when a reply promises an answer without it, the turn itself opens the card
 (`AgentService._ask_team`). A check on the AI's own reply (#304), never on the buyer's words. The quotation is
 no such promise: it has its own approval, and before it goes out a delivery date is confirmed on it (#368).
+
+27 Dec (live test): "I've alerted our team" said to a buyer while nobody was alerted counts the same way, and
+so does "our product information doesn't say ...": the salesperson gets the question, and the buyer reads that
+they have it instead of a sentence about what our data lacks (`with_passed_line`).
 """
 
 from __future__ import annotations
@@ -25,7 +29,22 @@ _ANSWERS: Final = (
 )
 _PROMISE: Final = re.compile(
     rf"\b{_WHO}{_WILL}\b[^.!?\n]{{0,80}}?\b{_ANSWERS}\b"
-    r"|سيؤكد|سنؤكد|سأؤكد|سيتحقق|سنتحقق|سأتحقق|سيعود إليك|سنعود إليك|سأعود إليك",
+    r"|سيؤكد|سنؤكد|سأؤكد|سيتحقق|سنتحقق|سأتحقق|سيعود إليك|سنعود إليك|سأعود إليك"
+    # "I've alerted our team": said only when it is true
+    r"|\b(?:i|we)(?:['\u2019]ve| have)?(?: just| already| also)? "
+    r"(?:alerted|notified|informed|told|asked|flagged [^.!?\n]{1,40}? (?:to|with)|"
+    r"passed [^.!?\n]{1,60}? (?:to|on to)) (?:our|the|your) (?:\w+ )?(?:team|salesperson|manager|colleague)",
+    re.IGNORECASE,
+)
+# a sentence that says we do not know: never a buyer's concern, always a question for our salesperson
+_OUR_DATA: Final = r"(?:information|catalog(?:ue)?|data|details?|records?|system|documents?|spec\w*)"
+_NOT_KNOWN: Final = re.compile(
+    rf"\b(?:our|the|my)(?: \w+)? {_OUR_DATA}(?: \w+){{0,3}}? (?:does|do|did)(?: not|n['\u2019]t) "
+    r"(?:say|mention|list|state|show|specify|include|cover|have|tell|contain|indicate)\b"
+    r"|\b(?:i|we)(?: currently)? (?:do not|don['\u2019]t) have (?:that|this|any|the|specific|exact|more)"
+    rf"(?: \w+){{0,3}}? {_OUR_DATA}\b"
+    r"|\b(?:i|we) (?:do not|don['\u2019]t) know (?:if|whether|that|the|this)\b"
+    r"|\b(?:is|are)(?: not|n['\u2019]t) (?:listed|mentioned|specified|stated|included) in (?:our|the|my) ",
     re.IGNORECASE,
 )
 _QUOTATION: Final = re.compile(r"\bquot(?:e|es|ation|ations)\b|عرض (?:ال)?(?:سعر|أسعار)", re.IGNORECASE)
@@ -33,6 +52,47 @@ _DELIVERY: Final = re.compile(
     r"\bdeliver|\bship|\bdate\b|\blead time\b|\btiming\b|توصيل|تسليم|شحن", re.IGNORECASE
 )
 _ASKS: Final = ("?", "\u061f", "\uff1f")
+
+
+# 27 Dec (live test): "Our sales team has approved it", said about the buyer's price; the CRM offered another
+# one. An approval reaches the buyer as a quotation or a special price with its amount, never as the AI's word
+_APPROVED: Final = re.compile(
+    r"\b(?:team|manager|salesperson|colleagues?)\s+(?:(?:has|have|just|now|already)\s+){0,3}(?:approved|accepted)\b"
+    r"|\bha(?:s|ve)\s+(?:(?:just|now|already)\s+)?(?:been\s+)?(?:approved|accepted)\s+(?:it|this|that|your|the)\b",
+    re.IGNORECASE,
+)
+_NOT_YET: Final = re.compile(r"\b(?:once|when|until|after|before|if|as soon as)\b", re.IGNORECASE)
+_AMOUNT: Final = re.compile(r"\b(?:AED|USD)\b|\$|\bdirhams?\b|\bdollars?\b", re.IGNORECASE)
+
+
+def without_approval_claim(reply: str) -> str:
+    """The reply without a sentence that says our team approved something, unless it says the approved amount
+    (a special price, checked by the price guard) or speaks of what comes later ("once it is approved")."""
+    return "".join(
+        p for p in pieces(reply) if not _APPROVED.search(p) or _AMOUNT.search(p) or _NOT_YET.search(p)
+    ).strip()
+
+
+def not_known(reply: str) -> str | None:
+    """The sentence that tells the buyer our information lacks what they asked, or None."""
+    return next((s for p in pieces(reply) if _NOT_KNOWN.search(s := p.strip())), None)
+
+
+def with_passed_line(reply: str, line: str) -> str:
+    """The reply with `line` ("I've passed your question to Sara ...") in place of a sentence that says we do
+    not know; a reply that has the line already only loses that sentence."""
+    if not_known(reply) is None:
+        return reply
+    out: list[str] = []
+    said = line in reply
+    for piece in pieces(reply):
+        if _NOT_KNOWN.search(piece) is None:
+            out.append(piece)
+        elif not said:
+            space = piece[len(piece.rstrip()) :] or " "
+            out.append(f"{line}{space}")
+            said = True
+    return "".join(out).strip() or line
 
 
 def promised_answer(reply: str, *, before_quote: bool = False) -> str | None:

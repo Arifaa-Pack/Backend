@@ -90,19 +90,22 @@ class NegotiationState:
 
 
 @dataclass(frozen=True, slots=True)
-class LadderState:
-    """v1 negotiation state for one quote line (§12): the concession ladder from list price down to the
-    minimum, how many steps were used, the current offer, the quantity the offers were made for, and how
-    many asks below the minimum the buyer made in this negotiation (§12.2 rule 4)."""
+class RangeState:
+    """v1 negotiation state for one quote line (§12, 27 Dec): the lowest price we may say, how many price
+    moves were made and may be made, the current offer, the quantity the offers were made for, the buyer's
+    last ask inside the range that we answered with an offer of our own, and how many asks below the minimum
+    they made (§12.2 rule 4)."""
 
-    ladder: tuple[Decimal, ...]  # ladder[0] = list price ... ladder[-1] = minimum (rounded up)
-    steps_used: int
+    floor: Decimal  # the minimum, rounded up
+    max_moves: int
+    moves_used: int
     current_offer: Decimal
     base_quantity: Decimal
+    answered_ask: Decimal | None = None
     low_ask_count: int = 0
     tier_id: uuid.UUID | None = None
     currency: str = "AED"
-    pieces_per_unit: int = 1  # #151 / #362: pieces in the line unit the ladder counts (1 = per `unit`)
+    pieces_per_unit: int = 1  # #151 / #362: pieces in the line unit the prices count (1 = per `unit`)
     unit: str = "pcs"  # #363: what the line counts then (pcs, kg)
 
 

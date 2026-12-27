@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Final, Literal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -35,7 +35,7 @@ from kx.core.event_payloads import (
 )
 from kx.core.identity import new_id
 from kx.core.money import display
-from kx.crm._shared import access, staff
+from kx.crm._shared import access, alert_text, staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
@@ -48,6 +48,22 @@ ApprovalKind = Literal["initial", "revision", "counter", "final", "special_price
 RequiredRole = Literal["sales", "manager", "md"]
 Decision = Literal["approve", "reject", "correct"]
 OPEN = ("pending", "overdue")
+# 27 Dec: the headline of the alert and what to do about it
+_ALERT: Final[dict[str, tuple[str, str]]] = {
+    "final": (
+        "Buyer agreed: finalize {deal}",
+        "The buyer said yes to these terms. Open the deal and approve the final quotation: the PDF goes to "
+        "the buyer as soon as you approve it.",
+    ),
+    "special_price": (
+        "Special price to approve on {deal}",
+        "Open the deal and approve or refuse the special price; the salesperson then approves the quotation.",
+    ),
+    "initial": (
+        "Quotation to approve on {deal}",
+        "Check it and approve it: the PDF goes to the buyer as soon as you approve it.",
+    ),
+}
 _PAYLOAD_KIND: dict[str, Literal["commercial", "final", "special_price"]] = {
     "initial": "commercial",
     "revision": "commercial",
@@ -117,6 +133,7 @@ async def open_approval(
     await session.flush()
     total_display = f"{version.currency} {display(version.total, version.currency):,}"
     what = "special price" if kind == "special_price" else f"{kind} quote"
+    head, todo = _ALERT.get(kind, _ALERT["initial"])
     await record(
         session,
         actor,
@@ -151,6 +168,12 @@ async def open_approval(
                 total_display=total_display,
                 # §16: WhatsApp reminder at 30, alert call at 60 alert-hour minutes; escalation at `due_at`
                 remind_at=tuple(s.alert_window().add_open_minutes(now, m) for m in s.reminder_minutes[:-1]),
+                headline=head.format(deal=deal.number),
+                detail=alert_text.detail(
+                    await alert_text.deal_facts(session, deal, version),
+                    f"Quotation: {quote.number} version {version.version_no}",
+                    todo,
+                ),
             ),
         ),
     )
@@ -386,9 +409,12 @@ async def sweep_overdue(session: AsyncSession, deps: CrmDeps, now: datetime | No
     now = now or deps.now()
     stmt = (
         select(Approval)
-        .where(Approval.status == "pending", Approval.deadline_at <= now)
+        .join(QuoteVersion, QuoteVersion.id == Approval.quote_version_id)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .join(Deal, Deal.id == Quote.deal_id)
+        .where(Approval.status == "pending", Approval.deadline_at <= now, Deal.deleted_at.is_(None))
         .order_by(Approval.deadline_at)
-        .with_for_update(skip_locked=True)
+        .with_for_update(of=Approval, skip_locked=True)
         .limit(200)
     )
     approvals = list((await session.execute(stmt)).scalars())

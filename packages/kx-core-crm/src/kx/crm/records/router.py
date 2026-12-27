@@ -21,10 +21,11 @@ from typing import Annotated, Any, Final, Literal, Self
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
+from kx.core.currencies import QUOTE_CURRENCIES
 from kx.core.db import get_or_404
 from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.core.timewindow import language_tag, valid_timezone
@@ -557,10 +558,17 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     # ---------------------------------------------------------------- product catalogue (§20.7, D22)
     @r.get("/products", response_model=list[ProductRow])
     async def products(
-        s: Session, _: Staff, category: str | None = None, quotable: bool | None = None
+        s: Session,
+        _: Staff,
+        *,
+        category: str | None = None,
+        quotable: bool | None = None,
+        for_sale: bool | None = None,
     ) -> list[ProductRow]:
         """§20.7 product catalogue with the CRM-owned fields (MOQ, lead time, quotable) and CMS sync state;
-        #381: `website_warning` on a priced item the website does not show."""
+        #381: `website_warning` on a priced item the website does not show. `for_sale=true` (27 Dec): only
+        the items a deal or a quotation can take, for every product picker (no packing parts, raw material or
+        switched-off items; any other code is refused with 422 `not_for_sale`)."""
         stmt = (
             select(Product).where(Product.deleted_at.is_(None)).order_by(Product.category_code, Product.sku)
         )
@@ -568,6 +576,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             stmt = stmt.where(Product.category_code == category)
         if quotable is not None:
             stmt = stmt.where(Product.is_quotable.is_(quotable))
+        if for_sale is not None:
+            sold = and_(Product.sellable, Product.is_active)
+            stmt = stmt.where(sold if for_sale else ~sold)
         items = list((await s.execute(stmt)).scalars())
         tiers = await current_tiers_many(s, [x.id for x in items], ctx.deps.now())
         gaps = await catalogue.website_gaps(s, items, {pid for pid, rows in tiers.items() if rows})
@@ -714,7 +725,12 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     @r.get("/fx-rates", response_model=list[FxRow])
     async def fx_rates(s: Session, _: Manager) -> list[FxRow]:
         """The latest rate per currency (the one quotes use)."""
-        stmt = select(FxRate).distinct(FxRate.currency).order_by(FxRate.currency, FxRate.as_of.desc())
+        stmt = (
+            select(FxRate)
+            .where(FxRate.currency.in_(QUOTE_CURRENCIES))
+            .distinct(FxRate.currency)
+            .order_by(FxRate.currency, FxRate.as_of.desc())
+        )
         return [FxRow.model_validate(x) for x in (await s.execute(stmt)).scalars()]
 
     @r.post("/fx-rates", response_model=FxRow, status_code=201)
@@ -722,6 +738,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """D38 "the manager can override": a manual rate for a day (it replaces that day's rate)."""
         if body.currency == "AED":
             raise Forbidden("AED is the base currency")
+        if body.currency not in QUOTE_CURRENCIES:
+            raise RuleViolation("quotations are in AED or USD: only USD has a rate", reason="currency")
         row = await s.get(FxRate, (body.currency, body.as_of))
         before = {"rate_to_aed": row.rate_to_aed, "source": row.source} if row else None
         if row is None:

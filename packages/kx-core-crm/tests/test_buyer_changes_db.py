@@ -69,8 +69,13 @@ async def test_the_buyers_date_fills_the_quotation_with_a_warning(
     assert (v.delivery_time_text, v.delivery_from_buyer) == ("By 31 January 2099", True)
     assert v.approver_summary is not None and CHECK_DATE in v.approver_summary
     assert QuoteVersionOut.model_validate(v).delivery_warning == CHECK_DATE
+    # live check, 27 Dec: their own date came back to them as "our usual delivery time"
+    told = await gw.delivery_estimate(deal_id)
+    assert told is None or "2099" not in (told.lead_time_text or "")
     await approve_and_send(databases, deps, deal_id, MGR)
     v, _ = await _latest(databases, deal_id)
+    told = await gw.delivery_estimate(deal_id)
+    assert told is not None and told.lead_time_text == "By 31 January 2099"  # now it is our word
     assert QuoteVersionOut.model_validate(v).delivery_warning is None  # the salesperson stood by the date
     async with databases.transaction(CRM) as s:
         again = await quotes.revise_quote(
@@ -365,10 +370,10 @@ async def test_a_revision_keeps_our_last_offer_never_the_buyers_price(
     databases: Databases, deps: CrmDeps
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
-    for quantity, price in ((D(140), D("121.67")), (D(110), D("125.00"))):
+    for quantity, price in ((D(140), D("120.00")), (D(110), D("125.00"))):
         deal_id = await _sent(gw, databases, deps)
         offer = await gw.evaluate_counter(deal_id, D("110.00"), D(140), "whatsapp")
-        assert (offer.kind, offer.offer_unit_price) == (K.COUNTER, D("121.67"))  # for 140 units
+        assert (offer.kind, offer.offer_unit_price) == (K.COUNTER, D("120.00"))  # for 140 units
         await gw.change_order(
             deal_id,
             OrderChange(quantity=quantity, needed_by=date(2099, 2, 20), confirmed=True),

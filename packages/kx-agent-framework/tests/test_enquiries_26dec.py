@@ -150,7 +150,7 @@ async def test_what_the_ai_does_when_the_crm_refuses_another_product(reason: str
     [
         ({"units": Decimal(3), "quantity": Decimal(1200)}, "3 units (1,200 pcs)"),
         ({"units": Decimal(1), "quantity": Decimal(1000)}, "1 unit (1,000 pcs)"),
-        ({"units": Decimal(5), "quantity": Decimal("7.50"), "unit": "kg"}, "5 rolls of 1.5 kg (7.5 kg)"),
+        ({"units": Decimal(5), "quantity": Decimal("7.50"), "unit": "kg"}, "7.5 kg"),
         ({"quantity": Decimal(50), "unit": "rolls"}, "50 rolls"),
         ({}, ""),
     ],
@@ -205,7 +205,7 @@ async def test_what_cannot_be_saved_is_asked_and_the_rest_is_saved(
         # live check 27 Dec: "5 cartons" of the 8325 (1 unit = 1*1000 PCS), which has no carton size on file
         (5, {"unit": "pcs", "pieces_per_unit": 1000}, "Ask once whether they mean 5 units (5,000 pcs)"),
         (2.5, {"unit": "pcs", "pieces_per_unit": 1000}, "Ask once how many units or pieces"),
-        (4, {"unit": "kg", "pieces_per_unit": 1}, "Ask once how many rolls or how many kg"),
+        (4, {"unit": "kg", "pieces_per_unit": 1}, "Ask once how many kg they need"),
         (4, {}, "Ask once how many units or pieces"),
     ],
 )

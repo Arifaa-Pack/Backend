@@ -54,6 +54,7 @@ def placeholders(text: str) -> frozenset[str]:
 
 
 CATALOG: Final[dict[str, TextDef]] = {}
+ASSISTANT_NAME: Final = "Zara"  # 27 Dec (Hamthan): the AI assistant's name on every channel
 
 
 def _define(key: str, group: Group, en: str, note: str, **builtin: str) -> None:
@@ -67,6 +68,15 @@ _define(
     "Our team will confirm pricing shortly.",
     "Replaces an AI reply the price guard blocked.",
     ar="سيؤكد فريقنا الأسعار قريباً.",
+)
+_define(
+    "ai.price_later",
+    "ai",
+    "The price comes with your quotation, and we can talk about it right here as soon as you have it! "
+    "\U0001f60a",
+    "27 Dec: the buyer talks about a price before the quotation is out, and the price guard refused the AI's "
+    "own reply. It promises nobody's answer, so no one is alerted.",
+    ar="السعر يصلك مع عرض السعر، ويمكننا الحديث عنه هنا مباشرة بمجرد استلامه! \U0001f60a",
 )
 _define(
     "ai.manager_60",
@@ -118,17 +128,33 @@ _define(
     ar="عرضنا هو {amount} {currency} لكل {measure}.",
 )
 _define(
+    "ai.offer_question",
+    "ai",
+    "Shall we go ahead at this price?",
+    "27 Dec: after an offer in fixed words (the AI's own reply was refused by the price guard twice), so the "
+    "buyer still gets an answer and the deal never goes to the team for a price inside our range.",
+    ar="هل نمضي قدماً بهذا السعر؟",
+)
+_define(
+    "ai.terms_confirm",
+    "ai",
+    "Wonderful, that works for us! Just to confirm: {terms}. Is that all correct?",
+    "27 Dec: the read-back of the agreed terms in fixed words, when the price guard refused the AI's own "
+    "twice. {terms} = the CRM's product, quantity, unit price, total and delivery.",
+    ar="رائع، هذا مناسب لنا! للتأكيد فقط: {terms}. هل كل ذلك صحيح؟",
+)
+_define(
     "ai.assistant_intro",
     "ai",
-    "I'm {company}'s AI assistant.",
-    "#229 (16 Dec): the first reply of every conversation says it is the company's AI assistant; when the "
-    "AI's own first reply does not say it, this line goes in (after a short greeting). {company} = the "
-    "company's name.",
-    ar="أنا المساعد الذكي لشركة {company}.",
-    hi="मैं {company} का AI सहायक हूँ।",
-    ta="நான் {company}-இன் AI உதவியாளர்.",
-    zh="我是 {company} 的 AI 助手。",
-    si="මම {company} හි AI සහායකයා වෙමි.",
+    f"I'm {ASSISTANT_NAME}, {{company}}'s AI assistant!",
+    "#229 (16 Dec), 27 Dec: the first reply of every conversation says her name (Zara) and that she is the "
+    "company's AI assistant; when the AI's own first reply does not say it, this line goes in (after a short "
+    "greeting). {company} = the company's name.",
+    ar="أنا زارا، المساعدة الذكية لشركة {company}!",
+    hi="मैं ज़ारा हूँ, {company} की AI सहायक!",
+    ta="நான் ஸாரா, {company}-இன் AI உதவியாளர்!",
+    zh="我是 {company} 的 AI 助手 Zara。",
+    si="මම සාරා, {company} හි AI සහායිකාව!",
 )
 _define(
     "ai.contact_check",
@@ -357,6 +383,14 @@ _define(
     ar="كم وحدة تحتاج من {product}؟",
 )
 _define(
+    "ai.next_quantity_kg",
+    "ai",
+    "How many kg of the {product} do you need?",
+    "The same for foil, which is sold by weight only (27 Dec: kg, never rolls or pieces). {product} = the "
+    "product as the buyer named it.",
+    ar="كم كيلوغراماً تحتاج من {product}؟",
+)
+_define(
     "ai.next_channel",
     "ai",
     "How would you like to receive the quotation: WhatsApp, email or Telegram?",
@@ -416,19 +450,30 @@ _define(
     "Requirement Summary was sent, with the reason (#298).",
     ar="هل يمكنك أيضاً مشاركة بريدك الإلكتروني، لنرسل لك المستندات عبر البريد الإلكتروني كذلك؟",
 )
+# 27 Dec (Hamthan: "anything else about the 73365?" is no follow-up): a salesperson asks how the product is
+# used and what else the buyer needs, so the next suggestion fits
+_define(
+    "ai.next_use",
+    "ai",
+    "What will you be using the {product} for, so I can make sure it's the perfect fit?",
+    "Next-step question: we do not know the buyer's use yet; asked once in a conversation. {product} = the "
+    "product as the buyer named it.",
+    ar="فيمَ ستستخدم {product}، لأتأكد من أنه الأنسب لك؟",
+)
 _define(
     "ai.next_more",
     "ai",
-    "Is there anything else you would like to know about the {product}?",
-    "Next-step question when nothing is missing. {product} = the product as the buyer named it.",
-    ar="هل هناك أي شيء آخر تود معرفته عن {product}؟",
+    "Which other packaging do you use along with the {product}, so I can suggest a good match?",
+    "Next-step question when nothing is missing and the use is known. {product} = the product as the buyer "
+    "named it.",
+    ar="ما مواد التغليف الأخرى التي تستخدمها مع {product}، لأقترح ما يناسبها؟",
 )
 _define(
     "ai.next_more_general",
     "ai",
-    "Is there anything else I can help you with?",
+    "What are you packing or serving these days, so I can suggest a good match?",
     "Next-step question when nothing is missing and no product is known.",
-    ar="هل هناك أي شيء آخر يمكنني مساعدتك به؟",
+    ar="ما الذي تقوم بتعبئته أو تقديمه هذه الأيام، لأقترح ما يناسبك؟",
 )
 _define(
     "ai.quote_in_preparation",
@@ -445,11 +490,10 @@ _define(
 _define(
     "ai.change_request",
     "ai",
-    "Good question — I've passed this to {name}. "
-    "You'll get an updated quotation within {hours} working hours.",
+    "Sure! I've passed this to {name}. You'll get an updated quotation within {hours} working hours.",
     "A buyer asks for a change the AI may not decide (an open request, #113, #250). The fixed sentence only: "
     "the AI writes the follow-up question (#150, 16 Dec). {name} = the salesperson, {hours} = the SLA.",
-    ar="سؤال جيد — لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
+    ar="بالتأكيد! لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
 )
 _define(
     "ai.question_passed",

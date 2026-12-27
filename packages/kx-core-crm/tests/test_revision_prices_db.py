@@ -4,7 +4,7 @@ The quotation can say another quantity than the enquiry (the salesperson edits i
 one for a price), so a revision is made from the quotation itself: its quantity, its price, its currency and
 its terms, and our newest offer only with the quantity it was made for. The §23 product of
 `test_price_list_db` (units of 500 pcs; 10-19 units AED 160.00, 20-99 AED 140.00, 100 and more AED 125.00;
-the ladder 125.00 -> 121.67 -> 118.33 -> 115.00)."""
+the range AED 125.00 to 115.00)."""
 
 from __future__ import annotations
 
@@ -90,8 +90,11 @@ async def test_a_change_of_one_line_leaves_the_other_as_our_salesperson_set_it(
 
 # ---------------------------------------------------------------- our offer and the quantity it was made for
 async def _accepted_140(gw: CrmGatewayImpl, dbs: Databases, deps: CrmDeps) -> uuid.UUID:
-    """The buyer has 100 units at AED 125.00 and took 140 at AED 121.67 in the chat."""
+    """The buyer has 100 units at AED 125.00 and got 140 at AED 121.67 in the chat: we countered once and
+    they held firm (27 Dec: a price inside the range is the AI's to agree)."""
     deal_id = await _sent(gw, dbs, deps)
+    met = await gw.evaluate_counter(deal_id, D("121.67"), D(140), "whatsapp")
+    assert (met.kind, met.offer_unit_price) == (K.COUNTER, D("123.34"))
     took = await gw.evaluate_counter(deal_id, D("121.67"), D(140), "whatsapp")
     assert (took.kind, took.offer_unit_price) == (K.ACCEPT, D("121.67"))
     return deal_id

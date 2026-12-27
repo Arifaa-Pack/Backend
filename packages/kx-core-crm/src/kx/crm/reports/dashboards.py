@@ -8,9 +8,10 @@ from datetime import date, datetime
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import Select, distinct, func, literal_column, select, tuple_
+from sqlalchemy import Select, and_, distinct, func, literal_column, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.crm.deals.api import only_a_visit
 from kx.crm.inbox import api as inbox
 from kx.crm.models import (
     Approval,
@@ -80,27 +81,44 @@ async def counts(s: AsyncSession, stmt: Select[*tuple[Any, ...]]) -> dict[str, i
 async def salesperson_board(
     s: AsyncSession, user: User, since: datetime, until: datetime
 ) -> SalespersonBoard:
-    mine = Deal.owner_user_id == user.id
+    # 4 Dec / 27 Dec: a deleted deal, and the work waiting on it, is in no list and no count
+    live = Deal.deleted_at.is_(None)
+    mine = and_(Deal.owner_user_id == user.id, live)
+    live_deals = select(Deal.id).where(live)
     by_stage = await counts(
-        s, select(Deal.stage, func.count()).where(mine, Deal.stage.in_(OPEN)).group_by(Deal.stage)
+        s,
+        select(Deal.stage, func.count())
+        .where(mine, Deal.stage.in_(OPEN), ~only_a_visit())  # 27 Dec: visitors have a salesperson too
+        .group_by(Deal.stage),
     )
     waiting = sum(
         [
             await s.scalar(
-                select(func.count()).where(
-                    Approval.assigned_user_id == user.id, Approval.status.in_(("pending", "overdue"))
+                select(func.count())
+                .select_from(Approval)
+                .join(QuoteVersion, QuoteVersion.id == Approval.quote_version_id)
+                .join(Quote, Quote.id == QuoteVersion.quote_id)
+                .where(
+                    Approval.assigned_user_id == user.id,
+                    Approval.status.in_(("pending", "overdue")),
+                    Quote.deal_id.in_(live_deals),
                 )
             )
             or 0,
             await s.scalar(
                 select(func.count()).where(
-                    Task.assigned_user_id == user.id, Task.status == "open", Task.kind.in_(inbox.TASK_KINDS)
+                    Task.assigned_user_id == user.id,
+                    Task.status == "open",
+                    Task.kind.in_(inbox.TASK_KINDS),
+                    Task.deal_id.in_(live_deals),
                 )
             )
             or 0,
             await s.scalar(
                 select(func.count()).where(
-                    ChangeRequest.assigned_to == user.id, ChangeRequest.status.in_(("open", "in_progress"))
+                    ChangeRequest.assigned_to == user.id,
+                    ChangeRequest.status.in_(("open", "in_progress")),
+                    ChangeRequest.deal_id.in_(live_deals),
                 )
             )
             or 0,

@@ -42,7 +42,7 @@ from kx.agents.llm.service import ModelSet
 from kx.agents.orm import Visitor
 from kx.agents.roles.registry import Phrase, PromptStore
 from kx.agents.runtime.context import RunLog
-from kx.agents.runtime.next_step import stored
+from kx.agents.runtime.next_step import asks_to_confirm, stored
 from kx.agents.runtime.runs import UsageMeter
 from kx.agents.tracing.service import current_trail
 from kx.core.causes import FIXES, with_why
@@ -360,10 +360,13 @@ async def remember_question(
     databases: Databases, session_id: uuid.UUID, check: ContactCheck, reply: str | None
 ) -> None:
     """The question is kept only when the reply that asks it went out (WP-H7 review: a hold line, a stopped
-    turn or a reply cut for voice never showed it, and the next "ok" saved an unconfirmed address)."""
-    if check.pending is None or not check.confirm or not reply or check.confirm not in reply:
-        if check.pending is not None:
-            log.info("website.contact_question_not_shown", kind=check.pending.get("kind"))
+    turn or a reply cut for voice never showed it, and the next "ok" saved an unconfirmed address). Live
+    check, 27 Dec: the AI's own "could you confirm your email is ...?" counts too; it did not, so the buyer's
+    yes was not read, and they were told that our system had not accepted their address."""
+    if check.pending is None or not check.confirm:
+        return
+    if not reply or not asks_to_confirm(reply, check.confirm, check.pending.get("value")):
+        log.info("website.contact_question_not_shown", kind=check.pending.get("kind"))
         return
     await set_pending(databases, session_id, check.pending)
 

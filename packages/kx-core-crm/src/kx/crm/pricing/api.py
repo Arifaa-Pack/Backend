@@ -14,9 +14,10 @@ from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
     from kx.crm.pricing.engine import (
+        MAX_MOVES,
         evaluate_counter,
-        evaluate_ladder_counter,
-        ladder_between,
+        evaluate_range_counter,
+        lowest_price,
         price_line,
         quote_totals,
         unit_cost_per_1000,
@@ -46,6 +47,7 @@ if TYPE_CHECKING:
         save_import,
         tiers_for,
         update_tier,
+        warnings_for,
     )
     from kx.crm.pricing.proposals import approve_rate, material_freshness, reject_rate
     from kx.crm.pricing.service import (
@@ -67,7 +69,7 @@ if TYPE_CHECKING:
         vat_pct,
         wants_printing,
     )
-    from kx.crm.pricing.types import CostInputs, LadderState, MarginBand, NegotiationState, PricedLine
+    from kx.crm.pricing.types import CostInputs, MarginBand, NegotiationState, PricedLine, RangeState
     from kx.crm.pricing.units import (
         in_pieces,
         pieces_per_unit_of,
@@ -78,9 +80,10 @@ if TYPE_CHECKING:
     )
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
+    "MAX_MOVES": "kx.crm.pricing.engine",
     "CostInputs": "kx.crm.pricing.types",
     "FxSource": "kx.crm.pricing.fx",
-    "LadderState": "kx.crm.pricing.types",
+    "RangeState": "kx.crm.pricing.types",
     "ListPricingInputs": "kx.crm.pricing.service",
     "MarginBand": "kx.crm.pricing.types",
     "NegotiationState": "kx.crm.pricing.types",
@@ -102,12 +105,12 @@ _EXPORTS: dict[str, str] = {
     "current_tiers_many": "kx.crm.pricing.service",
     "delete_tier": "kx.crm.pricing.price_list_service",
     "evaluate_counter": "kx.crm.pricing.engine",
-    "evaluate_ladder_counter": "kx.crm.pricing.engine",
+    "evaluate_range_counter": "kx.crm.pricing.engine",
     "export_xlsx": "kx.crm.pricing.price_list_service",
     "fx_to_aed": "kx.crm.pricing.service",
     "fx_with_date": "kx.crm.pricing.service",
     "import_xlsx": "kx.crm.pricing.price_list_service",
-    "ladder_between": "kx.crm.pricing.engine",
+    "lowest_price": "kx.crm.pricing.engine",
     "lead_time_text": "kx.crm.pricing.service",
     "list_pricing_inputs": "kx.crm.pricing.service",
     "material_freshness": "kx.crm.pricing.proposals",
@@ -123,6 +126,7 @@ _EXPORTS: dict[str, str] = {
     "tiers_of_version": "kx.crm.pricing.service",
     "unit_cost_per_1000": "kx.crm.pricing.engine",
     "update_tier": "kx.crm.pricing.price_list_service",
+    "warnings_for": "kx.crm.pricing.price_list_service",
     "vat_pct": "kx.crm.pricing.service",
     "wants_printing": "kx.crm.pricing.service",
     "PreparedImport": "kx.crm.pricing.price_list_service",
@@ -141,9 +145,9 @@ _EXPORTS: dict[str, str] = {
 }
 
 __all__ = [
+    "MAX_MOVES",
     "CostInputs",
     "FxSource",
-    "LadderState",
     "ListPricingInputs",
     "MarginBand",
     "NegotiationState",
@@ -154,6 +158,7 @@ __all__ = [
     "PricingInputs",
     "PricingNeeded",
     "QuantityOutsideTiers",
+    "RangeState",
     "RowError",
     "TierMove",
     "TierPrice",
@@ -167,15 +172,15 @@ __all__ = [
     "current_tiers_many",
     "delete_tier",
     "evaluate_counter",
-    "evaluate_ladder_counter",
+    "evaluate_range_counter",
     "export_xlsx",
     "fx_to_aed",
     "fx_with_date",
     "import_xlsx",
     "in_pieces",
-    "ladder_between",
     "lead_time_text",
     "list_pricing_inputs",
+    "lowest_price",
     "material_freshness",
     "min_price_for",
     "parse_rows",
@@ -199,6 +204,7 @@ __all__ = [
     "update_tier",
     "vat_pct",
     "wants_printing",
+    "warnings_for",
     "whole_units",
 ]
 

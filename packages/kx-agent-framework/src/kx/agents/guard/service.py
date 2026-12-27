@@ -29,7 +29,7 @@ from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.context import AgentContext, GuardEventRecord, PriceCheck, RunLog
 from kx.agents.runtime.runs import UsageMeter
 from kx.core.causes import with_why
-from kx.core.contracts import AllowedPrice, Channel
+from kx.core.contracts import AllowedPrice, Channel, DealStage
 from kx.core.logging import content, get_logger
 from kx.core.money import plain
 from kx.core.price_guard import check_prices
@@ -146,14 +146,18 @@ class PriceGuard:
         fallback: str,
         *,
         second_opinion: PriceCheck | None = None,
+        safe: str | None = None,
     ) -> None:
+        self.safe = safe  # 27 Dec: our own words for this reply; a refused draft becomes them, no hand-over
         self.allowed = tuple(allowed)
         self.currency = currency
         self.fallback = fallback
         self.second_opinion = second_opinion
 
     @classmethod
-    def for_context(cls, ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> PriceGuard:
+    def for_context(
+        cls, ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None, *, safe: str | None = None
+    ) -> PriceGuard:
         """Roles that may not quote get an empty allow-list: any amount at all is a violation."""
         if allowed is None:
             allowed = ctx.deal.allowed_prices if ctx.spec.may_quote_prices else ()
@@ -162,6 +166,7 @@ class PriceGuard:
             ctx.deal.currency,
             ctx.prompts.phrase(Phrase.PRICE_FALLBACK, ctx.language),
             second_opinion=ctx.price_check,
+            safe=safe,
         )
 
     def violations(self, text: str) -> tuple[list[str], bool]:
@@ -224,6 +229,10 @@ class PriceGuard:
                     _log_guard("rewritten", bad, disclosure)
                     return retry
                 detail["after_retry"] = bad2
+        if self.safe is not None:
+            log.guard_events.append(GuardEventRecord(_kind(bad, disclosure), "rewritten", detail))
+            _log_guard("replaced", bad, disclosure)
+            return self.safe
         log.guard_events.append(GuardEventRecord(_kind(bad, disclosure), "blocked", detail))
         _log_guard("blocked", bad, disclosure)
         return self.fallback
@@ -284,7 +293,11 @@ class PriceGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
             )
             return None if retry is None else retry.text
 
-        text = await PriceGuard.for_context(ctx).enforce(msg.text, regenerate, ctx.log)
+        # 27 Dec (live check): before the quotation is out there is no price to hand over about; the buyer
+        # hears that we talk about it with the quotation in hand, not "our team will confirm pricing shortly"
+        early = ctx.deal.stage in (DealStage.NEW, DealStage.QUALIFIED) and not ctx.deal.allowed_prices
+        safe = ctx.prompts.phrase(Phrase.PRICE_LATER, ctx.language) if early else None
+        text = await PriceGuard.for_context(ctx, safe=safe).enforce(msg.text, regenerate, ctx.log)
         if text == msg.text:
             return response
         return ModelResponse(result=[AIMessage(content=text, id=msg.id)])

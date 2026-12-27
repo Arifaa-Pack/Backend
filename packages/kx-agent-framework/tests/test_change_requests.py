@@ -57,13 +57,13 @@ async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promi
     assert (name, kind, words) == ("raise_change_request", "delivery", text)
     assert fields == (ChangeField(field="delivery_time", requested="5 days"),)
     assert out["reply"] == (
-        "Good question — I've passed this to Sara from our sales team. "
+        "Sure! I've passed this to Sara from our sales team. "
         "You'll get an updated quotation within 4 working hours. " + question  # #150: the AI's question
     )
     assert PROMISE.search(out["reply"]) is None
     assert check_prices(out["reply"], ()).ok  # no amount at all
     # the reading, then the question after the fixed phrase (the phrase itself is not LLM-written)
-    assert len(model.calls) == 2 and "Never offer a sample, a lid" in str(model.calls[1][0].content)
+    assert len(model.calls) == 2 and "Never offer a sample or a lid" in str(model.calls[1][0].content)
 
 
 @pytest.mark.parametrize(
@@ -140,7 +140,7 @@ async def test_no_salesperson_yet_names_the_team() -> None:
     out = await build_deal_graph(ModelSet(model)).ainvoke(
         {"text": "Can I get samples?"}, context=ctx_for(deal, gw)
     )
-    assert out["reply"].startswith("Good question — I've passed this to our sales team.")
+    assert out["reply"].startswith("Sure! I've passed this to our sales team.")
 
 
 async def test_conversation_agents_have_the_raise_change_request_tool() -> None:
@@ -158,7 +158,7 @@ async def test_conversation_agents_have_the_raise_change_request_tool() -> None:
                     "requested": "logo on the lid",
                 },
             ),
-            "Good question — I've passed this to Sara from our sales team.",
+            "Sure! I've passed this to Sara from our sales team.",
         ]
     )
     agent = build_conversation_agent(ModelSet(model))

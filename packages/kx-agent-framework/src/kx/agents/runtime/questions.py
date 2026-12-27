@@ -30,6 +30,7 @@ from kx.agents.runtime.next_step import (
     likeness,
     new_question,
     questions_in,
+    without_last_emojis,
 )
 from kx.agents.runtime.runs import UsageMeter
 from kx.core.causes import FIXES
@@ -66,11 +67,11 @@ class QuestionRead(BaseModel):
 def without_closing_question(text: str) -> str:
     """The reply without its closing question sentence, when it has other sentences: another question (a
     contact in doubt, the contact check, a new one instead of a repeated one) is then its one question."""
-    head = text.rstrip()
+    head = without_last_emojis(text)
     pieces = [p for p in SENTENCE_END.split(head) if p.strip()]
     if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
         return head[: head.rfind(pieces[-1])].rstrip()
-    return head
+    return text.rstrip()
 
 
 async def with_fresh_question(
@@ -79,7 +80,7 @@ async def with_fresh_question(
     """The reply with its closing question replaced (or dropped) when our last replies asked it already.
     `still_open`: the fixed questions that make sense now, the most useful first."""
     asked = ctx.asked_lately
-    closing = questions_in(reply)[-1:] if reply.rstrip().endswith(QUESTION_MARKS) else []
+    closing = questions_in(reply)[-1:] if without_last_emojis(reply).endswith(QUESTION_MARKS) else []
     if not asked or not closing:
         return reply
     question = closing[0]

@@ -13,17 +13,19 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
-    from kx.crm.assignment.service import assign, set_availability
+    from kx.crm.assignment.service import assign, set_availability, settle_at_qualification
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "assign": "kx.crm.assignment.service",
     "set_availability": "kx.crm.assignment.service",
+    "settle_at_qualification": "kx.crm.assignment.service",
 }
 
 __all__ = [
     "assign",
     "set_availability",
+    "settle_at_qualification",
 ]
 
 

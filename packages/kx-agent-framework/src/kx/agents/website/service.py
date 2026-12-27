@@ -556,6 +556,7 @@ class WebsiteTurns:
             trigger_event=ENQUIRY_TRIGGER,
             trigger_event_id=uuid.uuid7(),
             role=AiRole.LEAD_QUALIFICATION,
+            remember=False,  # kept below, in the visitor's own chat (it may be the first line there)
         )
         if not reply:
             return None

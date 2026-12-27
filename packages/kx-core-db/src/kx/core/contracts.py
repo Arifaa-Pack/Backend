@@ -15,6 +15,7 @@ from typing import Final, Literal, Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from kx.core.currencies import QuoteCurrency
 from kx.core.optout import Scope
 from kx.core.timewindow import language_tag, valid_timezone
 
@@ -120,6 +121,9 @@ class RequirementView(_Frozen):
     delivery_country: str | None
     delivery_city: str | None
     needed_by: date | None
+    # 27 Dec: the matched item's own name ("8325 ALUMINIUM CONTAINER"): the line holds this item and nothing
+    # else, whatever the buyer or the website calls it ("Container & Lid")
+    item_name: str | None = None
     # 4 Dec (the owner) and #362 (26 Dec, the units standard): quantities are talked in the item's unit
     # (1 unit = 1*1000 PCS). `units` is what the buyer asked for and what pricing counts, `unit_label` names
     # one unit and `pieces_per_unit` says how many pieces it holds; `quantity` is the same in pieces (or kg),
@@ -291,6 +295,12 @@ class RequirementPatch(BaseModel):
         "is its own deal (open_new_deal)",
     )
     delivery_terms: DeliveryTerms | None = None  # #322: collect from the Ajman factory, or deliver / ship
+    # 27 Dec: we quote in AED; dollars are the only other currency, for a buyer who asks for one
+    currency: QuoteCurrency | None = Field(
+        default=None,
+        description="Only when the buyer asks for another currency than AED and agrees to US dollars: USD; "
+        "AED when they want dirhams again. Never for a price they merely wrote in their own currency",
+    )
     # #370 (26 Dec, Hamthan): "actually 45 cm" is the same enquiry with its product put right, never a second
     corrects: bool | None = Field(
         default=None,
@@ -448,7 +458,7 @@ class CounterVerdict(_Frozen):
     unit: str = "pcs"  # #363: what the line counts then: pcs, or kg for foil ("AED 12.50 per kg")
     currency: str
     concessions_left: int
-    # D67 (#9): a step is tied to more quantity, goodwill (step 1), or what the AI judged from the chat
+    # D67 (#9): a price move is tied to more quantity, to what the AI judged from the chat, or is goodwill
     traded_for: (
         Literal["quantity_increase", "goodwill", "repeat_order", "firm_order", "other_pitch"] | None
     ) = None
@@ -525,7 +535,7 @@ class WebEnquiry(_Frozen):
 
 # ---------------- protocols implemented by packages, wired by the app -----------------------------
 # #148 (16 Dec): what became of a buyer's "send it by email too"
-QuoteEmailCopy = Literal["now", "on_approval", "already", "no_email"]
+QuoteEmailCopy = Literal["now", "on_approval", "already", "no_email", "unconfirmed"]
 
 
 @runtime_checkable
@@ -609,7 +619,7 @@ class CrmGateway(Protocol):
 
     async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
         """#179: the buyer answered the check: every detail shown is confirmed except `wrong`; True once
-        the buyer has the double tick."""
+        the buyer has the double tick. A confirmed email also gets the quotation already sent (#406)."""
         ...
 
     async def try_qualify(
@@ -619,16 +629,17 @@ class CrmGateway(Protocol):
     async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
         """#148 (16 Dec): the buyer asked for the quotation by email as well: "now" (the approved one goes by
         email at once), "on_approval" (each approved version also goes by email), "already" (it went by
-        email), "no_email" (ask for the address first)."""
+        email), "no_email" (ask for the address first), "unconfirmed" (#406: the check shows them the address;
+        their yes sends it)."""
         ...
 
     async def evaluate_counter(
         self,
         deal_id: uuid.UUID,
-        ask_unit_price: Decimal,
+        ask_unit_price: Decimal | None,  # None (27 Dec): a better price asked for without a figure
         ask_quantity: Decimal | None,
         channel: Channel,
-        # D67: what a further step is tied to (repeat_order, firm_order, other_pitch)
+        # D67: what a price move is tied to (repeat_order, firm_order, other_pitch)
         basis: str | None = None,
         *,
         # #368: the buyer clearly ordered that quantity, so a new price tier is revised without asking

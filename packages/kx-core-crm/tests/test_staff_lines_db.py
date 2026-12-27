@@ -19,7 +19,7 @@ from kx.crm._shared.journal import Actor
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
-from kx.crm.models import DealRequirement
+from kx.crm.models import DealRequirement, Product
 from kx.crm.quotes import api as quotes
 
 pytestmark = pytest.mark.db
@@ -57,6 +57,38 @@ async def test_an_unmatched_line_names_itself_and_staff_pick_the_item(
         )
     req = (await gw.deal_context(deal_id)).requirements[0]
     assert req.product_sku == seed.product_sku and req.quantity == D(6000)
+
+
+async def test_an_item_we_do_not_sell_and_an_unknown_code_are_refused_with_the_reason(
+    databases: Databases, seed: Seed, deps: CrmDeps
+) -> None:
+    """27 Dec: `30CMINNER-01-ALFAS-PIECES`, a packing part of the ERP list, was offered to a buyer; a code
+    nothing answers to became a line nobody could quote."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
+    async with databases.transaction(CRM) as s:
+        category = await s.scalar(select(Product.category_code).limit(1))
+        s.add(
+            Product(
+                sku="INNERBOX-01", name="Inner box", category_code=category, sellable=False, is_active=False
+            )
+        )
+        await s.flush()
+        deal = await deals.get_deal(s, deal_id, lock=True)
+        for actor, sku, reason in (
+            (STAFF, "INNERBOX-01", "not_for_sale"),
+            (Actor.ai(AiRole.CONCIERGE), "innerbox-01", "not_for_sale"),
+            (STAFF, "NOPE-99", "unknown_item"),
+        ):
+            async with s.begin_nested():
+                with pytest.raises(RuleViolation) as info:
+                    await deals.patch_requirement(s, deal, RequirementPatch(product_sku=sku), actor)
+            assert info.value.extra["reason"] == reason and "Catalogue" in info.value.detail.title()
+        kept = await deals.patch_requirement(  # a buyer's own word for a product is kept
+            s, deal, RequirementPatch(product_sku="big blue box"), Actor.ai(AiRole.CONCIERGE)
+        )
+        assert kept.product_text == "big blue box"
+        await s.rollback()
 
 
 async def test_staff_add_a_line_that_never_merges(databases: Databases, seed: Seed, deps: CrmDeps) -> None:

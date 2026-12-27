@@ -41,10 +41,9 @@ class _Gateway:
         self.quoted.append(self.ids[deal_id])
 
 
-def _ctx(gateway: _Gateway) -> Any:
-    return SimpleNamespace(
-        gateway=gateway, deal_id=uuid.uuid4(), spec=SimpleNamespace(role="lead_qualification")
-    )
+def _ctx(gateway: _Gateway, *, past_opening: bool = True) -> Any:
+    role = SimpleNamespace(role="lead_qualification")
+    return SimpleNamespace(gateway=gateway, deal_id=uuid.uuid4(), spec=role, past_opening=past_opening)
 
 
 def _other(number: str, stage: DealStage = DealStage.NEW) -> OtherDeal:
@@ -57,6 +56,9 @@ async def test_a_complete_other_order_gets_its_quotation_and_the_buyer_hears_its
     text = await _other_orders_too(_ctx(gw), (_other("D-2026-00066"),))
     assert gw.quoted == ["D-2026-00066"]
     assert "D-2026-00066" in text and "enquiry reference ID" in text
+    # 27 Dec: in the first moments of a chat only the products are named
+    text = await _other_orders_too(_ctx(gw, past_opening=False), (_other("D-2026-00066"),))
+    assert "enquiry reference ID" not in text and "naming the products" in text
 
 
 @pytest.mark.asyncio

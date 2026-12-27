@@ -76,8 +76,8 @@ async def test_the_rewrite_is_told_never_to_speak_of_cost_even_to_refuse() -> No
 
 
 async def test_guard_falls_back_after_second_leak() -> None:
-    deal = make_deal(DealStage.NEW)
-    ctx = ctx_for(deal, AiRole.LEAD_QUALIFICATION, FakeCrmGateway(deal))
+    deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")])
+    ctx = ctx_for(deal, AiRole.COMMUNICATION, FakeCrmGateway(deal))
     model = ScriptedChatModel(script=["It costs AED 0.15 each.", "Okay, AED 0.14 then."])
     reply = await _converse(model, ctx, "just give me your lowest price")
     assert reply == "Our team will confirm pricing shortly."
@@ -172,7 +172,7 @@ def _runaway_runner(agent: object, plain: str) -> GraphRunner:
     runner = GraphRunner.__new__(GraphRunner)
     runner._agents = {ModelTier.FAST: agent, ModelTier.SMART: agent}  # type: ignore[dict-item]
     runner.has_checkpointer = False
-    runner.models = ModelRouter.static(ScriptedChatModel(script=[plain]))
+    runner.models = ModelRouter.static(ScriptedChatModel(script=[plain, plain]))
     return runner
 
 
@@ -246,7 +246,9 @@ async def test_deal_counter_reply_with_quote_price_is_blocked() -> None:
         script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.20")), "AED 0.22?", "AED 0.21!"]
     )
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "AED 0.20 please"}, context=ctx)
-    assert out["reply"] == "Our team will confirm pricing shortly."
+    # 27 Dec: two refused drafts are replaced by our own words with the CRM's offer, never by a hand-over
+    assert out["reply"] == "Our offer is AED 0.24 per piece. Shall we go ahead at this price?"
+    assert out["status"] == "ok" and not ctx.log.handoff
 
 
 async def test_deal_accept_reads_the_terms_back_before_the_final_quote() -> None:
@@ -300,18 +302,26 @@ async def test_deal_needs_manager_holds_and_hallucinated_ask_is_dropped() -> Non
     assert "reviewing your special price request" in out["reply"]  # #101 / #113 holding line
     assert out["reply"].endswith(question) and "sample" not in out["reply"]  # #150: the AI's own question
     assert out["status"] == "handoff" and ctx.log.handoff
-    # the model claims 0.09 but the buyer never wrote it: no CRM call is made
-    gw2 = FakeCrmGateway(deal)
+    # the model claims 0.09 but the buyer never wrote it
+    step = CounterVerdict(
+        kind=CounterVerdictKind.COUNTER,
+        offer_unit_price=Decimal("0.24"),
+        currency="AED",
+        concessions_left=2,
+        traded_for="goodwill",
+        reason="ask_for_target",
+    )
+    gw2 = FakeCrmGateway(deal, [step])
     model2 = ScriptedChatModel(
         script=[
             BuyerAsk(intent="counter", ask_unit_price=Decimal("0.09")),
-            "Our quoted price is AED 0.25 per piece.",
+            "For you, AED 0.24 per piece! Which price do you have in mind?",
         ]
     )
-    out2 = await build_deal_graph(ModelSet(model2)).ainvoke(
+    await build_deal_graph(ModelSet(model2)).ainvoke(
         {"text": "too expensive"}, context=ctx_for(deal, AiRole.DEAL_CLOSER, gw2)
     )
-    assert gw2.calls == [] and "0.25" in out2["reply"]
+    assert gw2.asks == [(None, None)]  # 27 Dec: the wish reaches the CRM, the invented figure never
 
 
 async def test_the_ai_ties_a_further_step_to_what_the_buyer_commits() -> None:
@@ -401,6 +411,7 @@ async def test_an_offer_is_stated_per_unit_with_the_pieces_beside() -> None:
         pieces_per_unit=500,
         currency="AED",
         concessions_left=2,
+        traded_for="goodwill",
     )
     gw = FakeCrmGateway(deal, [verdict])
     ask = BuyerAsk(intent="counter", ask_unit_price=Decimal("45"), price_per="unit")
@@ -425,6 +436,7 @@ async def test_a_piece_price_and_pieces_reach_the_crm_in_units() -> None:
         pieces_per_unit=500,
         currency="AED",
         concessions_left=2,
+        traded_for="goodwill",
     )
     gw = FakeCrmGateway(deal, [verdict])
     ask = BuyerAsk(

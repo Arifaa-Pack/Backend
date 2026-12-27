@@ -91,6 +91,7 @@ from kx.crm.pricing.service import (
     lead_time_text,
 )
 from kx.crm.quotes import buyer_changes, grants, issuing
+from kx.crm.quotes import delivery as quote_delivery
 from kx.crm.quotes import service as quotes
 from kx.crm.quotes.allowed import issued_offer
 from kx.crm.rules import pause_reason
@@ -154,14 +155,17 @@ def _int(value: object) -> int | None:
     return int(str(value)) if value not in (None, "") else None
 
 
-def _requote_words(v: CounterVerdict, quantity: Decimal | None, price: Decimal) -> str:
+def _requote_words(v: CounterVerdict, quantity: Decimal | None, price: Decimal | None) -> str:
     """The buyer's counter-offer that needs a new quotation, as the salesperson's card says it."""
     pieces = v.pieces_per_unit or 1
-    asked = f"{quantity_words(quantity, pieces, v.unit)} at " if quantity is not None else ""
-    return f"The buyer asks for {asked}{v.currency} {plain(price)} {per_words(pieces, v.unit)}"
+    asked = quantity_words(quantity, pieces, v.unit) if quantity is not None else ""
+    named = "a better price" if price is None else f"{v.currency} {plain(price)} {per_words(pieces, v.unit)}"
+    return f"The buyer asks for {asked} at {named}" if asked else f"The buyer asks for {named}"
 
 
-def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = None) -> RequirementView:
+def requirement_view(
+    r: DealRequirement, sku: str | None, packing: str | None = None, name: str | None = None
+) -> RequirementView:
     """The line as the AI reads it: the units first, the pieces (or kg) beside them (#362, 26 Dec: a line
     in units holds the units; the pieces are worked out here)."""
     spec = r.spec or {}
@@ -170,6 +174,7 @@ def requirement_view(r: DealRequirement, sku: str | None, packing: str | None = 
         requirement_id=r.id,
         product_sku=sku,
         product_text=r.product_text,
+        item_name=name,
         spec=r.spec,
         quantity=pieces,
         unit=r.unit,
@@ -234,6 +239,7 @@ log = get_logger(__name__)
 # §16: no follow-up after the final quote (READY_TO_CLOSE stops them for good; none on PAYMENT, WON, LOST)
 # #246: a version drafted and not yet approved (a new draft would supersede it)
 _WAITING_APPROVAL: Final = ("draft", "pending_approval", "overdue")
+_ASSIGNMENT: Final = Actor.system("assignment")
 
 
 class CrmGatewayImpl:
@@ -257,6 +263,10 @@ class CrmGatewayImpl:
             deal = await deal_svc.resolve_deal(
                 s, channel, address, visitor_ref, Actor.system(f"inbound:{channel}"), current=current
             )
+            if deal.owner_user_id is None:  # 27 Dec: every chat has its salesperson from the first message
+                deal = await deal_svc.get_deal(s, deal.id, lock=True)
+                await assignment.assign_quietly(s, self._deps, deal, _ASSIGNMENT)
+            await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
             return deal.id
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:
@@ -277,6 +287,7 @@ class CrmGatewayImpl:
             # #368: a quotation that waits for approval follows the buyer's order (before, the salesperson
             # approved the figures from before the change)
             await buyer_changes.follow_order(s, self._deps, deal, before, Actor.ai(actor))
+            await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
 
     async def open_deal(
         self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
@@ -287,6 +298,7 @@ class CrmGatewayImpl:
             opened = await deal_svc.open_deal_for_product(
                 s, from_deal, first_line, Actor.ai(actor), separate_order=separate_order
             )
+            await assignment.alert_when_known(s, self._deps, opened, _ASSIGNMENT)
             return opened.id
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
@@ -297,7 +309,11 @@ class CrmGatewayImpl:
     async def link_telegram(self, deal_id: uuid.UUID, chat_id: str, actor: AiRole) -> ChannelLink:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            return await deal_svc.link_telegram(s, deal, chat_id, Actor.ai(actor))
+            linked = await deal_svc.link_telegram(s, deal, chat_id, Actor.ai(actor))
+            sent = await issuing.send_once_linked(s, self._deps, deal, Actor.ai(actor))
+        if sent:
+            log.info("gateway.quote_on_telegram", deal_ref=str(deal_id), outcome="on_link")
+        return linked
 
     async def buyer_enquiries(self, deal_id: uuid.UUID) -> BuyerEnquiries:
         """#365 (26 Dec): the list a phone gets when it opens the website's Telegram link."""
@@ -346,6 +362,7 @@ class CrmGatewayImpl:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             before = deal.primary_contact_id
             contact = await deal_svc.patch_contact(s, deal, patch, Actor.ai(actor))
+            await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
             return await deal_svc.contact_outcome(
                 s, deal, contact, patch, moved=deal.primary_contact_id != before, actor=Actor.ai(actor)
             )
@@ -368,24 +385,30 @@ class CrmGatewayImpl:
             await identity.note_probable_buyer(s, deal, contact, earlier_deals, Actor.ai(actor))
 
     async def confirm_contact(self, deal_id: uuid.UUID, wrong: tuple[CheckKind, ...], actor: AiRole) -> bool:
-        """#179: the buyer's answer to the check (read by the AI from their message, #301)."""
+        """#179: the buyer's answer to the check (read by the AI from their message, #301). A quotation that
+        went to the chat before the email was confirmed goes to the email now (#406)."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             contact = await deal_svc.contact_of(s, deal)
-            return await identity.confirm_contact(
+            ticked = await identity.confirm_contact(
                 s, deal, contact, wrong, actor=Actor.ai(actor), now=self._deps.now()
             )
+            copies = await issuing.copy_once_confirmed(s, self._deps, contact, Actor.ai(actor))
+        if copies:
+            log.info("gateway.quote_email_copy", deal_ref=str(deal_id), outcome="on_confirm", copies=copies)
+        return ticked
 
     async def try_qualify(
         self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
     ) -> QualifyResult:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            was = DealStage(deal.stage)
             result = await deal_svc.try_qualify(
                 s, deal, Actor.ai(actor), self._deps.now(), accept_basic=accept_basic
             )
-            if result.qualified and deal.owner_user_id is None:  # §5 step 4: assign and alert
-                await assignment.assign(s, self._deps, deal, Actor.system("assignment"))
+            if result.qualified and (was is DealStage.NEW or deal.owner_user_id is None):  # §5 step 4
+                await assignment.settle_at_qualification(s, self._deps, deal, _ASSIGNMENT)
             return result
 
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
@@ -415,7 +438,7 @@ class CrmGatewayImpl:
     async def evaluate_counter(
         self,
         deal_id: uuid.UUID,
-        ask_unit_price: Decimal,
+        ask_unit_price: Decimal | None,
         ask_quantity: Decimal | None,
         channel: Channel,
         basis: str | None = None,
@@ -535,8 +558,7 @@ class CrmGatewayImpl:
                 await deal_svc.patch_requirement(s, deal, enquiry.requirement, actor)
             await deal_svc.add_note(s, deal, "enquiry", enquiry.summary, actor)
             await deal_svc.try_qualify(s, deal, actor, self._deps.now())
-            if deal.owner_user_id is None:
-                await assignment.assign(s, self._deps, deal, Actor.system("assignment"))
+            await assignment.assign(s, self._deps, deal, _ASSIGNMENT)
             return deal.id
 
     async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
@@ -586,11 +608,14 @@ class CrmGatewayImpl:
         fields: tuple[ChangeField, ...],
         actor: AiRole,
     ) -> uuid.UUID:
-        """§13 / D12: the salesperson gets a card; the AI only acknowledges ("within 4 working hours")."""
+        """§13 / D12: the salesperson gets a card; the AI only acknowledges ("within 4 working hours"). A
+        quantity the price list does not cover: the manager is told as well (27 Dec)."""
         async with self._tx() as s:
             cr = await change_requests.raise_change_request(
                 s, self._deps, deal_id, type=type, buyer_text=buyer_text, fields=fields, actor=Actor.ai(actor)
             )
+            if type == "quantity":
+                await change_requests.tell_manager(s, cr, Actor.ai(actor))
             return cr.id
 
     async def set_cover_note(self, deal_id: uuid.UUID, note: str, actor: AiRole) -> None:
@@ -648,7 +673,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
     req_rows = (
         (
             await s.execute(
-                select(DealRequirement, Product.sku, Product.erp_packing)
+                select(DealRequirement, Product.sku, Product.erp_packing, Product.name)
                 .outerjoin(Product, Product.id == DealRequirement.product_id)
                 .where(DealRequirement.deal_id == deal.id, DealRequirement.deleted_at.is_(None))
                 .order_by(DealRequirement.created_at)
@@ -674,7 +699,7 @@ async def build_context(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> D
         ai_enabled=deal.ai_enabled and settings.flag("ai_enabled", True),
         currency=deal.currency,
         contact=contact_view(contact, company),
-        requirements=tuple(requirement_view(r, sku, packing) for r, sku, packing in req_rows),
+        requirements=tuple(requirement_view(*row) for row in req_rows),
         missing_fields=await deal_svc.missing_for(s, deal),
         latest_quote=latest_quote,
         allowed_prices=prices,
@@ -710,13 +735,12 @@ async def _latest_estimate(s: AsyncSession, deal_id: uuid.UUID) -> DeliveryEstim
 
 
 async def delivery_view(s: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID) -> DeliveryEstimateView | None:
-    """v1 (`features.delivery_calc` off, D14): the delivery time on the quote, else the product's default
-    (D10). v2: the latest estimate, or a fresh one (stored as training data) once product + quantity are
-    known."""
+    """v1 (`features.delivery_calc` off, D14): the delivery time on the quote (never the buyer's own date
+    before a salesperson approved it), else the product's default (D10). v2: the latest estimate, or a fresh
+    one (stored as training data) once product + quantity are known."""
     settings = await deps.settings.get(s)
     if not settings.feature_delivery_calc:
-        issued = await quotes.latest_version(s, deal_id)
-        text = issued.delivery_time_text if issued is not None else None
+        text = await quote_delivery.our_time(s, await quotes.latest_version(s, deal_id))
         if text is None:
             reqs = await deal_svc.requirements_of(s, deal_id)
             product = await s.get(Product, reqs[0].product_id) if reqs and reqs[0].product_id else None

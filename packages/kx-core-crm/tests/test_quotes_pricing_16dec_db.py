@@ -225,6 +225,13 @@ async def test_the_freight_is_its_own_line_and_the_ai_sees_it_apart(
 
 
 # ---------------------------------------------------------------- #148 here and by email
+async def _confirm_details(gw: CrmGatewayImpl, deal_id: uuid.UUID, email: str) -> None:
+    """The buyer reads their details, the email among them, and says yes."""
+    view = await gw.contact_check(deal_id, AiRole.CONTACT_CAPTURE)
+    assert ("email", email) in view.details
+    await gw.confirm_contact(deal_id, (), AiRole.CONTACT_CAPTURE)
+
+
 async def test_here_and_by_email_sends_the_same_quotation_by_email_too(
     databases: Databases, deps: CrmDeps
 ) -> None:
@@ -233,6 +240,8 @@ async def test_here_and_by_email_sends_the_same_quotation_by_email_too(
     deal_id = await sara_deal(databases, deps)  # waiting for Sara's approval
     assert await gw.quote_by_email_too(deal_id, AI) == "no_email"  # ask for the address first
     await gw.set_contact(deal_id, ContactPatch(email=email), AiRole.CONTACT_CAPTURE)
+    assert await gw.quote_by_email_too(deal_id, AI) == "unconfirmed"  # #406: only to a confirmed address
+    await _confirm_details(gw, deal_id, email)
     assert await gw.quote_by_email_too(deal_id, AI) == "on_approval"
     approved = await approve_and_send(databases, deps, deal_id, SARA)
     assert approved["channel"] == "whatsapp"  # here, as always
@@ -250,7 +259,12 @@ async def test_by_email_too_after_the_quote_went_out_sends_it_at_once(
     deal_id = await sara_deal(databases, deps)
     approved = await approve_and_send(databases, deps, deal_id, SARA)
     await gw.set_contact(deal_id, ContactPatch(email=email), AiRole.CONTACT_CAPTURE)
-    assert await gw.quote_by_email_too(deal_id, AI) == "now"
+    assert await gw.quote_by_email_too(deal_id, AI) == "unconfirmed"
+    assert (
+        await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id) == []
+    )  # nothing to an unchecked address
+    await _confirm_details(gw, deal_id, email)  # their yes sends it, without asking again
+    assert await gw.quote_by_email_too(deal_id, AI) == "already"
     (copy,) = await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id)
     assert (copy["why"], copy["pdf_s3_key"]) == ("also_email", approved["pdf_s3_key"])
     async with databases.transaction(CRM) as s:

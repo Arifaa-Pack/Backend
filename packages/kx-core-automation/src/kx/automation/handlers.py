@@ -20,7 +20,7 @@ from kx.automation._shared.outbox import emit
 from kx.automation._shared.ports import Clock, TaskScheduler, utc_now
 from kx.automation._shared.sending import TRANSIENT_REASONS, _send_or_skip
 from kx.automation._shared.settings import AutomationSettings
-from kx.automation.alerts.service import ApprovalLadder, notify_staff
+from kx.automation.alerts.service import AlertNote, ApprovalLadder, notify_staff, paused_note
 from kx.automation.models import SCHEMA, ChannelAccount, InboundMessage, Thread
 from kx.automation.optout import service as optout
 from kx.automation.repo import ALL_CHANNELS
@@ -156,9 +156,11 @@ class EventHandlers:
 
     async def _quote_resend(self, _: AsyncSession, event: Event) -> None:
         """D32: the same approved quote, by email, with the CRM's new single-use email grant; #148: also the
-        copy the buyer asked for by email."""
+        copy the buyer asked for by email; 27 Dec: on Telegram, once a buyer who chose it opened our link."""
         p = parse_payload(event, QuoteResendRequested)
-        why = "quote_also_email" if p.why == "also_email" else "quote_not_delivered"
+        why = {"also_email": "quote_also_email", "telegram_linked": "quote_telegram_linked"}.get(
+            p.why, "quote_not_delivered"
+        )
         await _send_or_skip(
             self.sender,
             OutboundRequest(
@@ -192,6 +194,7 @@ class EventHandlers:
                 key=f"final:{event.event_id}:alert",
                 deal_ref=p.deal_ref,
                 not_before=at,
+                note=self._note(p.deal_ref, TEXTS.get("staff.final_quote_salesperson", "en", what=what)),
             )
         if p.manager is not None and (p.salesperson is None or p.manager.user_ref != p.salesperson.user_ref):
             await notify_staff(
@@ -202,7 +205,11 @@ class EventHandlers:
                 key=f"final:{event.event_id}:notice",
                 deal_ref=p.deal_ref,
                 not_before=at,
+                note=self._note(p.deal_ref, TEXTS.get("staff.final_quote_manager", "en", what=what)),
             )
+
+    def _note(self, deal_ref: uuid.UUID | None, headline: str, detail: str = "") -> AlertNote:
+        return AlertNote.of(self.settings, deal_ref, headline, detail)
 
     async def _next_action_set(self, _: AsyncSession, event: Event) -> None:
         action = parse_payload(event, DealNextActionSet)
@@ -247,9 +254,10 @@ class EventHandlers:
                 (paused.respond_by.astimezone(ZoneInfo(self.settings.alerts.timezone)).strftime("%H:%M"),),
                 key=f"below:{paused.request_ref}:notify",
                 deal_ref=paused.deal_ref,
+                note=paused_note(self.settings, paused),
                 not_before=self.settings.alert_window.next_open(self.clock()),
             )
-            await self.ladder.start(LadderTicket.for_below_range(paused))
+            await self.ladder.start(LadderTicket.for_pause(paused))
             return
         await self.scheduler.schedule_pause_alert(paused, self.settings.alert_window.next_open(self.clock()))
 
@@ -272,23 +280,26 @@ class EventHandlers:
             (text,),
             key=f"assigned:{event.event_id}",
             deal_ref=p.deal_ref,
+            note=self._note(p.deal_ref, text),
             not_before=self.settings.alert_window.next_open(self.clock()),
         )
 
     async def _deal_won(self, _: AsyncSession, event: Event) -> None:
         """§17 "Payment recorded / WON": manager + MD notified, the buyer gets the thank-you message."""
         p = parse_payload(event, DealWon)
+        won = (
+            TEXTS.get("staff.deal_won", "en", deal=p.deal_number, name=p.salesperson_name)
+            if p.salesperson_name
+            else TEXTS.get("staff.deal_won_unassigned", "en", deal=p.deal_number)
+        )
         await notify_staff(
             self.sender,
             p.notify,
             self.settings.alerts.notice_template,
-            (
-                TEXTS.get("staff.deal_won", "en", deal=p.deal_number, name=p.salesperson_name)
-                if p.salesperson_name
-                else TEXTS.get("staff.deal_won_unassigned", "en", deal=p.deal_number),
-            ),
+            (won,),
             key=f"won:{event.event_id}",
             deal_ref=p.deal_ref,
+            note=self._note(p.deal_ref, won),
             not_before=self.settings.alert_window.next_open(self.clock()),
         )
         if p.buyer_channel is not None and p.buyer_address is not None:
@@ -463,6 +474,7 @@ class EventHandlers:
             (p.text,),
             key=f"notice:{p.key}",
             deal_ref=p.deal_ref,
+            note=self._note(p.deal_ref, p.text, p.detail),
             not_before=self.settings.alert_window.next_open(self.clock()),
         )
 

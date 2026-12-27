@@ -78,7 +78,9 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
         f"/v1/deals/{deal_ids[2]}/stage", json={"to": "QUALIFIED", "expected_version": 999, "reason": "x"}
     )
     assert r.status_code == 409 and r.json()["type"].endswith("/conflict")
-    r = await client.post(f"/v1/deals/{deal_ids[0]}/stage", json={"to": "QUALIFIED", "expected_version": 1})
+    r = await client.post(
+        f"/v1/deals/{deal_ids[0]}/stage", json={"to": "QUALIFIED", "expected_version": deal["version"]}
+    )
     assert r.status_code == 200 and r.json()["stage"] == "QUALIFIED"
 
     # quote by the deal's salesperson, approvals list, decision needs MFA; costs are MD-only

@@ -4650,7 +4650,7 @@
       "Problem": {
         "title": "Problem",
         "type": "object",
-        "description": "RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`.",
+        "description": "RFC 9457 problem details. A refused business rule (422) also carries `reason` (a stable code the screen can switch on) and sometimes `fields` / `errors`. A signed-in staff user also reads `cause` (why), `fix` (what to do) and `signed_in_as`.",
         "properties": {
           "type": {
             "type": "string",
@@ -4674,6 +4674,18 @@
           "reason": {
             "type": "string",
             "example": "quote_not_sent"
+          },
+          "cause": {
+            "type": "string",
+            "example": "role_not_allowed (signed in as sales, needs manager)"
+          },
+          "fix": {
+            "type": "string",
+            "example": "ask a manager or the MD to do it"
+          },
+          "signed_in_as": {
+            "type": "string",
+            "example": "Rizwan (salesperson)"
           }
         },
         "required": [

@@ -1292,6 +1292,24 @@
     },
     {
       "folder": "05 Quotes, approvals and change requests",
+      "name": "Ask manager",
+      "method": "POST",
+      "path": "/v1/change-requests/{cr_id}/ask-manager",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "27 Dec: the salesperson asks the manager for help on an open request (otherwise the manager hears of it after 2 working hours without an answer).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
       "name": "Decline a change request",
       "method": "POST",
       "path": "/v1/change-requests/{cr_id}/decline",

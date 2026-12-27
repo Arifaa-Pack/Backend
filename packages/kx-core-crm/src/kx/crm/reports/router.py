@@ -230,13 +230,17 @@ async def known_parameters(request: Request) -> None:
         )
 
 
+# 4 Dec / 27 Dec: a deleted deal, and what waited on it, is in no list and no count
+LIVE = Deal.deleted_at.is_(None)
+
+
 def _won_quotes[*T](stmt: Select[*T], since: datetime, until: datetime) -> Select[*T]:
     """The deals won in the period with their current (final) quotation."""
     return (
         stmt.select_from(Deal)
         .join(Quote, Quote.deal_id == Deal.id)
         .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-        .where(Deal.won_at >= since, Deal.won_at < until)
+        .where(Deal.won_at >= since, Deal.won_at < until, LIVE)
     )
 
 
@@ -285,10 +289,18 @@ async def _best_sellers(s: AsyncSession, since: datetime, until: datetime) -> li
 async def _escalated(s: AsyncSession, since: datetime, until: datetime) -> int:
     """BE-25: approvals and change requests escalated to the manager in the period."""
     approvals = await s.scalar(
-        select(func.count()).where(Approval.escalated_at >= since, Approval.escalated_at < until)
+        select(func.count())
+        .select_from(Approval)
+        .join(QuoteVersion, QuoteVersion.id == Approval.quote_version_id)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .join(Deal, Deal.id == Quote.deal_id)
+        .where(Approval.escalated_at >= since, Approval.escalated_at < until, LIVE)
     )
     requests = await s.scalar(
-        select(func.count()).where(ChangeRequest.escalated_at >= since, ChangeRequest.escalated_at < until)
+        select(func.count())
+        .select_from(ChangeRequest)
+        .join(Deal, Deal.id == ChangeRequest.deal_id)
+        .where(ChangeRequest.escalated_at >= since, ChangeRequest.escalated_at < until, LIVE)
     )
     return int(approvals or 0) + int(requests or 0)
 
@@ -296,7 +308,8 @@ async def _escalated(s: AsyncSession, since: datetime, until: datetime) -> int:
 async def _website(s: AsyncSession, since: datetime, until: datetime) -> WebsiteFigures:
     """BE-25: the deals the website chat opened in the period, and how many of them are won."""
     # #367: a chat where nobody named a product is a visit, not a deal
-    web = (Deal.source == "web_chat", Deal.created_at >= since, Deal.created_at < until, ~only_a_visit())
+    created = (Deal.created_at >= since, Deal.created_at < until, LIVE, ~only_a_visit())
+    web = (Deal.source == "web_chat", *created)
     opened = await s.scalar(select(func.count()).where(*web))
     won = await s.scalar(select(func.count()).where(*web, Deal.stage == "WON"))
     return WebsiteFigures(website_deals=int(opened or 0), became_buyers=int(won or 0))
@@ -309,14 +322,14 @@ async def md_board(s: AsyncSession, zone: str, period: tuple[date, date, datetim
         select(Deal.stage, func.coalesce(func.sum(QuoteVersion.total_aed), 0))
         .join(Quote, Quote.deal_id == Deal.id)
         .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-        .where(Deal.stage.in_(OPEN))
+        .where(Deal.stage.in_(OPEN), LIVE)
         .group_by(Deal.stage)
     )
     pipeline = {str(k): Decimal(v) for k, v in (await s.execute(current)).tuples().all()}
-    won = await s.scalar(select(func.count()).where(Deal.won_at >= since, Deal.won_at < until)) or 0
-    gone = (Deal.lost_at >= since, Deal.lost_at < until, ~only_a_visit())  # #367: never a lost deal
+    won = await s.scalar(select(func.count()).where(Deal.won_at >= since, Deal.won_at < until, LIVE)) or 0
+    gone = (Deal.lost_at >= since, Deal.lost_at < until, LIVE, ~only_a_visit())  # #367: never a lost deal
     lost = await s.scalar(select(func.count()).where(*gone)) or 0
-    created = (Deal.created_at >= since, Deal.created_at < until, ~only_a_visit())
+    created = (Deal.created_at >= since, Deal.created_at < until, LIVE, ~only_a_visit())
     v1 = aliased(QuoteVersion)
     first = (
         select(v1.total_aed)
@@ -331,7 +344,7 @@ async def md_board(s: AsyncSession, zone: str, period: tuple[date, date, datetim
         .select_from(Deal)
         .join(Quote, Quote.deal_id == Deal.id)
         .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-        .where(Deal.won_at >= since, Deal.won_at < until)
+        .where(Deal.won_at >= since, Deal.won_at < until, LIVE)
     )
     top = (
         (
@@ -340,7 +353,7 @@ async def md_board(s: AsyncSession, zone: str, period: tuple[date, date, datetim
                 .join(Deal, Deal.company_id == Company.id)
                 .join(Quote, Quote.deal_id == Deal.id)
                 .join(QuoteVersion, QuoteVersion.id == Quote.current_version_id)
-                .where(Deal.won_at >= since, Deal.won_at < until)
+                .where(Deal.won_at >= since, Deal.won_at < until, LIVE)
                 .group_by(Company.name)
                 .order_by(func.sum(QuoteVersion.total_aed).desc())
                 .limit(10)
@@ -376,7 +389,9 @@ async def md_board(s: AsyncSession, zone: str, period: tuple[date, date, datetim
         top_buyers=[{"company": n, "won_aed": Decimal(v or 0)} for n, v in top],
         takeover_queue=list(
             (
-                await s.execute(select(Deal.id).where(Deal.taken_over_by.is_not(None), Deal.stage.in_(OPEN)))
+                await s.execute(
+                    select(Deal.id).where(Deal.taken_over_by.is_not(None), Deal.stage.in_(OPEN), LIVE)
+                )
             ).scalars()
         ),
         won_deals=won,

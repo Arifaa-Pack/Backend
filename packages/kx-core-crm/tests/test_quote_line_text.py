@@ -24,7 +24,7 @@ def test_the_crms_own_keys_are_never_printed() -> None:
 def test_the_buyers_own_spec_stays_on_the_line() -> None:
     req = DealRequirement(spec={"erp_units": "100", "printing": "2 colours", "logo_position": "centre"})
     assert _describe(_product(), req) == (
-        "650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — logo_position: centre, printing: 2 colours"
+        "650ML PLASTIC RECTANGULAR CONTAINER CLEAR (650ML-01-ARF-1X500-PCS) — Logo position: centre, Printing: 2 colours"
     )
 
 

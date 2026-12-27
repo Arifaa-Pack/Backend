@@ -165,7 +165,7 @@ async def test_a_change_is_read_by_its_meaning_and_left_to_the_salesperson() -> 
     assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "delivery"
     fixed = PROMPTS.phrase(Phrase.CHANGE_REQUEST, "en").format(name=SARA, hours=4)
     assert reply == f"{fixed} {QUESTION}"
-    assert "Never offer a sample, a lid" in str(model.calls[1][0].content)
+    assert "Never offer a sample or a lid" in str(model.calls[1][0].content)
 
 
 async def test_the_question_comes_from_the_deal_when_the_model_cannot_write_it() -> None:
@@ -175,7 +175,7 @@ async def test_the_question_comes_from_the_deal_when_the_model_cannot_write_it()
         script=[BuyerAsk(intent="change", change_type="samples", requested="2 samples")]
     )
     reply = await deal_turn(model, deal, gw, "Can I get 2 samples?")  # nothing scripted for the question
-    assert reply.startswith("Good question") and reply.rstrip().endswith("?")
+    assert reply.startswith("Sure!") and reply.rstrip().endswith("?")
 
 
 # ---------------------------------------------------------------- #251 / #150: the open request

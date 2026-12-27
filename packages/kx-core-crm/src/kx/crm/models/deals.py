@@ -36,6 +36,9 @@ class Deal(SoftDeleted, Base):
     primary_contact_id: Mapped[uuid.UUID] = mapped_column(ref("contacts.id"))
     stage: Mapped[str] = mapped_column(Text, default="NEW")
     owner_user_id: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
+    # 27 Dec (crm_0052): when the salesperson was told the deal is theirs. They are chosen at the buyer's
+    # first message without a word, and told once there is a name, a product or a contact detail
+    owner_alerted_at: Mapped[datetime | None] = mapped_column(TZ)
     ai_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     ai_paused_reason: Mapped[str | None] = mapped_column(Text)
     ai_paused_at: Mapped[datetime | None] = mapped_column(TZ)

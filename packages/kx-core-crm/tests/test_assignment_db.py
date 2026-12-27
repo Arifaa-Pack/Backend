@@ -64,14 +64,16 @@ async def set_user(dbs: Databases, user_id: uuid.UUID, **values: object) -> None
 
 
 # ---------------------------------------------------------------- §5 step 4 / §9.1 round-robin
-async def test_qualifying_assigns_a_salesperson_and_alerts_them(databases: Databases, deps: CrmDeps) -> None:
+async def test_a_known_buyer_gets_a_salesperson_who_is_alerted_once(
+    databases: Databases, deps: CrmDeps
+) -> None:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await new_deal(gw)
-    assert await owner(databases, deal_id) is None
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
     who = await owner(databases, deal_id)
     assert who in (SALES_ID, SALES2_ID)
-    assigned = (await outbox(databases, ev.DEAL_ASSIGNED, deal_id))[-1]
+    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    assert await owner(databases, deal_id) == who
+    (assigned,) = await outbox(databases, ev.DEAL_ASSIGNED, deal_id)
     assert assigned["assigned_to"]["user_ref"] == str(who) and assigned["reason"] in (
         "round_robin",
         "returning_customer",
@@ -79,11 +81,84 @@ async def test_qualifying_assigns_a_salesperson_and_alerts_them(databases: Datab
     assert (await gw.deal_context(deal_id)).salesperson_name in ("Sara", "Ravi")
 
 
+async def _told(dbs: Databases, deal_id: uuid.UUID) -> int:
+    return len(await outbox(dbs, ev.DEAL_ASSIGNED, deal_id))
+
+
+async def test_every_chat_has_its_salesperson_at_once_and_they_are_told_when_the_buyer_is_known(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec (Hamthan): assigned from the first message ("even hi"), silently; told, once, when there is a
+    name, a product or a contact detail."""
+    gw = CrmGatewayImpl(databases, deps)
+    product = RequirementPatch(product_text="Aluminium foil 30 cm")
+    for known in (ContactPatch(name="Omar"), ContactPatch(phone=new_phone()), product):
+        visitor = uuid.uuid4()
+        deal_id = await gw.resolve_deal("web_chat", None, visitor)
+        who = await owner(databases, deal_id)
+        assert who in (SALES_ID, SALES2_ID) and await _told(databases, deal_id) == 0
+        assert await gw.resolve_deal("web_chat", None, visitor) == deal_id
+        assert await _told(databases, deal_id) == 0  # still a visitor
+        if isinstance(known, ContactPatch):
+            await gw.set_contact(deal_id, known, AiRole.CONTACT_CAPTURE)
+        else:
+            await gw.update_requirement(deal_id, known, AI)
+        assert await owner(databases, deal_id) == who and await _told(databases, deal_id) == 1
+        await gw.set_contact(deal_id, ContactPatch(name="Omar Ali"), AiRole.CONTACT_CAPTURE)
+        assert await _told(databases, deal_id) == 1
+        async with databases.transaction(CRM) as s:
+            lines = await s.scalars(
+                select(m.TimelineEvent.summary)
+                .where(m.TimelineEvent.deal_id == deal_id, m.TimelineEvent.kind == "assignment")
+                .order_by(m.TimelineEvent.id)
+            )
+            assert [x.split(" ")[0] for x in lines] == ["Salesperson:", "Deal"]
+
+
+async def test_a_visitor_who_turns_out_to_be_a_known_buyer_goes_to_their_salesperson(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    phone = new_phone()
+    before = await new_deal(gw, phone=phone)
+    await assign(databases, before, SALES2_ID)
+    for _ in range(2):  # whoever's turn it was for the visit
+        deal_id = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+        await gw.set_contact(deal_id, ContactPatch(phone=phone), AiRole.CONTACT_CAPTURE)
+        assert await owner(databases, deal_id) == SALES2_ID
+        (told,) = await outbox(databases, ev.DEAL_ASSIGNED, deal_id)
+        assert told["reason"] == "returning_customer"
+
+
+async def test_the_rules_move_a_deal_at_qualification_unless_a_person_moved_it(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    from conftest import set_setting
+
+    gw = CrmGatewayImpl(databases, deps)
+    await set_setting(databases, "assignment.rules", ["language"])
+    try:
+        for by_hand in (False, True):
+            deal_id = await new_deal(gw)
+            await assign(databases, deal_id, SALES_ID if by_hand else SALES2_ID)  # as the turn gave it
+            if by_hand:
+                async with databases.transaction(CRM) as s:
+                    await assignment.reassign(s, deps, deal_id, SALES2_ID, MGR)
+            await gw.set_contact(deal_id, ContactPatch(language="ar"), AiRole.CONTACT_CAPTURE)
+            await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)
+            assert await owner(databases, deal_id) == (SALES2_ID if by_hand else SALES_ID)
+    finally:
+        await set_setting(databases, "assignment.rules", [])
+
+
 async def test_concurrent_assignments_take_turns_without_duplicates(
     databases: Databases, deps: CrmDeps
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
     ids = [await new_deal(gw) for _ in range(10)]
+    async with databases.transaction(CRM) as s:  # as chats nobody was given yet
+        blank = {"owner_user_id": None, "owner_alerted_at": None}
+        await s.execute(update(m.Deal).where(m.Deal.id.in_(ids)).values(**blank))
 
     async def one(deal_id: uuid.UUID) -> uuid.UUID:
         async with databases.transaction(CRM) as s:

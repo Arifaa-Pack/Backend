@@ -146,7 +146,7 @@ the `kx.crm` public surface and is not affected.
 
 - **Settings:** the website's origins moved out of the CRM CORS list to `KX_APP_CORS_PUBLIC_ORIGINS` (M2); new
   sign-in limits (`KX_AUTH__RATE_*`, `KX_AUTH__ACCOUNT_LOCK_FAILURES`), the website AI sub-cap (M6), the quick
-  message merge window `KX_APP_REPLY_MERGE_SECONDS=8`. All in `.env.example`.
+  message merge window `KX_APP_REPLY_MERGE_SECONDS=4`. All in `.env.example`.
 - **Staff sign-in:** a token ends with its sign-in session (logout, password change, MFA reset, deactivation,
   role change); the one-time password must be changed before any non-auth route; an IP where the account signed
   in during the last 30 days is not held back by attacks on the account from elsewhere.

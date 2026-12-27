@@ -120,13 +120,13 @@ def in_line_units(
         held = line.want.carton_units if line.want is not None else None
         if held is None:
             return None
-        quantity, counted = quantity * held, "unit"
+        quantity, counted = quantity * held, "roll" if line.measure == "kg" else "unit"
     if line.per > 1:
         if counted == "kg":
             return None
         return quantity if counted == "unit" else whole_units(quantity, line.per)
-    if line.measure == "kg":
-        return quantity if counted == "kg" else line.kg_of(quantity)
+    if line.measure == "kg":  # 27 Dec: foil is sold by the kg only, so its "unit" is a kg
+        return quantity if counted in ("kg", "unit") else line.kg_of(quantity)
     if counted == "kg":
         return None
     if counted == "unit" and line.want is not None:  # quoted in pieces before the units standard

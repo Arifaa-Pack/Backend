@@ -5,28 +5,24 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP
 from decimal import Decimal as D
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from kx.core.currencies import COUNTRY_CURRENCY, currency_of
+from kx.core.errors import RuleViolation
 from kx.crm._shared.settings import parse_settings
 from kx.crm.pricing.price_list import TierPrice, list_line
 from kx.crm.pricing.units import in_pieces, quantity_in_unit, units_label
 
 
-def test_the_country_sets_the_currency_and_the_manager_may_override_one() -> None:
-    """#6: the delivery country's own currency; AED with no country."""
-    assert (currency_of("sa"), currency_of("DE"), currency_of("IN"), currency_of(None)) == (
-        "SAR",
-        "EUR",
-        "INR",
-        None,
-    )
-    assert len(COUNTRY_CURRENCY) >= 240 and all(
-        len(c) == 3 and c.isupper() for c in COUNTRY_CURRENCY.values()
-    )
-    s = parse_settings({"quote.currency_by_country": {"SA": "USD"}})
-    assert (s.quote_currency("SA"), s.quote_currency("QA"), s.quote_currency(None)) == ("USD", "QAR", "AED")
+def test_quotations_are_in_aed_and_dollars_only_when_asked() -> None:
+    """27 Dec (replaces #6): AED for every country; US dollars when the buyer asked for another currency, or
+    for a country the manager maps to them. Nothing is ever quoted in a third currency."""
+    s = parse_settings({"quote.currency_by_country": {"US": "USD"}})
+    assert [s.quote_currency(c) for c in ("IN", "SA", "US", None)] == ["AED", "AED", "USD", "AED"]
+    assert (s.quote_currency("IN", "USD"), s.quote_currency("IN", "INR")) == ("USD", "AED")
+    with pytest.raises(RuleViolation):
+        parse_settings({"quote.currency_by_country": {"IN": "INR"}})
 
 
 def test_the_worked_example_of_8() -> None:

@@ -51,6 +51,11 @@ class DealSummary(_Out):
     company_name: str | None = None
     value: Decimal | None = None
     value_currency: str | None = None
+    # 27 Dec: only on the Visitors list (`visits=true`), where the row has no name and no product to show:
+    # what the visitor wrote last, when, and how many messages they sent
+    last_message: str | None = None
+    last_message_at: datetime | None = None
+    messages: int | None = None
 
 
 class RequirementOut(_Out):
@@ -611,6 +616,12 @@ class ResolveIn(BaseModel):
 
 class DeclineIn(BaseModel):
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class AskManagerIn(BaseModel):
+    """27 Dec: the salesperson asks the manager for help on an open request; what they need, if anything."""
+
+    note: str | None = Field(default=None, max_length=500)
 
 
 class AnswerIn(BaseModel):

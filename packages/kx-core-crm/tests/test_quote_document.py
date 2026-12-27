@@ -133,7 +133,7 @@ def test_message_is_signed_by_the_salesperson_and_invites_a_reply() -> None:
     subject, body = quote_message(DOC)
     assert subject == "Quotation Q-2026-00012 from Arifa Pack"
     assert body.startswith("Hi Ahmed,")
-    assert "50,000 pcs Aluminium container 750 ml + lid (ALC-750-L)" in body
+    assert "50,000 pcs of Aluminium container 750 ml + lid (ALC-750-L)" in body
     assert COVER in body and body.rstrip().endswith("— Sara, Arifa Pack")
     assert check_prices(body, ALLOWED, default_currency="USD").ok  # the guard passes on the generated message
 

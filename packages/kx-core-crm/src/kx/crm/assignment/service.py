@@ -1,5 +1,9 @@
 """Deal assignment (the SRS §9, §3, §24; D5).
 
+0. When (27 Dec, Hamthan): at the buyer's first message, without telling anyone (`assign_quietly`), so every
+   chat, "even hi", has its salesperson in the Visitors list. They are told once there is a name, a product
+   or a contact detail (`alert_when_known`); by then we may know the buyer or their language, so rules 2 and
+   6 are looked at again before the first alert, and once more when the deal qualifies.
 1. Default: round-robin across active salespersons.
 2. Optional rules (setting `assignment.rules`, off by default), checked in the order listed: the
    salesperson's languages contain the buyer's language; their countries contain the delivery country;
@@ -23,9 +27,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final, Literal
 
-from sqlalchemy import select, text
+from sqlalchemy import exists, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
@@ -33,6 +38,7 @@ from kx.core.auth import Principal, Role
 from kx.core.db import get_or_404
 from kx.core.errors import Forbidden, RuleViolation
 from kx.core.event_payloads import DealAssigned, StaffContact
+from kx.core.logging import get_logger
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.settings import AssignmentRule
@@ -40,13 +46,15 @@ from kx.crm.approvals import api as approvals
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Contact, Deal, DealRequirement, Product, User
+from kx.crm.models import AuditEvent, Contact, Deal, DealRequirement, Product, User
 
+log = get_logger(__name__)
 Reason = Literal[
     "round_robin", "rule", "returning_customer", "backup", "manager", "reassigned", "takeover", "hand_back"
 ]
 _LOCK: Final = "crm.assignment"
 _CLOSED: Final = ("WON", "LOST")
+_PEOPLE: Final = ("sales", "manager", "md")
 
 
 # ---------------------------------------------------------------- pure selection (unit-tested)
@@ -175,45 +183,119 @@ async def _take_turn(session: AsyncSession, user_id: uuid.UUID) -> None:
     )
 
 
-async def assign(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> User:
-    """§5 step 4: give a qualified deal its salesperson and alert them (DEAL_ASSIGNED)."""
+async def _choice(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, *, keep: uuid.UUID | None = None
+) -> tuple[User, Reason]:
+    """Who the deal belongs to by the rules above (§9). `keep`: the salesperson it already has stays when the
+    rules allow them (their turn was taken when they were chosen)."""
+    returning = await _last_owner(session, deal)
+    if returning is not None and not returning.is_away:
+        return returning, "returning_customer"
+    if returning is not None and (backup := await staff.backup_of(session, returning)) is not None:
+        return backup, "backup"
+    stmt = select(User).where(User.role == "sales", User.is_active).order_by(User.id)
+    rows = {u.id: u for u in (await session.execute(stmt)).scalars()}
+    people = [_candidate(u) for u in rows.values()]
+    facts, rules = await _buyer_facts(session, deal), (await deps.settings.get(session)).assignment_rules
+    picked, by_rule = choose(people, facts, rules)
+    if picked is None:
+        return await staff.manager_user(session), "manager"
+    pool = rule_pool(people, facts, rules)
+    allowed = {c.user_id for c in available(pool, {c.user_id: c for c in people})}
+    user = rows[keep if keep is not None and keep in allowed else picked.user_id]
+    if user.id not in {c.user_id for c in pool}:  # they cover for a colleague who is away
+        return user, "backup"
+    return user, "rule" if by_rule else "round_robin"
+
+
+async def _give(session: AsyncSession, deps: CrmDeps, deal: Deal) -> tuple[User, Reason]:
+    """Set the deal's salesperson by the rules (nobody is told here)."""
+    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": _LOCK})
+    user, reason = await _choice(session, deps, deal, keep=deal.owner_user_id)
+    if user.id != deal.owner_user_id:
+        if reason != "manager":
+            await _take_turn(session, user.id)
+        deal.owner_user_id = user.id
+        await session.flush()
+    return user, reason
+
+
+async def assign_quietly(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> None:
+    """27 Dec (Hamthan): the salesperson from the buyer's first message, on the timeline and in the Visitors
+    list; no alert yet (one for every "hi" on the website would bury the real ones)."""
     if deal.owner_user_id is not None:
+        return
+    if not await session.scalar(select(exists().where(User.role.in_(_PEOPLE), User.is_active))):
+        log.warning(  # a new installation: a buyer's message never fails for it
+            "assignment.nobody",
+            deal_ref=str(deal.id),
+            cause="no active salesperson, manager or MD in the CRM",
+            fix="add the staff accounts (Settings, Users)",
+        )
+        return
+    user, reason = await _give(session, deps, deal)
+    what = (
+        f"Salesperson: {user.full_name} ({_said(reason)}), "
+        "told once the buyer gives a name, a product or a contact detail"
+    )
+    await record(
+        session,
+        actor,
+        "deal.assigned",
+        "deal",
+        deal.id,
+        before={"owner_user_id": None},
+        after={"owner_user_id": user.id, "reason": reason, "told": False},
+        timeline=Timeline("assignment", what, deal.id, deal.primary_contact_id),
+    )
+
+
+async def alert_when_known(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> None:
+    """27 Dec: the deal left the Visitors list (a name, a product, a contact detail, work on it): its
+    salesperson is told, once."""
+    if deal.owner_user_id is None or deal.owner_alerted_at is not None:
+        return
+    await session.flush()
+    still = select(Deal.id).where(Deal.id == deal.id, deal_svc.only_a_visit())
+    if await session.scalar(still) is None:
+        await assign(session, deps, deal, actor)
+
+
+async def assign(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> User:
+    """§5 step 4: the deal's salesperson, who is alerted (DEAL_ASSIGNED) if they were not yet."""
+    if deal.owner_user_id is not None and deal.owner_alerted_at is not None:
         owner = await session.get(User, deal.owner_user_id)
         assert owner is not None
         return owner
-    await session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": _LOCK})
-    s = await deps.settings.get(session)
-    reason: Reason
-    user: User | None = None
-    returning = await _last_owner(session, deal)
-    if returning is not None and not returning.is_away:
-        user, reason = returning, "returning_customer"
-    elif returning is not None and (backup := await staff.backup_of(session, returning)) is not None:
-        user, reason = backup, "backup"
-    else:
-        rows = list(
-            (
-                await session.execute(
-                    select(User).where(User.role == "sales", User.is_active).order_by(User.id)
-                )
-            ).scalars()
-        )
-        picked, by_rule = choose(
-            [_candidate(u) for u in rows], await _buyer_facts(session, deal), s.assignment_rules
-        )
-        if picked is not None:
-            user = await session.get(User, picked.user_id)
-            reason = "rule" if by_rule else "round_robin"
-            if user is not None and user.id not in {u.id for u in rows if not u.is_away}:
-                reason = "backup"
-    if user is None:
-        user, reason = await staff.manager_user(session), "manager"
-    else:
-        await _take_turn(session, user.id)
-    deal.owner_user_id = user.id
-    await session.flush()
-    await _announce(session, deal, to=user, previous=None, reason=reason, actor=actor, notify=())
+    user, reason = await _give(session, deps, deal)
+    await _announce(session, deal, to=user, previous=None, reason=reason, actor=actor, now=deps.now())
     return user
+
+
+async def settle_at_qualification(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> None:
+    """§5 step 4 / §9.2: at QUALIFIED the language, the country and the product are known. With assignment
+    rules on, a deal given out earlier by turn goes to the salesperson the rules name, both told; one a
+    person moved stays where they put it."""
+    if deal.owner_user_id is None or deal.owner_alerted_at is None:
+        await assign(session, deps, deal, actor)
+        return
+    if deal.taken_over_by is not None or not (await deps.settings.get(session)).assignment_rules:
+        return
+    by_hand = select(AuditEvent.id).where(
+        AuditEvent.entity_type == "deal",
+        AuditEvent.entity_id == str(deal.id),
+        AuditEvent.action.in_(("deal.reassigned", "deal.hand_back")),
+    )
+    previous = await session.get(User, deal.owner_user_id)
+    if previous is None or previous.role != "sales" or await session.scalar(by_hand.limit(1)) is not None:
+        return
+    user, reason = await _give(session, deps, deal)
+    if user.id != previous.id:
+        await _announce(session, deal, to=user, previous=previous, reason=reason, actor=actor, now=deps.now())
+
+
+def _said(reason: Reason) -> str:
+    return reason.replace("_", " ")
 
 
 async def _announce(
@@ -224,8 +306,10 @@ async def _announce(
     previous: User | None,
     reason: Reason,
     actor: Actor,
-    notify: Sequence[User],
+    now: datetime,
+    notify: Sequence[User] = (),
 ) -> None:
+    deal.owner_alerted_at = deal.owner_alerted_at or now
     contacts: dict[uuid.UUID, StaffContact] = {}
     for u in (*notify, *((previous,) if previous else ())):
         if u.id != to.id:
@@ -235,7 +319,7 @@ async def _announce(
         "hand_back": f"Deal handed back to {to.full_name}",
         "reassigned": f"Deal reassigned to {to.full_name}"
         + (f" (was {previous.full_name})" if previous else ""),
-    }.get(reason, f"Deal assigned to {to.full_name} ({reason.replace('_', ' ')})")
+    }.get(reason, f"Deal assigned to {to.full_name} ({_said(reason)})")
     await record(
         session,
         actor,
@@ -291,6 +375,7 @@ async def reassign(
         previous=previous,
         reason="reassigned",
         actor=actor,
+        now=deps.now(),
         notify=(await staff.manager_user(session),),
     )
     await approvals.reroute_open(session, deps, deal, actor)
@@ -321,6 +406,7 @@ async def take_over(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p:
         previous=owner,
         reason="takeover",
         actor=actor,
+        now=deps.now(),
         notify=(await (staff.md_user if p.role is Role.MANAGER else staff.manager_user)(session),),
     )
     await approvals.reroute_open(session, deps, deal, actor)
@@ -349,6 +435,7 @@ async def hand_back(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, p:
         previous=md,
         reason="hand_back",
         actor=actor,
+        now=deps.now(),
         notify=(await staff.manager_user(session),),
     )
     await approvals.reroute_open(session, deps, deal, actor)
@@ -410,6 +497,7 @@ async def set_availability(
                 previous=user,
                 reason="backup",
                 actor=actor,
+                now=deps.now(),
                 notify=(await staff.manager_user(session),),
             )
         await approvals.reroute_open(session, deps, deal, actor)

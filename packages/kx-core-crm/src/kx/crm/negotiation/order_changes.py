@@ -354,6 +354,7 @@ async def _apply(
     except (PricingNeeded, QuantityOutsideTiers) as exc:
         log.info("order_change.needs_person", why=type(exc).__name__, reason=exc.extra.get("reason"))
         await session.refresh(deal)
+        await quotes.warn_catalogue_gap(session, deps, deal.id, exc, actor)  # above the list: the manager too
         return await _person(session, deps, deal, "quantity", words=words, asked=text, actor=actor)
     deal.pending_change = None
     deal.terms_read_back_version_id = None

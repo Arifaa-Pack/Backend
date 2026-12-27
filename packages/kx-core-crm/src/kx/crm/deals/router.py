@@ -241,16 +241,17 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         )
         rows, nxt = page_of(list((await s.execute(stmt)).scalars()), f.limit, lambda d: (d.updated_at, d.id))
         deals = cast(list[Deal], rows)
-        return Page(items=await _summaries(s, deals), next_cursor=nxt)
+        return Page(items=await _summaries(s, deals, visits=f.visits), next_cursor=nxt)
 
-    async def _summaries(s: AsyncSession, deals: list[Deal]) -> list[DealSummary]:
+    async def _summaries(s: AsyncSession, deals: list[Deal], *, visits: bool = False) -> list[DealSummary]:
         """Board rows: #320's "Quotation in progress" badge and #180's buyer and products, read for the
-        page at once."""
+        page at once. The Visitors list (`visits`) also has each visitor's last words (27 Dec)."""
         ids = [d.id for d in deals]
         waiting = await deal_svc.quotation_in_progress(s, ids)
         buyers = await identity.buyers_by_deal(s, ids)  # #180 / BE-11: the buyer and their company
         products = await deal_svc.products_of(s, ids)  # #180: what each deal is for
         values = await _values(s, ids)  # BE-11: the current quotation's total
+        words = await deal_svc.last_words(s, ids) if visits else {}
         return [
             DealSummary.model_validate(d).model_copy(
                 update={
@@ -258,6 +259,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
                     "products": products.get(d.id, []),
                     **buyers.get(d.id, {}),
                     **values.get(d.id, {}),
+                    **words.get(d.id, {}),
                 }
             )
             for d in deals
@@ -294,7 +296,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         rows = filtered(visible_to(select(Deal), p), f).where(Deal.primary_contact_id.in_(ids))
         found = await s.execute(rows.order_by(Deal.updated_at.desc(), Deal.id.desc()))
         deals = cast(list[Deal], list(found.scalars()))
-        summaries = await _summaries(s, deals)
+        summaries = await _summaries(s, deals, visits=f.visits)
         buyers = await identity.buyers_of(s, ids)
         companies = await records_companies(s, [b.company_id for b in buyers.values() if b.company_id])
         cards = []
@@ -339,7 +341,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             now=deps.now(),
         )
         if p.role is Role.SALES and deal.owner_user_id is None:
-            deal.owner_user_id = p.user_id
+            deal.owner_user_id, deal.owner_alerted_at = p.user_id, deps.now()  # they made it themselves
         if DealStage(deal.stage) is DealStage.QUALIFIED and deal.owner_user_id is None:
             await assignment.assign(s, deps, deal, actor)
         return await detail(s, deal)
@@ -447,8 +449,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
                 lost_reason=body.lost_reason,
                 lost_note=body.lost_note,
             )
-        if body.to is DealStage.QUALIFIED and deal.owner_user_id is None:  # §5 step 4
-            await assignment.assign(s, deps, deal, actor)
+        if body.to is DealStage.QUALIFIED:  # §5 step 4
+            await assignment.settle_at_qualification(s, deps, deal, actor)
         return await detail(s, deal)
 
     @r.post("/{deal_id}/requirements", response_model=DealDetail, status_code=201)

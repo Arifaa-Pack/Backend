@@ -23,27 +23,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
-from kx.core.currencies import COUNTRY_CURRENCY
+from kx.core.currencies import QUOTE_CURRENCIES
 from kx.core.event_payloads import StaffNotice
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm.models import FxRate
 
-# GCC, the main trading currencies, and the markets of the website's languages (South Asia, China)
-DEFAULT_CURRENCIES: Final = (
-    "USD",
-    "EUR",
-    "GBP",
-    "SAR",
-    "QAR",
-    "OMR",
-    "KWD",
-    "BHD",
-    "INR",
-    "PKR",
-    "LKR",
-    "CNY",
-)
 MAX_DAILY_CHANGE: Final = Decimal("0.10")
 _PLACES: Final = Decimal("0.00000001")  # fx_rates.rate_to_aed is numeric(18, 8)
 _ACTOR: Final = Actor.system("fx_rates")
@@ -67,11 +52,9 @@ class FxRun:
     missing: list[str] = field(default_factory=list)
 
 
-def wanted(mapped: Iterable[str], stored: Iterable[str], base: str = "AED") -> list[str]:
-    every = set(COUNTRY_CURRENCY.values())  # #6: any country may get its own currency
-    return sorted(
-        {*DEFAULT_CURRENCIES, *every, *(c.upper() for c in mapped), *(c.upper() for c in stored)} - {base}
-    )
+def wanted(base: str = "AED") -> list[str]:
+    """27 Dec: only the currencies we quote in need a rate (US dollars)."""
+    return [c for c in QUOTE_CURRENCIES if c != base]
 
 
 async def update_rates(session: AsyncSession, source: FxSource, currencies: Iterable[str]) -> FxRun:

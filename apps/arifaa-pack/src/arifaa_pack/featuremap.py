@@ -152,7 +152,12 @@ async def offline_app() -> AsyncIterator[tuple[FastAPI, Any]]:
     with (
         contextlib.redirect_stdout(sys.stderr),
         _patched(container, Databases=OfflineDatabases, open_checkpointer=_memory_checkpointer),
-        _patched(api, build=functools.partial(container.build, kicker=_NullKicker())),
+        # no log-switch thread either: it reads Redis, and its warning lands in the map once stdout is back
+        _patched(
+            api,
+            build=functools.partial(container.build, kicker=_NullKicker()),
+            start_refresher=lambda _core: False,
+        ),
     ):
         app = api.create_app()
         async with app.router.lifespan_context(app):

@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from conftest import MGR_ID, SALES_ID, new_phone
+from conftest import LIST_SKU, MGR_ID, SALES_ID, new_phone
 from sqlalchemy import select, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
@@ -139,6 +139,81 @@ async def test_the_salespersons_answer_reaches_the_buyer_and_stays_a_fact(
             await change_requests.answer(s, deps, ref, "again", SARA)
     later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=31))
     assert (await CrmGatewayImpl(databases, later).deal_context(deal_id)).team_questions == ()
+
+
+async def test_a_price_or_quantity_request_ends_with_a_quotation_or_a_no(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """27 Dec: "Answer" closed the buyer's request for 544 units, and nobody made the quotation."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    for kind, field in (("quantity", "quantity"), ("other", "price")):
+        asked = (ChangeField(field=field, requested="544 units for 40,000"),)
+        ref = await gw.raise_change_request(deal_id, kind, "544 units for 40,000", asked, AI)  # type: ignore[arg-type]
+        async with databases.transaction(CRM) as s:
+            with pytest.raises(RuleViolation) as refused:
+                await change_requests.answer(s, deps, ref, "Yes, we can do that.", SARA)
+        assert refused.value.extra["reason"] == "needs_revision" and "Revise quote" in refused.value.detail
+        async with databases.transaction(CRM) as s:
+            assert (await change_requests.decline(s, deps, ref, "Too low for us", SARA)).status == "declined"
+
+
+async def test_an_answer_never_names_an_item_we_do_not_sell(databases: Databases, deps: CrmDeps) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    ref = await _ask(gw, deal_id, "Do you have a wider foil?")
+    async with databases.transaction(CRM) as s:
+        part = "30CMINNER-01-ALFAS-PIECES"
+        category = await s.scalar(select(m.Product.category_code).limit(1))
+        s.add(m.Product(sku=part, name="Inner box", category_code=category, sellable=False, is_active=False))
+        await s.flush()
+        for text in (f"Yes, take {part}.", "Yes, the 99821 container fits."):
+            with pytest.raises(RuleViolation) as refused:
+                await change_requests.answer(s, deps, ref, text, SARA)
+            assert refused.value.extra["reason"] == "not_in_catalogue"
+        told = await change_requests.answer(s, deps, ref, f"Yes, the {LIST_SKU}, 10,000 in 5 days.", SARA)
+        assert told.status == "resolved"
+        await s.rollback()
+
+
+# ---------------------------------------------------------------- 27 Dec: the salesperson first
+async def test_the_manager_hears_of_a_question_only_when_the_salesperson_asks(
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
+) -> None:
+    client, auth = api
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    ref = await _ask(gw, deal_id, CAPACITY)
+    raised = (await outbox(databases, ev.CHANGE_REQUESTED, deal_id))[-1]
+    assert raised["assigned_to"]["user_ref"] == str(SALES_ID)
+    assert raised["escalate_to"]["user_ref"] == str(MGR_ID)  # after 2 working hours without an answer
+    assert await outbox(databases, ev.STAFF_NOTICE, deal_id) == []
+    auth.as_(Role.SALES, SALES_ID)
+    asked = await client.post(f"/v1/change-requests/{ref}/ask-manager", json={"note": "Is it a secret?"})
+    assert asked.status_code == 200 and asked.json()["status"] == "open" and asked.json()["escalated_at"]
+    (notice,) = await outbox(databases, ev.STAFF_NOTICE, deal_id)
+    assert [n["user_ref"] for n in notice["notify"]] == [str(MGR_ID)]
+    assert CAPACITY in notice["text"] and "Is it a secret?" in notice["text"] and "Sara" in notice["text"]
+    again = await client.post(f"/v1/change-requests/{ref}/ask-manager", json={})
+    assert (again.status_code, again.json()["reason"]) == (409, "already_escalated")
+    auth.as_(Role.MANAGER, MGR_ID)
+    done = await client.post(f"/v1/change-requests/{ref}/answer", json={"answer": ANSWER})
+    assert done.status_code == 200 and done.json()["status"] == "resolved"
+
+
+async def test_the_manager_is_told_at_once_only_about_a_price_or_quantity_out_of_range(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await sara_deal(databases, deps)
+    await gw.pause_ai(deal_id, "human_requested", AI)
+    review = (await outbox(databases, ev.NEGOTIATION_PAUSED, deal_id))[-1]
+    assert [a["user_ref"] for a in review["alert"]] == [str(SALES_ID)] and review["notify"] == []
+    assert review["escalate_to"]["user_ref"] == str(MGR_ID) and len(review["remind_at"]) == 1
+    too_many = (ChangeField(field="quantity", requested="9,000,000 pcs"),)
+    await gw.raise_change_request(deal_id, "quantity", "9 million pieces", too_many, AI)
+    (notice,) = await outbox(databases, ev.STAFF_NOTICE, deal_id)
+    assert [n["user_ref"] for n in notice["notify"]] == [str(MGR_ID)] and "9,000,000 pcs" in notice["text"]
 
 
 async def test_an_answer_the_salesperson_gave_already_is_not_sent_again(

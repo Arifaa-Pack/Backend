@@ -58,8 +58,11 @@ from kx.crm.quotes.pdf import (
     quote_message,
 )
 from kx.crm.quotes.terms import clauses_for, terms_language
+from kx.crm.rules import OPEN_STAGES
 
 _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (quotes imports this module)
+# the open requests a new quotation answers (the buyer's own questions stay open until someone answers them)
+_ANSWERED: Final = ("below_range_review", "ai_review", "final_quote_needed")
 _CHAT_NAMES: Final[dict[str, str]] = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
 
 
@@ -272,6 +275,9 @@ async def issue_to_buyer(
     version.status, version.pdf_s3_key, version.content_sha256 = "approved", key, pdf_sha
     deal.low_ask_count = 0  # §12.2 rule 4 counts low asks per open negotiation: a new version starts one
     await session.flush()
+    # 27 Dec (live test): the new quotation is our answer to whatever the AI was holding the buyer for; an old
+    # open request kept it saying "our team will confirm the price" after the price was sent
+    await deal_svc.close_open_requests(session, deal, actor, now, _ANSWERED, outcome="quotation_sent")
     grant, channel, address = await issue_grant(
         session,
         version=version,
@@ -325,7 +331,7 @@ async def issue_to_buyer(
         ),
     )
     if channel != "email" and await _copy_by_email(session, deal, contact):
-        await _email_copy(
+        await _send_copy(
             session,
             s,
             version=version,
@@ -341,18 +347,38 @@ async def issue_to_buyer(
 
 async def _copy_by_email(session: AsyncSession, deal: Deal, contact: Contact) -> bool:
     """19 Dec (Hamthan: "every quotation is also copied to email; this rule only for the email channel"): an
-    approved quotation sent on Telegram or WhatsApp also goes by email when the buyer's email is theirs for
-    sure (confirmed ✓✓, or they wrote to us from it), or when they asked for it (#148). Never when they
-    stopped email (§8.1: a stop counts where it was said, #147); never the other way round (an emailed quote
-    is not copied to a chat)."""
+    approved quotation sent on Telegram or WhatsApp also goes by email, always to an address that is theirs
+    for sure: confirmed in the contact check (✓✓), or they wrote to us from it. 27 Dec (#406, Hamthan: "email
+    always gets the double confirmation, after that we send"): also when they asked for the copy (#148), since
+    a typing mistake would send it to a stranger; it goes the moment they confirm (`copy_once_confirmed`).
+    Never when they stopped email (§8.1: a stop counts where it was said, #147); never the other way round: an
+    emailed quote stays an email."""
     if not contact.email or contact.anonymised_at is not None:
         return False
     if "email" in await deal_svc.stopped_channels(session, contact.id):
         return False
-    return deal.quote_also_email or await deal_svc.email_trusted(session, contact)
+    return await deal_svc.email_trusted(session, contact)
 
 
-async def _email_copy(
+CopyChannel = Literal["email", "telegram"]
+# channel -> (audit action, timeline kind, timeline line, why automation is asked)
+_COPIES: Final[dict[CopyChannel, tuple[str, str, str, Literal["also_email", "telegram_linked"]]]] = {
+    "email": (
+        "quote.also_by_email",
+        "quote_email_copy",
+        "The same quotation also goes to the buyer's confirmed email",
+        "also_email",
+    ),
+    "telegram": (
+        "quote.sent_on_telegram",
+        "quote_telegram_copy",
+        "The buyer opened our Telegram link: the same quotation goes there now",
+        "telegram_linked",
+    ),
+}
+
+
+async def _send_copy(
     session: AsyncSession,
     s: BusinessSettings,
     *,
@@ -363,9 +389,11 @@ async def _email_copy(
     message: tuple[str | None, str],
     kind: Literal["quote", "final_quote"],
     actor: Actor,
+    channel: CopyChannel = "email",
 ) -> QuoteSendGrant:
-    """#148 (16 Dec): the same approved quotation by email as well, with its own single-use email grant (as
-    the D32 fallback); the address comes from the contact record."""
+    """#148 (16 Dec): the same approved quotation on another channel of the buyer as well, with its own
+    single-use grant (as the D32 fallback); the address comes from the contact record."""
+    action, event_kind, line, why = _COPIES[channel]
     subject, body = message
     assert version.content_sha256 is not None  # approved: the PDF's hash is frozen
     sha = priced_content_sha256(body, version.content_sha256)
@@ -378,18 +406,18 @@ async def _email_copy(
         sha=sha,
         s=s,
         actor=actor,
-        channel_override="email",
+        channel_override=channel,
     )
     await record(
         session,
         actor,
-        "quote.also_by_email",
+        action,
         "quote_version",
         version.id,
         after={"grant_id": grant.id},
         timeline=Timeline(
-            "quote_email_copy",
-            "The buyer asked for the quotation by email as well: the same quotation goes to their email",
+            event_kind,
+            line,
             deal.id,
             contact.id,
             ref_type="quote_version",
@@ -404,7 +432,7 @@ async def _email_copy(
                 deal_ref=deal.id,
                 contact_ref=contact.id,
                 kind=kind,
-                channel="email",
+                channel=channel,
                 to_address=address,
                 body=body,
                 subject=subject,
@@ -412,7 +440,7 @@ async def _email_copy(
                 content_sha256=sha,
                 buyer_timezone=contact.timezone,
                 language=contact.language,
-                why="also_email",
+                why=why,
             ),
         ),
     )
@@ -421,14 +449,75 @@ async def _email_copy(
 
 async def quote_by_email_too(
     session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor
-) -> Literal["now", "on_approval", "already", "no_email"]:
+) -> Literal["now", "on_approval", "already", "no_email", "unconfirmed"]:
     """#148 (16 Dec): the buyer asked, in any words, for the quotation by email as well. From now on every
     approved version of the deal also goes by email; one already approved goes by email at once (the same
-    PDF and message, its own email grant)."""
+    PDF and message, its own email grant). #406 (27 Dec): only to an address they confirmed; one they did not
+    is shown to them once more, and their yes sends it."""
     deal.quote_also_email = True
     contact = await deal_svc.contact_of(session, deal)
-    if not contact.email:
-        return "no_email"
+    if not await deal_svc.email_trusted(session, contact):
+        return "unconfirmed" if deal_svc.ask_email_again(contact) else "no_email"
+    return await _copy_issued(session, deps, deal, contact, actor)
+
+
+async def copy_once_confirmed(session: AsyncSession, deps: CrmDeps, contact: Contact, actor: Actor) -> int:
+    """#406 (27 Dec): the buyer just confirmed their email, after a quotation already went to the chat: that
+    quotation goes to the email now, for each of their open orders (one order per product). Not when a newer
+    version waits for approval: that one goes to both. Returns how many were sent."""
+    deals = await session.scalars(
+        select(Deal)
+        .where(
+            Deal.primary_contact_id == contact.id,
+            Deal.stage.in_([stage.value for stage in OPEN_STAGES]),
+            Deal.deleted_at.is_(None),
+        )
+        .order_by(Deal.created_at)
+    )
+    sent = 0
+    for deal in list(deals):
+        if await _newest_status(session, deal) in _ISSUED and await _copy_by_email(session, deal, contact):
+            sent += await _copy_issued(session, deps, deal, contact, actor) == "now"
+    return sent
+
+
+async def send_once_linked(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> bool:
+    """27 Dec (live check): the AI tells a buyer who chose Telegram "on Telegram once you open the link, until
+    then by email". The link was opened after the approval, and nothing came: now this order's approved
+    quotation goes to the chat, once. Only the order the link was made for: a visitor counts as a saved buyer
+    after one matching detail (#366), and whoever typed another buyer's email must never get the prices of
+    that buyer's other orders. Not for a buyer who chose another channel, nor after a stop on Telegram."""
+    contact = await deal_svc.contact_of(session, deal)
+    if contact.preferred_channel != "telegram" or not contact.telegram_chat_id:
+        return False
+    if "telegram" in await deal_svc.stopped_channels(session, contact.id):
+        return False
+    if await _newest_status(session, deal) not in _ISSUED:
+        return False
+    return await _copy_issued(session, deps, deal, contact, actor, channel="telegram") == "now"
+
+
+async def _newest_status(session: AsyncSession, deal: Deal) -> str | None:
+    """A newer version that waits for approval goes to every channel itself: the old one is not sent again."""
+    return await session.scalar(
+        select(QuoteVersion.status)
+        .join(Quote, Quote.id == QuoteVersion.quote_id)
+        .where(Quote.deal_id == deal.id)
+        .order_by(QuoteVersion.created_at.desc())
+        .limit(1)
+    )
+
+
+async def _copy_issued(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal: Deal,
+    contact: Contact,
+    actor: Actor,
+    *,
+    channel: CopyChannel = "email",
+) -> Literal["now", "on_approval", "already"]:
+    """The deal's approved quotation on one more channel, once: the same PDF and message, its own grant."""
     version = await session.scalar(
         select(QuoteVersion)
         .join(Quote, Quote.id == QuoteVersion.quote_id)
@@ -449,7 +538,7 @@ async def quote_by_email_too(
     )
     if not grants:
         return "on_approval"
-    if any(g.channel == "email" for g in grants):
+    if any(g.channel == channel for g in grants):
         return "already"
     quote = await session.get(Quote, version.quote_id)
     assert quote is not None
@@ -463,7 +552,7 @@ async def quote_by_email_too(
     if deps.continue_link is not None and (url := deps.continue_link(deal.id)):  # #299
         body = f"{body}\n\n{TEXTS.get('buyer.continue_chat', doc.lang, url=url)}"
     kind: Literal["quote", "final_quote"] = "final_quote" if version.kind == "final" else "quote"
-    await _email_copy(
+    await _send_copy(
         session,
         s,
         version=version,
@@ -473,6 +562,7 @@ async def quote_by_email_too(
         message=(subject, body),
         kind=kind,
         actor=actor,
+        channel=channel,
     )
     return "now"
 

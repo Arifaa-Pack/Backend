@@ -68,7 +68,6 @@ def foil(*, rolls: D | None = D(50), carton_units: D | None = None, **update: An
     ("words", "quantity", "counted", "kg"),
     [
         ("make it 60 rolls", 60, "roll", 90),
-        ("make it 60 units", 60, "unit", 90),
         ("make it 100 kg", 100, "kg", 100),
     ],
 )
@@ -88,9 +87,17 @@ async def test_rolls_of_foil_become_the_kg_they_weigh(
     assert "75 kg (50 rolls) at AED 20.00 per kg" in str(model.calls[0][0].content)  # "5 rolls more" counts
 
 
-async def test_a_bare_number_for_foil_is_read_back_before_it_changes_anything() -> None:
+@pytest.mark.parametrize("counted", [None, "unit"])
+async def test_a_bare_number_for_foil_is_read_back_before_it_changes_anything(counted: Any) -> None:
+    """27 Dec: foil is sold by the kg only, so its "unit" is a kg, said back before it counts."""
     gw = FakeCrmGateway(foil())
-    ask = BuyerAsk(intent="change", change_type="quantity", ask_quantity=D(60), change_is_firm=True)
+    ask = BuyerAsk(
+        intent="change",
+        change_type="quantity",
+        ask_quantity=D(60),
+        quantity_in=counted,
+        change_is_firm=True,
+    )
     await say(gw, "make it 60", ask, "60 kg instead of 75 kg: shall we revise it?")
     assert gw.changes == [OrderChange(quantity=D(60))]  # kg or rolls? not confirmed
 
@@ -135,9 +142,10 @@ def test_cartons_become_the_units_in_them() -> None:
 async def test_the_save_tool_counts_rolls_too_and_asks_when_it_cannot() -> None:
     gw = FakeCrmGateway(foil())
     await _tools(gw, "60 rolls", ("update_requirement", {"requirement": {"units": 60}}))
-    assert [c.quantity for c in gw.changes] == [D(90)]
+    assert [c.quantity for c in gw.changes] == [D(60)]  # 27 Dec: foil in kg only
+    rolls = {"requirement": {"quantity": 60, "unit": "rolls"}}
     gw = FakeCrmGateway(foil(rolls=None))
-    (told,) = await _tools(gw, "60 rolls", ("update_requirement", {"requirement": {"units": 60}}))
+    (told,) = await _tools(gw, "60 rolls", ("update_requirement", rolls))
     assert gw.calls == [] and told.startswith("not saved") and "how many kg" in told
     gw = FakeCrmGateway(quoted())
     four = {"requirement": {"quantity": 4, "unit": "cartons"}}
@@ -237,6 +245,7 @@ async def test_a_no_with_a_price_gets_the_offer_too() -> None:
         currency="AED",
         concessions_left=1,
         pieces_per_unit=500,
+        traded_for="goodwill",
     )
     gw = FakeCrmGateway(quoted(pending_change=CHANGE), [offer])
     ask = BuyerAsk(intent="counter", ask_unit_price=D(115), price_per="unit", change_answer="no")

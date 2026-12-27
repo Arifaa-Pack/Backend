@@ -12,7 +12,7 @@ from decimal import Decimal as D
 
 import httpx
 import pytest
-from conftest import MGR_ID, SALES_ID, Seed, new_phone
+from conftest import MGR_ID, Seed, new_phone
 from sqlalchemy import func, select, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
@@ -301,6 +301,12 @@ async def test_an_enquiry_without_a_product_is_not_on_the_board(
     assert not await listed() and await listed(visits="true") and await listed(q=number)
     cards = (await client.get("/v1/deals/buyers", params={"limit": "100"})).json()["items"]
     assert str(hello) not in [d["id"] for c in cards for d in c["deals"]]
+    # 27 Dec: the Visitors list shows what they wrote last (there is no name and no product to show)
+    for direction, text in (("in", "hi"), ("in", "do you ship to Oman?"), ("out", "Yes! What do you need?")):
+        await gw.record_message(hello, direction, "web_chat", text, AI)
+    visits = (await client.get("/v1/deals", params={"limit": "100", "visits": "true"})).json()["items"]
+    (row,) = [r for r in visits if r["id"] == str(hello)]
+    assert (row["last_message"], row["messages"]) == ("do you ship to Oman?", 2) and row["last_message_at"]
     await gw.update_requirement(hello, FOIL_30, AI)  # now it is an enquiry
     assert await listed() and not await listed(visits="true")
     after = (await client.get("/v1/dashboard/summary")).json()["deals_by_stage"]["NEW"]
@@ -336,10 +342,12 @@ async def test_empty_enquiries_close_after_30_quiet_days(
     words = ChangeField(field="question", requested="Do you hold ISO 22000?")
     await gw.raise_change_request(card, "question", words.requested, (words,), AI)
     await gw.set_contact(form, ContactPatch(name="Omar"), AI)
+    named_only = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    await gw.set_contact(named_only, ContactPatch(name="Huda"), AI)
     old = datetime.now(UTC) - timedelta(days=31)
     async with databases.transaction(CRM) as s:
-        await s.execute(update(m.Deal).where(m.Deal.id == form).values(owner_user_id=SALES_ID))
-        for deal_id in (hello, named, form, asked, card):
+        await s.execute(update(m.Deal).where(m.Deal.id == form).values(source="web_form"))
+        for deal_id in (hello, named, form, asked, card, named_only):
             await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values(created_at=old))
             await s.execute(update(m.TimelineEvent).where(m.TimelineEvent.deal_id == deal_id).values(at=old))
         assert await empty_deals.close_empty(s, deps) >= 1
@@ -347,6 +355,7 @@ async def test_empty_enquiries_close_after_30_quiet_days(
         kept = (named, fresh, form, asked, card)
         stages = {i: (await deals.get_deal(s, i)).stage for i in (hello, *kept)}
         assert stages == {hello: "LOST", **dict.fromkeys(kept, "NEW")}
+        assert (await deals.get_deal(s, named_only)).stage == "LOST"  # 27 Dec: a name alone asks for nothing
         # nothing to win back three days later, and the visitor who returns gets a new one
         later = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=4))
         await winback.propose(s, later)

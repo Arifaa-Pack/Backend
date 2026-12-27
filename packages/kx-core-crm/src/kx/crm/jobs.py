@@ -66,7 +66,7 @@ from kx.crm.deals import (
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals.reminder_task import reminder_by_hand
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Contact, Deal, FxRate, StageHistory, User
+from kx.crm.models import Contact, Deal, StageHistory, User
 from kx.crm.models.base import SCHEMA
 from kx.crm.negotiation import service as negotiation
 from kx.crm.notifications import alerts as staff_alerts
@@ -103,11 +103,7 @@ async def run_fx_update(rt: CrmRuntime) -> dict[str, int]:
     if source is None:
         return {"skipped": 1}
     async with rt.databases.transaction(LogicalDb.CRM) as s:
-        settings = await rt.deps.settings.get(s)
-        stored = (await s.execute(select(FxRate.currency).distinct())).scalars().all()
-        run = await fx.update_rates(
-            s, source, fx.wanted(settings.currency_by_country.values(), stored, rt.deps.base_currency)
-        )
+        run = await fx.update_rates(s, source, fx.wanted(rt.deps.base_currency))
     log.info(
         "fx.updated",
         as_of=str(run.as_of),

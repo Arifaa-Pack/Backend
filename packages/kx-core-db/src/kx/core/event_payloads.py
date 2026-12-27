@@ -140,6 +140,9 @@ class NegotiationPaused(EventPayload):
     remind_at: tuple[datetime, ...] = ()
     escalate_at: datetime | None = None
     escalate_to: StaffContact | None = None
+    # 27 Dec: what the alert says: a headline, then the buyer, the product, the price and what to do
+    headline: str = ""
+    detail: str = ""
 
 
 class QuoteSubmitted(EventPayload):
@@ -160,6 +163,8 @@ class QuoteSubmitted(EventPayload):
     total_display: str  # e.g. "AED 11,390.20" for the alert text
     # §16 reminders before the escalation (WhatsApp at 30 min, alert call at 60 min), in alert hours
     remind_at: tuple[datetime, ...] = ()
+    headline: str = ""  # 27 Dec: "Buyer agreed: finalize D-2026-00084", then the facts to act on
+    detail: str = ""
 
 
 class QuoteApproved(EventPayload):
@@ -224,6 +229,8 @@ class ChangeRequested(EventPayload):
     remind_at: tuple[datetime, ...] = ()
     escalate_at: datetime | None = None
     alert_ref: uuid.UUID | None = None  # the reminder ladder's ref; a new one after a reassignment
+    headline: str = ""  # 27 Dec: "Buyer's question on D-2026-00084", then the buyer's words and the facts
+    detail: str = ""
 
 
 class DealAssigned(EventPayload):
@@ -353,6 +360,7 @@ class StaffNotice(EventPayload):
     notify: tuple[StaffContact, ...]
     text: str
     key: str  # idempotency: one notice per key
+    detail: str = ""  # 27 Dec: the facts under the headline (email, Telegram and the CRM)
 
 
 class RequirementSummary(EventPayload):
@@ -458,13 +466,14 @@ class QuoteNotDelivered(EventPayload):
 
 class QuoteResendRequested(EventPayload):
     """D32: the CRM granted the same approved quote on email; automation sends it (nothing else reacts).
-    #148 (16 Dec): also the copy a buyer asked for "here and by email" (`why` also_email)."""
+    #148 (16 Dec): also the copy a buyer asked for "here and by email" (`why` also_email). 27 Dec: also for a
+    buyer who chose Telegram and opened our link after the approval (`why` telegram_linked)."""
 
     grant_ref: uuid.UUID
     deal_ref: uuid.UUID
     contact_ref: uuid.UUID
     kind: Literal["quote", "final_quote", "counter_offer"]
-    channel: Literal["email"]
+    channel: Literal["email", "telegram"]
     to_address: str
     body: str | None
     subject: str | None
@@ -472,7 +481,7 @@ class QuoteResendRequested(EventPayload):
     content_sha256: str
     buyer_timezone: str | None = None
     language: str | None = None
-    why: Literal["not_delivered", "also_email"] = "not_delivered"
+    why: Literal["not_delivered", "also_email", "telegram_linked"] = "not_delivered"
 
 
 class ConversationSummaryUpdated(EventPayload):

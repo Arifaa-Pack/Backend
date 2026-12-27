@@ -5,7 +5,10 @@
    proof file is optional (§15.1, D20). The deal moves to PAYMENT.
 2. WON: once the advance is confirmed the salesperson marks the deal WON (mandatory, §15.2). The expected
    re-order date is optional; when filled, the v2 re-order follow-ups use it. An order record is created.
-3. Order statuses: in production -> ready -> shipped -> delivered, updated by hand.
+3. Order statuses: in production -> ready -> shipped -> delivered, updated by hand. 27 Dec (Hamthan): the
+   tracking number is optional.
+4. Stock (27 Dec, Hamthan): it goes down when the deal is WON and comes back when the order is cancelled; the
+   next ERP import replaces the number.
 The stage machine refuses WON without a payment row. The `source` columns ('manual' | 'erp') are the seam for
 the v2 ERP plugin.
 """
@@ -14,7 +17,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Final, Literal
 
 from sqlalchemy import select
@@ -29,9 +32,20 @@ from kx.core.identity import new_id
 from kx.crm._shared import staff
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm.catalogue.api import pack_size
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Contact, Deal, Order, OrderStatusHistory, Payment, StockItem, StockMovement
+from kx.crm.models import (
+    Contact,
+    Deal,
+    Order,
+    OrderStatusHistory,
+    Payment,
+    Product,
+    QuoteLine,
+    StockItem,
+    StockMovement,
+)
 from kx.crm.quotes.api import ISSUED, latest_version, recipient
 
 ORDER_FLOW: Final[dict[str, frozenset[str]]] = {
@@ -146,6 +160,7 @@ async def mark_won(
     await _announce_won(session, deal, actor)
     session.add(order)
     await session.flush()
+    await _take_stock(session, order, deal, actor)
     await _order_changed(
         session,
         order,
@@ -176,16 +191,13 @@ async def update_order_status(
     on_date: date | None = None,
     tracking_ref: str | None = None,
 ) -> Order:
-    """§15.3: In production -> Ready -> Shipped (with tracking number or documents) -> Delivered, by hand.
-    WP-E28: Shipped needs its tracking number or document reference, and no status is dated in the future."""
+    """§15.3: In production -> Ready -> Shipped -> Delivered, by hand. The tracking number or the shipping
+    document's reference is optional (27 Dec, Hamthan; WP-E28 asked for it), and no status is dated in the
+    future. A cancelled order gives its stock back."""
     order = await get_or_404(session, Order, order_id, f"order {order_id} not found", lock=True)
     if status not in ORDER_FLOW.get(order.status, frozenset()):
         raise RuleViolation(f"order cannot move from {order.status} to {status}")
     tracking_ref = (tracking_ref or "").strip() or None
-    if status == "shipped" and not (tracking_ref or order.tracking_ref):
-        raise RuleViolation(
-            "Shipped needs the tracking number or the shipping document's reference", reason="tracking_ref"
-        )
     today = deps.now().date()
     if on_date is not None and on_date > today:
         raise RuleViolation("an order status cannot be dated in the future", reason="on_date")
@@ -197,6 +209,8 @@ async def update_order_status(
         order.tracking_ref = tracking_ref
     deal = await deal_svc.get_deal(session, order.deal_id)
     await session.flush()
+    if status == "cancelled":
+        await _give_stock_back(session, order, deal, actor)
     await _order_changed(
         session,
         order,
@@ -208,6 +222,88 @@ async def update_order_status(
         buyer_update=(await deps.settings.get(session)).order_status_to_buyer,
     )
     return order
+
+
+# ------------------------------------------------------------------- 27 Dec: the stock of an order
+_STOCK_STEP: Final = Decimal("0.001")  # stock is kept to three decimals
+
+
+def _in_stock_units(line: QuoteLine, product: Product, item: StockItem) -> Decimal:
+    """What a quoted line takes from the stock, in the stock's own unit: the ERP keeps packs (`1*1000 PCS`),
+    every other stock row the pieces or kg themselves."""
+    amount = line.quantity * line.pieces_per_unit
+    pack = pack_size(item.unit) if product.erp_part_no else Decimal(1)
+    return (amount / pack).quantize(_STOCK_STEP, ROUND_HALF_UP)
+
+
+async def _take_stock(session: AsyncSession, order: Order, deal: Deal, actor: Actor) -> None:
+    """The products of a WON deal leave the stock. Only what is there is taken: the rest is made to order, so
+    the stock never goes below zero (nor below what is reserved for others). An item without a stock row has
+    nothing to count."""
+    rows = await session.execute(
+        select(QuoteLine, Product, StockItem)
+        .join(Product, Product.id == QuoteLine.product_id)
+        .join(StockItem, (StockItem.product_id == Product.id) & (StockItem.item_type == "finished"))
+        .where(QuoteLine.quote_version_id == order.final_quote_version_id, QuoteLine.line_type == "product")
+        .order_by(QuoteLine.line_no)
+        .with_for_update(of=StockItem)  # two deals won at once never take the same stock
+    )
+    said: list[str] = []
+    for line, product, item in rows.all():
+        needed = _in_stock_units(line, product, item)
+        taken = min(needed, max(item.quantity - item.reserved_quantity, Decimal(0)))
+        if taken > 0:
+            await move_stock(session, item.id, taken, "consume", actor, order_id=order.id, note="deal won")
+        rest = needed - taken
+        said.append(f"{product.sku}: {_plain(taken)} taken, {_plain(item.quantity)} left ({item.unit})")
+        if rest > 0:
+            said[-1] += f", {_plain(rest)} to make"
+    await _say_stock(session, order, deal, actor, said, taken=True)
+
+
+async def _give_stock_back(session: AsyncSession, order: Order, deal: Deal, actor: Actor) -> None:
+    """A cancelled order gives back exactly what it took."""
+    moves = await session.execute(
+        select(StockMovement, StockItem)
+        .join(StockItem, StockItem.id == StockMovement.stock_item_id)
+        .where(StockMovement.order_id == order.id, StockMovement.kind == "consume")
+        .order_by(StockMovement.id)
+    )
+    said: list[str] = []
+    for move, item in moves.all():
+        back = abs(move.delta)
+        await move_stock(session, item.id, back, "receive", actor, order_id=order.id, note="order cancelled")
+        said.append(f"{_plain(back)} back, {_plain(item.quantity)} in stock ({item.unit})")
+    await _say_stock(session, order, deal, actor, said, taken=False)
+
+
+def _plain(quantity: Decimal) -> str:
+    return f"{quantity.normalize():,f}"
+
+
+async def _say_stock(
+    session: AsyncSession, order: Order, deal: Deal, actor: Actor, said: list[str], *, taken: bool
+) -> None:
+    """One line on the deal's timeline, so the salesperson sees what happened to the stock."""
+    if not said:
+        return
+    what = "Stock reduced" if taken else "Stock given back"
+    await record(
+        session,
+        actor,
+        "order.stock_taken" if taken else "order.stock_returned",
+        "order",
+        order.id,
+        after={"stock": said},
+        timeline=Timeline(
+            "order",
+            f"{what} for order {order.number}: {'; '.join(said)}",
+            deal.id,
+            deal.primary_contact_id,
+            ref_type="order",
+            ref_id=str(order.id),
+        ),
+    )
 
 
 async def _order_changed(
