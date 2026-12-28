@@ -307,8 +307,13 @@ def quote_message(doc: QuoteDocument) -> tuple[str, str]:
     if doc.kind != "final":
         extra += f"\n\n{open_to_discuss(doc)}"
     seller = doc.letterhead.name
+    # 28 Dec (Hamthan): the buyer finds their enquiry from the message too, not only on the PDF (#374)
+    reference = (
+        " " + TEXTS.get("buyer.quote_reference", doc.lang, reference=doc.order_ref) if doc.order_ref else ""
+    )
     values = {
         "number": doc.number,
+        "reference": reference,
         "seller": seller,
         "name": doc.buyer_name.strip(),  # no "Hi Customer" (live test 18 Nov): an unknown name is left out
         "what": TEXTS.raw(_WHAT_KEY.get(doc.kind, "buyer.quote_what_other"), doc.lang),

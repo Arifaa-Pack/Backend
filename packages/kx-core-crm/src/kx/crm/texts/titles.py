@@ -82,6 +82,7 @@ TITLES: Final[dict[str, str]] = {
     "buyer.quote_changed_delivery": "Revised quotation: new delivery time",
     "buyer.quote_changed_quantity": "Revised quotation: new quantity",
     "buyer.quote_changed_line": "Revised quotation: new quantity of one of several products",
+    "buyer.quote_reference": "Quotation message: enquiry reference ID",
     "buyer.quote_subject": "Quotation email subject",
     "buyer.quote_terms_delivery": "Quotation terms: delivery",
     "buyer.quote_terms_exw": "Quotation terms: collection (EXW)",

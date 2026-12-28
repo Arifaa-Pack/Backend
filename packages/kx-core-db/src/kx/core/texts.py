@@ -690,22 +690,32 @@ _define(
 _define(
     "buyer.quote_body",
     "buyer",
-    "Hi {name},\n\nHere is your {what} {number} for {summary}: {currency} {total}, valid until "
+    "Hi {name},\n\nHere is your {what} {number}{reference} for {summary}: {currency} {total}, valid until "
     "{valid_until}.{extra}\n\n— {signer}",
-    "The message with the quote PDF (WhatsApp and email). {extra} = what changed + the 'open to discuss' "
-    "line; {currency} {total} are filled from the approved quote.",
-    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، صالح حتى {valid_until}."
-    "{extra}\n\n— {signer}",
+    "The message with the quote PDF (WhatsApp and email). {reference} = the enquiry reference ID in brackets "
+    "(the text below); {extra} = what changed + the 'open to discuss' line; {currency} {total} are filled "
+    "from the approved quote.",
+    ar="مرحباً {name}،\n\nإليك {what} رقم {number}{reference} لـ {summary}: {currency} {total}، صالح حتى "
+    "{valid_until}.{extra}\n\n— {signer}",
 )
 _define(
     "buyer.quote_body_open",
     "buyer",
-    "Hi {name},\n\nHere is your {what} {number} for {summary}: {currency} {total}, at our prices of "
-    "{issued_on}.{extra}\n\n— {signer}",
+    "Hi {name},\n\nHere is your {what} {number}{reference} for {summary}: {currency} {total}, at our prices "
+    "of {issued_on}.{extra}\n\n— {signer}",
     "The message with the quote PDF when the quote has no end date (a list-price quote, decided 3 Dec: it "
-    "is updated and re-sent when a catalogue price changes). {issued_on} = the day of its prices.",
-    ar="مرحباً {name}،\n\nإليك {what} رقم {number} لـ {summary}: {currency} {total}، بأسعارنا بتاريخ "
-    "{issued_on}.{extra}\n\n— {signer}",
+    "is updated and re-sent when a catalogue price changes). {issued_on} = the day of its prices, "
+    "{reference} = the enquiry reference ID in brackets (the text below).",
+    ar="مرحباً {name}،\n\nإليك {what} رقم {number}{reference} لـ {summary}: {currency} {total}، بأسعارنا "
+    "بتاريخ {issued_on}.{extra}\n\n— {signer}",
+)
+_define(
+    "buyer.quote_reference",
+    "buyer",
+    "(enquiry reference ID {reference})",
+    "28 Dec (Hamthan): beside the quotation number in the message with the quote PDF, as the PDF and the "
+    "chat call it (#374). {reference} = the deal number, e.g. D-2026-00090.",
+    ar="(رقم مرجع الاستفسار {reference})",
 )
 _define(
     "buyer.greeting_nameless",

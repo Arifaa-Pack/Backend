@@ -138,6 +138,23 @@ def test_message_is_signed_by_the_salesperson_and_invites_a_reply() -> None:
     assert check_prices(body, ALLOWED, default_currency="USD").ok  # the guard passes on the generated message
 
 
+@pytest.mark.parametrize("valid_until", [None, date(2026, 11, 12)])
+@pytest.mark.parametrize("kind", ["quote", "revision", "final"])
+def test_the_message_gives_the_enquiry_reference_beside_the_quotation_number(
+    kind: str, valid_until: date | None
+) -> None:
+    """28 Dec (Hamthan): "quotation Q-2026-00066, along with this provide the enquiry reference ID"."""
+    doc = replace(DOC, kind=kind, valid_until=valid_until, order_ref="D-2026-00090")
+    subject, body = quote_message(doc)
+    assert "Q-2026-00012 (enquiry reference ID D-2026-00090) for 50,000 pcs" in body
+    assert subject == "Quotation Q-2026-00012 from Arifa Pack"
+    assert check_prices(body, ALLOWED, default_currency="USD").ok  # the reference is never read as a price
+    _, arabic = quote_message(replace(doc, language="ar"))
+    assert "Q-2026-00012 (رقم مرجع الاستفسار D-2026-00090) لـ" in arabic
+    _, unknown = quote_message(replace(doc, order_ref=None))
+    assert "Q-2026-00012 for 50,000 pcs" in unknown and "reference" not in unknown
+
+
 def test_no_cover_line_from_the_ai_falls_back_to_varied_approved_lines() -> None:
     lines = {quote_message(replace(DOC, cover_note=None, number=f"Q-2026-{n:05d}"))[1] for n in range(1, 9)}
     used = {v for v in OPEN_TO_DISCUSS["en"] for body in lines if v in body}
