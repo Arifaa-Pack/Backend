@@ -1,171 +1,50 @@
-"""#368 (26 Dec, Hamthan): the buyer changes the quantity or the delivery date of a quotation they have.
+"""28 Dec (Hamthan, fix.md 28, 32, 34): the buyer changes the quotation they have.
 
-"No new revision on every mention: one new revision, filled in, after the customer confirms it in the chat; no
-repeated questions."
+"If the buyer changes any field, the AI updates it and shows the full summary again. This repeats until the
+buyer says yes." It replaces the yes / no question about the change alone (#368, 26 Dec), after which a
+revised quotation went out and the buyer had to agree once more.
 
-1. The buyer wonders ("what about 10 units?"): the change is noted on the deal (`deals.pending_change`), with
-   every line of the quotation it touches, and the AI reads it back with one yes / no question.
-2. They say yes, name the same change again, or told us clearly from the start ("make it 10 units"): ONE
-   revision goes to the salesperson's Approval 1 (`quotes.revise_for_buyer`) and the deal says the same. A yes
-   that names only a part of what we read back is asked once more: a quotation never changes in a line the
-   buyer did not mean.
-3. More changes while that revision waits go into it, never into another one.
-4. Our last price can be for more than the quotation says ("121.67 for 140 units"). A revision at that price
-   says that quantity too, so the AI reads both back, unless the buyer agreed those terms already or keeps the
-   quotation's quantity (27 Dec: "yes, but deliver by 20 February" made it 100 units at the price for 140).
+1. What they name is on the enquiry at once, and on the Requests page (`enquiry.save`). Our price is worked
+   out again (`quotes.order_now`); the AI shows the whole order and asks for a clear yes (`summary.show`).
+2. What our price list does not cover goes to the salesperson first (`quotes.WHY`), so no yes is asked yet.
+3. A change makes no revised quotation: their yes makes the final one from the order as it is then. Only a
+   quotation that still waits for approval follows the change, and an expired one is quoted again at today's
+   prices.
+4. After their yes the order is locked. Only a clear request to change it opens it again (`locks.open_again`).
 
-What the CRM cannot price from the list (below the minimum order, outside the tiers, priced by hand), a line
-that is not clear, a date our salesperson already answered and the quotation's own quantity after an offer
-made for more go to the salesperson as a change request card (§13). The buyer's own price is never used (Q3).
+The buyer's own price is never used (Q3).
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
-from dataclasses import dataclass, field
-from datetime import date
 from decimal import Decimal
-from typing import Any, Final
+from typing import Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.core.contracts import (
-    ChangeField,
-    ChangeType,
-    DealStage,
-    OrderChange,
-    OrderChangeResult,
-)
+from kx.core import events as ev
+from kx.core.contracts import DealStage, OrderChange, OrderChangeResult, OrderView
 from kx.core.errors import RuleViolation
+from kx.core.event_payloads import StaffNotice
 from kx.core.logging import get_logger
-from kx.crm._shared.journal import Actor, Timeline, record
+from kx.crm._shared import staff
+from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Deal, QuoteLine, QuoteLineTier, QuoteVersion
-from kx.crm.negotiation.service import FALLBACK_STAGES, ensure_discussed, ensure_not_locked, open_task
-from kx.crm.pricing.api import PricingNeeded, QuantityOutsideTiers, units_label
+from kx.crm.models import Deal, QuoteLine, QuoteVersion
+from kx.crm.negotiation import enquiry
+from kx.crm.negotiation.enquiry import Wish
+from kx.crm.negotiation.locks import FALLBACK_STAGES, ensure_discussed, locked, open_again
+from kx.crm.negotiation.summary import view_of
+from kx.crm.pricing.api import PricingNeeded, QuantityOutsideTiers, quantity_in_unit, units_label
 from kx.crm.quotes import api as quotes
-from kx.crm.quotes.api import ISSUED, WAITING, day_words, latest_version, local_today, tiers_of
+from kx.crm.quotes.api import WAITING, Order, day_words, local_today
 
 log = get_logger(__name__)
 
-_CHANGEABLE: Final = (*WAITING, *ISSUED, "expired")
-_Row = tuple[QuoteLine, QuoteLineTier | None]
-
-
-@dataclass(frozen=True, slots=True)
-class _Wanted:
-    """The change as it waits on the deal, tied to the version it changes (another version voids it)."""
-
-    version_id: uuid.UUID
-    quantities: Mapping[int, Decimal]  # by quotation line, in the line's own units
-    needed_by: date | None
-    # the lines the buyer keeps as quoted ("no, 100, only the date"): our offer for more is not put back
-    settled: frozenset[int] = field(default=frozenset(), compare=False)
-
-    def as_json(self, text: str) -> dict[str, Any]:
-        return {
-            "version_id": str(self.version_id),
-            "quantities": {str(line_no): str(q) for line_no, q in self.quantities.items()},
-            "settled": sorted(self.settled),
-            "needed_by": None if self.needed_by is None else self.needed_by.isoformat(),
-            "text": text,
-        }
-
-
-def _held(deal: Deal, version: QuoteVersion) -> _Wanted | None:
-    """The change that waits for the buyer's yes on this version, if there is one."""
-    held = deal.pending_change
-    if not held or held.get("version_id") != str(version.id):
-        return None
-    return _Wanted(
-        version_id=version.id,
-        quantities={int(n): Decimal(q) for n, q in (held.get("quantities") or {}).items()},
-        needed_by=None if held.get("needed_by") is None else date.fromisoformat(held["needed_by"]),
-        settled=frozenset(int(n) for n in held.get("settled") or ()),
-    )
-
-
-def _named(change: OrderChange, held: _Wanted | None, rows: list[_Row]) -> dict[int, Decimal] | None:
-    """The quantities this message names, by quotation line; None when it is not clear which line it means.
-    A quantity without a line is about the only line, or about what we just asked them to confirm."""
-    if change.lines:
-        known = {line.line_no for line, _ in rows}
-        named = {c.line_no: c.quantity for c in change.lines}
-        return named if set(named) <= known else None
-    if change.quantity is None:
-        return {}
-    if len(rows) == 1:
-        return {rows[0][0].line_no: change.quantity}
-    asked = held.quantities if held is not None else {}
-    if len(asked) == 1 or set(asked.values()) == {change.quantity}:
-        return dict.fromkeys(asked, change.quantity)
-    return None
-
-
-def _said_yes(
-    change: OrderChange, named: Mapping[int, Decimal], wanted: _Wanted, held: _Wanted | None
-) -> bool:
-    """They told us clearly, or named the change we read back once more. Naming only some of its lines says
-    nothing about the others ("yes, 15 for the lid"): asked again, never guessed."""
-    if held is not None and wanted == held and named and len(named) < len(held.quantities):
-        return False
-    return change.confirmed or (wanted == held and not change.first_mention)
-
-
-async def _product_rows(session: AsyncSession, version: QuoteVersion) -> list[_Row]:
-    return [(ln, snap) for ln, snap in await tiers_of(session, version.id) if ln.line_type == "product"]
-
-
-def _amount(line: QuoteLine, quantity: Decimal) -> str:
-    return units_label(quantity, line.pieces_per_unit, line.unit)
-
-
-def _in_words(rows: list[_Row], quantities: Mapping[int, Decimal], needed_by: date | None) -> str:
-    """ "10 units (10,000 pcs) instead of 6 units (6,000 pcs); delivery by 20 January 2027"; each line with
-    its product when the quotation has several."""
-    parts = []
-    for line, _ in rows:
-        if (quantity := quantities.get(line.line_no)) is not None:
-            of = f" of {line.description}" if len(rows) > 1 else ""
-            parts.append(f"{_amount(line, quantity)}{of} instead of {_amount(line, line.quantity)}")
-    if needed_by is not None:
-        parts.append(f"delivery by {day_words(needed_by)}")
-    return "; ".join(parts)
-
-
-def _as_quoted(version: QuoteVersion, rows: list[_Row]) -> str:
-    """What the quotation says already, without its prices; several lines with their numbers, so the AI can
-    say which one the buyer means."""
-    items = "; ".join(
-        (f"{ln.line_no}. " if len(rows) > 1 else "") + f"{_amount(ln, ln.quantity)} of {ln.description}"
-        for ln, _ in rows
-    )
-    when = f"; delivery: {version.delivery_time_text}" if version.delivery_time_text else ""
-    return items + when
-
-
-async def pending_text(session: AsyncSession, deal: Deal) -> str | None:
-    """For the AI (DealContext.pending_change): the change read back to the buyer that waits for their yes."""
-    if not deal.pending_change or DealStage(deal.stage) not in FALLBACK_STAGES:
-        return None
-    version = await latest_version(session, deal.id)
-    if version is None or _held(deal, version) is None or version.kind == "final":
-        return None
-    return str(deal.pending_change.get("text") or "") or None
-
-
-async def revision_waiting(session: AsyncSession, deal: Deal) -> str | None:
-    """For the AI (DealContext.revision_waiting): what the revised quotation that waits for approval says,
-    never its price (§12.2 rule 5). None for a first quotation and for a final one."""
-    if DealStage(deal.stage) not in FALLBACK_STAGES:
-        return None
-    version = await latest_version(session, deal.id)
-    if version is None or version.status not in WAITING or version.kind == "final":
-        return None
-    return _as_quoted(version, await _product_rows(session, version))
+_SENT_BACK: Final = ("rejected", "correction_requested")
 
 
 async def change_order(
@@ -177,221 +56,262 @@ async def change_order(
     words: str,
     actor: Actor,
 ) -> OrderChangeResult:
-    """The buyer spoke about another quantity or date for the quotation they have (or said yes to the change
-    read back: `confirmed` with nothing named). See the module for what happens."""
+    """What the buyer changed on the quotation they have; `words`: their message. See `OrderChangeResult`."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    ensure_discussed(deal)
-    await ensure_not_locked(session, deal)
-    version = await latest_version(session, deal.id)
-    if (
-        version is None
-        or version.status not in _CHANGEABLE  # rejected, or sent back: a person is working on it by hand
-        or await open_task(session, deal, "below_range_review") is not None  # the manager is on the price
-    ):
-        return await _person(session, deps, deal, "quantity", words=words, asked=words, actor=actor)
-    rows = await _product_rows(session, version)
-    waiting = _held(deal, version)
-    held = None if change.instead else waiting
-    named = _named(change, held, rows)
-    if not rows or named is None:  # no line to change, or which one is not clear
-        return await _person(session, deps, deal, "quantity", words=words, asked=words, actor=actor)
-    quantities = {**(held.quantities if held else {}), **named}
-    needed_by = change.needed_by or (held.needed_by if held else None)
+    closed = await locked(session, deal)
+    if not closed:
+        ensure_discussed(deal)
     s = await deps.settings.get(session)
-    if needed_by is not None and needed_by < local_today(deps.now(), s):
-        return OrderChangeResult(kind="bad_date", text=day_words(needed_by), reason="past_date")
-    as_quoted = {line.line_no: line.quantity for line, _ in rows}
-    settled = _settled(change, named, waiting, as_quoted)
-    quantities = {n: q for n, q in sorted(quantities.items()) if q != as_quoted[n]}
-    if needed_by is not None and needed_by == version.delivery_requested_date:
-        if version.delivery_time_text and day_words(needed_by) not in version.delivery_time_text:
-            # our salesperson knows this date and quoted another delivery time: their call, not a revision's
-            return await _person(
-                session, deps, deal, "delivery", words=words, asked=day_words(needed_by), actor=actor
-            )
-        needed_by = None
-    if not quantities and needed_by is None:
-        if (less := await _less_than_offered(session, version, rows, named)) is not None:
-            return await _person(session, deps, deal, "quantity", words=words, asked=less, actor=actor)
-        deal.pending_change = None
-        return OrderChangeResult(kind="same", text=_as_quoted(version, rows))
-    ours = await _offered(session, version, rows, quantities, settled)
-    quantities = dict(sorted({**quantities, **ours}.items()))
-    text = _in_words(rows, quantities, needed_by)
-    if not await _priced_from_the_list(session, deps, rows, quantities):
-        return await _person(session, deps, deal, "quantity", words=words, asked=text, actor=actor)
-    wanted = _Wanted(version.id, quantities, needed_by, settled)
-    unheard = bool(ours) and deal.terms_read_back_version_id != version.id  # a quantity they never said
-    if unheard or not _said_yes(change, named, wanted, held):
-        await _note(session, deal, wanted, text, actor)
-        return OrderChangeResult(kind="ask", text=text)
-    return await _apply(session, deps, deal, version, wanted, text=text, words=words, actor=actor)
+    if change.needed_by is not None and change.needed_by < local_today(deps.now(), s):
+        return OrderChangeResult(kind="bad_date", text=day_words(change.needed_by), reason="past_date")
+    order = await quotes.order_now(session, deps, deal, await _with_them(session, deal))
+    if order.version is None:
+        raise RuleViolation("the buyer has no quotation to change yet", reason="no_quotation")
+    wish = _wish(change, order)
+    if wish is None:
+        return OrderChangeResult(kind="which_line", text=_in_lines(order), reason="which_line")
+    wish = enquiry.news(order, wish)
+    if wish.empty:
+        view = await view_of(session, deal, order)
+        return OrderChangeResult(kind="same", text=_in_lines(order), order=view)
+    opened = None
+    if closed:
+        if not change.confirmed:
+            return OrderChangeResult(kind="locked", text=_in_lines(order), reason="order_locked")
+        opened = await open_again(session, deps, deal, actor)
+        order = await quotes.order_now(session, deps, deal, await _with_them(session, deal))
+    result = await _saved(session, deps, deal, order, wish, words=words, actor=actor)
+    if opened is not None:
+        await _tell_reopened(session, deal, f"{result.text}. {opened}", actor)
+    return result
 
 
-def _settled(
-    change: OrderChange,
-    named: Mapping[int, Decimal],
-    waiting: _Wanted | None,
-    as_quoted: Mapping[int, Decimal],
-) -> frozenset[int]:
-    """The lines the buyer keeps as the quotation says: named with its own quantity ("no, 100"), or left out
-    when they replaced the change we read back ("no, only the date")."""
-    kept = {n for n, q in named.items() if q == as_quoted[n]}
-    if waiting is not None:
-        kept |= waiting.settled
-        if change.instead:
-            kept |= set(waiting.quantities) - set(named)
-    return frozenset(kept)
+async def _with_them(session: AsyncSession, deal: Deal) -> QuoteVersion | None:
+    """The quotation the buyer has, one that expired too: the change is against what they read."""
+    if (version := await quotes.with_buyer(session, deal.id)) is not None:
+        return version
+    latest = await quotes.latest_version(session, deal.id)
+    return None if latest is None else await quotes.last_sent(session, latest.quote_id) or latest
 
 
-async def _offered(
+def _wish(change: OrderChange, order: Order) -> Wish | None:
+    """The change by quotation line; None when it is not clear which line they mean (never guessed)."""
+    known = [ln.line_no for ln in order.lines if ln.line_no is not None]
+    only = known[0] if len(known) == 1 else None
+    quantities: dict[int, Decimal] = {c.line_no: c.quantity for c in change.lines}
+    if change.quantity is not None and not change.lines:
+        if only is None:
+            return None
+        quantities = {only: change.quantity}
+    product = None
+    if change.product_sku is not None:
+        line_no = change.product_line or only
+        if line_no is None:
+            return None
+        product = (line_no, change.product_sku)
+    named = set(quantities) | ({product[0]} if product is not None else set())
+    if not named <= set(known):
+        return None
+    return Wish(quantities, product, change.needed_by, change.city, change.country, change.collect)
+
+
+async def _saved(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, order: Order, wish: Wish, *, words: str, actor: Actor
+) -> OrderChangeResult:
+    latest = await quotes.latest_version(session, deal.id)
+    assert latest is not None
+    before = await quotes.order_facts(session, deal.id)
+    person = enquiry.BY_HAND if latest.status in _SENT_BACK else None
+    saved = await enquiry.save(session, deps, deal, order, wish, words=words, actor=actor, person=person)
+    text = enquiry.said(saved.changed)
+    deal.order_check = None  # what they were shown is not the order any more
+    await _tell_the_manager(session, deps, deal, saved.order, words=words, actor=actor)
+    follows = latest.kind != "final" and latest.status in WAITING
+    if saved.why is None and (follows or latest.status == "expired"):
+        why = await _into_quotation(
+            session,
+            deps,
+            deal,
+            latest,
+            order=saved.order,
+            wish=wish,
+            before=before,
+            change=text,
+            actor=actor,
+        )
+        view = await view_of(session, deal, await quotes.order_now(session, deps, deal))
+        kind = "revision" if why is None else "person"
+        return OrderChangeResult(kind=kind, text=text, reason=why, changed=saved.changed, order=view)
+    view = await view_of(session, deal, saved.order)
+    kind = "person" if saved.why is not None else "summary" if view.complete else "noted"
+    return OrderChangeResult(kind=kind, text=text, reason=saved.why, changed=saved.changed, order=view)
+
+
+async def _tell_the_manager(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, order: Order, *, words: str, actor: Actor
+) -> None:
+    """The manager is deciding a price: they hear the new quantity in the same request (fix.md 6)."""
+    if order.main is not None and order.main.quoted is not None:
+        ask = enquiry.ask_of(order, None)
+        await change_requests.follow_ask(
+            session, deal, ask, words=words, version=order.version, actor=actor, now=deps.now()
+        )
+
+
+async def _into_quotation(
     session: AsyncSession,
-    version: QuoteVersion,
-    rows: list[_Row],
-    quantities: Mapping[int, Decimal],
-    settled: frozenset[int],
-) -> dict[int, Decimal]:
-    """The quantity our newest price on the main line was made for, when it is more than the quotation says
-    and the buyer said nothing about it here."""
-    main = rows[0][0]
-    if version.status not in ISSUED or main.line_no in quantities or main.line_no in settled:
-        return {}
-    offer = await quotes.newest_offer(session, version)
-    return {main.line_no: offer.quantity} if offer is not None and offer.quantity > main.quantity else {}
-
-
-async def _less_than_offered(
-    session: AsyncSession, version: QuoteVersion, rows: list[_Row], named: Mapping[int, Decimal]
+    deps: CrmDeps,
+    deal: Deal,
+    base: QuoteVersion,
+    *,
+    order: Order,
+    wish: Wish,
+    before: quotes.OrderFacts,
+    change: str,
+    actor: Actor,
 ) -> str | None:
-    """The buyer wants the quantity of the quotation, but our newest price was made for more ("yes, but only
-    100 units" to 140 units at a better price): neither that price nor a plain yes fits, so our salesperson
-    decides (27 Dec: the order was locked at 140)."""
-    main = rows[0][0]
-    if version.status not in ISSUED or named.get(main.line_no) != main.quantity:
-        return None
-    offer = await quotes.newest_offer(session, version)
-    if offer is None or offer.quantity <= main.quantity:
-        return None
-    return f"{_amount(main, main.quantity)}, not the {_amount(main, offer.quantity)} of our last offer"
+    """The quotation that waits for approval says the change too; an expired one is quoted again. Returns why
+    only a person can do it (nothing is written then, and the salesperson gets the request), None when it is
+    done."""
+    moved = wish.product is not None or wish.country is not None
+    try:
+        async with session.begin_nested():
+            if base.status != "expired" and moved:
+                await _followed(session, deps, deal, base, before, actor=actor)
+            else:
+                named = {} if base.status == "expired" else await _by_its_lines(session, base, order, wish)
+                await quotes.revise_for_buyer(
+                    session, deps, deal, base, quantities=named, change=change, actor=actor
+                )
+    except (PricingNeeded, QuantityOutsideTiers) as exc:
+        log.info("order_change.needs_person", why=type(exc).__name__, reason=exc.extra.get("reason"))
+        await session.refresh(deal)  # the refused quotation was undone: read both rows again
+        if order.version is not None:
+            await session.refresh(order.version)
+        # a quantity the list does not cover: the manager hears of it too
+        await quotes.warn_catalogue_gap(session, deps, deal.id, exc, actor)
+    else:
+        waiting = await quotes.latest_version(session, deal.id)
+        if waiting is not None and waiting.status in WAITING:
+            await change_requests.in_version(session, deal, waiting, actor, deps.now())
+            return None
+    why = "the quotation has to be priced again by hand"
+    await change_requests.to_team(session, deps, deal, why, version=order.version, actor=actor)
+    return why
 
 
-async def _priced_from_the_list(
-    session: AsyncSession, deps: CrmDeps, rows: list[_Row], quantities: Mapping[int, Decimal]
-) -> bool:
-    """The price list covers every new quantity, so the revision needs nobody to price it."""
-    for line, snap in rows:
-        quantity = quantities.get(line.line_no)
-        if quantity is None:
+async def _followed(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal: Deal,
+    base: QuoteVersion,
+    before: quotes.OrderFacts,
+    *,
+    actor: Actor,
+) -> None:
+    """Another product or country: every price of the quotation that waits is worked out again."""
+    if await quotes.priced_by_hand(session, base.id):
+        raise PricingNeeded("a person priced this quotation by hand", reason="priced_by_hand")
+    await quotes.follow_order(session, deps, deal, before, actor)
+
+
+async def _by_its_lines(
+    session: AsyncSession, base: QuoteVersion, order: Order, wish: Wish
+) -> dict[int, Decimal]:
+    """The quantities by the lines of the version that waits, in its own units: it may have other lines than
+    the quotation the buyer reads."""
+    lines = [ln for ln, _ in await quotes.tiers_of(session, base.id) if ln.line_type == "product"]
+    out: dict[int, Decimal] = {}
+    for ln in order.lines:
+        if ln.line_no not in wish.quantities or ln.quantity is None:
             continue
-        if snap is None or not await quotes.can_price(session, line, quantity, deps):
-            return False
-    return True
+        there = _same_line(lines, ln.product_id, ln.line_no)
+        if there is None:
+            raise PricingNeeded("this line is not on the quotation that waits", reason="line_not_on_deal")
+        out[there.line_no] = quantity_in_unit(ln.quantity, ln.pieces_per_unit, there.pieces_per_unit)
+    return out
 
 
-async def drop_change(session: AsyncSession, deal_id: uuid.UUID, actor: Actor) -> None:
-    """The buyer said no to the change read back: the quotation stays as it was sent."""
+def _same_line(lines: list[QuoteLine], product_id: uuid.UUID | None, line_no: int | None) -> QuoteLine | None:
+    same = [ln for ln in lines if ln.product_id == product_id]
+    if len(same) == 1:
+        return same[0]
+    return next((ln for ln in same if ln.line_no == line_no), None)
+
+
+async def drop_change(
+    session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor
+) -> OrderView | None:
+    """The buyer keeps the quotation as it was sent: the open changes are taken back everywhere. Returns the
+    order then; None when no change was open (or they said yes to it already: only `change_order` opens
+    that)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    if deal.pending_change is None:
-        return
-    text = str(deal.pending_change.get("text") or "")
-    deal.pending_change = None
-    await _record(
-        session, deal, actor, "deal.change_dropped", f"The buyer keeps the quotation as it is ({text})"
-    )
+    if await locked(session, deal):
+        return None
+    before = await quotes.order_facts(session, deal.id)
+    if await change_requests.drop_changes(session, deps, deal, actor) is None:
+        return None
+    deal.order_check = None
+    await deal_svc.restart_if_waiting(session, await deps.settings.get(session), deal, actor, deps.now())
+    latest = await quotes.latest_version(session, deal.id)
+    if latest is not None and latest.kind != "final" and latest.status in WAITING:
+        await quotes.follow_order(session, deps, deal, before, actor)
+    order = await quotes.order_now(session, deps, deal)
+    await _tell_the_manager(session, deps, deal, order, words="", actor=actor)
+    return await view_of(session, deal, order)
 
 
-async def _note(session: AsyncSession, deal: Deal, wanted: _Wanted, text: str, actor: Actor) -> None:
-    deal.pending_change = wanted.as_json(text)
-    deal.terms_read_back_version_id = None  # terms read back before are no longer what they agree to
-    await _record(
-        session,
-        deal,
-        actor,
-        "deal.change_noted",
-        f"The buyer asks for a change: {text}. The AI asked them to confirm it before revising the quotation",
-    )
-
-
-async def _record(session: AsyncSession, deal: Deal, actor: Actor, action: str, line: str) -> None:
-    await session.flush()
+async def _tell_reopened(session: AsyncSession, deal: Deal, what: str, actor: Actor) -> None:
+    """28 Dec (decision 14): the salesperson was about to approve (or had sent) the final quotation."""
+    owner = await staff.approver_for(session, deal)
+    text = f"{deal.number}: the buyer changed the order after their yes. {what}"
     await record(
         session,
         actor,
-        action,
+        "deal.order_opened_again",
         "deal",
         deal.id,
-        after={"pending_change": deal.pending_change},
-        timeline=Timeline(
-            "order_change", line, deal.id, deal.primary_contact_id, direction="internal", actor_type="system"
+        after={"stage": deal.stage},
+        timeline=Timeline("order_change", text, deal.id, deal.primary_contact_id, direction="internal"),
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
+            deal.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=(staff.staff_contact(owner),),
+                text=text,
+                key=f"order-opened:{deal.id}:{uuid.uuid4()}",
+            ),
         ),
     )
 
 
-async def _apply(
-    session: AsyncSession,
-    deps: CrmDeps,
-    deal: Deal,
-    version: QuoteVersion,
-    wanted: _Wanted,
-    *,
-    text: str,
-    words: str,
-    actor: Actor,
-) -> OrderChangeResult:
-    """The confirmed change, in the one revision that waits for the salesperson (and on the deal). Refused by
-    the price list: nothing is written, and the salesperson gets the card."""
-    try:
-        async with session.begin_nested():
-            revised = await quotes.revise_for_buyer(
-                session,
-                deps,
-                deal,
-                version,
-                quantities=wanted.quantities,
-                needed_by=wanted.needed_by,
-                actor=actor,
-            )
-    except (PricingNeeded, QuantityOutsideTiers) as exc:
-        log.info("order_change.needs_person", why=type(exc).__name__, reason=exc.extra.get("reason"))
-        await session.refresh(deal)
-        await quotes.warn_catalogue_gap(session, deps, deal.id, exc, actor)  # above the list: the manager too
-        return await _person(session, deps, deal, "quantity", words=words, asked=text, actor=actor)
-    deal.pending_change = None
-    deal.terms_read_back_version_id = None
-    await _record(
-        session,
-        deal,
-        actor,
-        "deal.change_confirmed",
-        f"The buyer confirmed the change: {text}. Revised quotation v{revised.version_no} waits for approval",
+def _in_lines(order: Order) -> str:
+    """What is discussed now, without prices; several lines with their numbers, so the AI can say which one
+    the buyer means."""
+    items = "; ".join(
+        (f"{ln.line_no}. " if len(order.lines) > 1 and ln.line_no is not None else "")
+        + f"{ln.amount} of {ln.description}".strip()
+        for ln in order.lines
     )
-    return OrderChangeResult(kind="revision", text=text)
+    if order.needed_by is not None and order.from_buyer:
+        return f"{items}; delivery by {day_words(order.needed_by)}"
+    return items + (f"; delivery: {order.delivery_time}" if order.delivery_time else "")
 
 
-async def _person(
-    session: AsyncSession,
-    deps: CrmDeps,
-    deal: Deal,
-    type: ChangeType,
-    *,
-    words: str,
-    asked: str,
-    actor: Actor,
-) -> OrderChangeResult:
-    """§13: the salesperson gets the card with the buyer's words; the AI promises nothing itself. Terms read
-    back before are no longer what a later "yes" agrees to."""
-    deal.pending_change = None
-    deal.terms_read_back_version_id = None
-    if not words.strip():
-        raise RuleViolation("a change request needs the buyer's words", reason="no_words")
-    field = "quantity" if type == "quantity" else "delivery_time"
-    await change_requests.raise_change_request(
-        session,
-        deps,
-        deal.id,
-        type=type,
-        buyer_text=words,
-        fields=(ChangeField(field=field, requested=asked[:500]),),
-        actor=actor,
+async def revision_waiting(session: AsyncSession, deal: Deal) -> str | None:
+    """For the AI (DealContext.revision_waiting): what the revised quotation that waits for approval says,
+    never its price (§12.2 rule 5). None for a first quotation and for a final one."""
+    if DealStage(deal.stage) not in FALLBACK_STAGES:
+        return None
+    version = await quotes.latest_version(session, deal.id)
+    if version is None or version.status not in WAITING or version.kind == "final":
+        return None
+    lines = [ln for ln, _ in await quotes.tiers_of(session, version.id) if ln.line_type == "product"]
+    items = "; ".join(
+        (f"{ln.line_no}. " if len(lines) > 1 else "")
+        + f"{units_label(ln.quantity, ln.pieces_per_unit, ln.unit)} of {ln.description}"
+        for ln in lines
     )
-    return OrderChangeResult(kind="person", text=asked)
+    return items + (f"; delivery: {version.delivery_time_text}" if version.delivery_time_text else "")

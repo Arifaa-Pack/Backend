@@ -1,5 +1,8 @@
-"""WP-H2 / WP-H3 (live website test, 15 Dec): the chat never stops on a fixed line, and nothing is promised on
-the website before the visitor has said how to reach them."""
+"""What the AI may ask at the end of a reply, and nothing is promised on the website before the visitor has
+said how to reach them (WP-H2, 15 Dec).
+
+28 Dec (Hamthan, fix.md 29): only what the order still needs, also when it was asked before and not answered;
+when nothing is missing, no question at all. Before, every reply ended with one (WP-H3)."""
 
 from __future__ import annotations
 
@@ -10,11 +13,27 @@ from decimal import Decimal
 import pytest
 
 from kx.agents.roles.registry import DefaultPromptStore, Phrase
-from kx.agents.runtime.next_step import channel_chosen, next_question, with_next_question
+from kx.agents.runtime.next_step import (
+    Topic,
+    alike,
+    channel_asked,
+    channel_chosen,
+    detail_of,
+    lately_asked,
+    likeness,
+    needed,
+    once_asked,
+    to_ask,
+    twice_running,
+    with_next_question,
+)
 from kx.agents.testing import make_deal
 from kx.core.contracts import DealContext, DealStage, RequirementView, SiteManifest
 
 PROMPTS = DefaultPromptStore()
+WHERE = "Where should we deliver it (city and country), or will you collect it from our Ajman factory?"
+CITY = "Which city and country should we deliver to?"
+WHEN = "By when do you need it?"
 
 
 def _line(
@@ -25,17 +44,19 @@ def _line(
     terms: str | None = None,
     use: str | None = "restaurant take-away",
     unit: str = "pcs",
+    city: str | None = None,
+    spec: dict[str, object] | None = None,
 ) -> RequirementView:
     return RequirementView(
         requirement_id=uuid.uuid7(),
         product_sku=None,
         product_text=product,
-        spec={},
+        spec=spec or {},
         quantity=Decimal(qty) if qty else None,
         unit=unit,
         application=use,
         delivery_country=country,
-        delivery_city=None,
+        delivery_city=city,
         needed_by=needed_by,
         delivery_terms=terms,  # type: ignore[arg-type]
     )
@@ -48,83 +69,218 @@ def _deal(
     preferred: str | None = None,
     stage: DealStage = DealStage.NEW,
     name: str | None = None,
+    guest: bool = False,
+    agreement: str | None = None,
 ) -> DealContext:
     deal = make_deal(stage)
     contact = deal.contact.model_copy(
-        update={"has_phone": phone, "has_email": email, "preferred_channel": preferred, "name": name}
+        update={
+            "has_phone": phone,
+            "has_email": email,
+            "preferred_channel": preferred,
+            "name": name,
+            "guest": guest,
+        }
     )
-    return deal.model_copy(update={"requirements": lines, "contact": contact})
+    return deal.model_copy(update={"requirements": lines, "contact": contact, "agreement": agreement})
 
 
-def ask(deal: DealContext, channel: str = "web_chat") -> str:
-    return next_question(deal, channel, PROMPTS, "en")
+def asks(deal: DealContext, channel: str = "web_chat", **more: object) -> list[str]:
+    return [n.question for n in needed(deal, channel, PROMPTS, "en", **more)]  # type: ignore[arg-type]
 
 
-def test_the_question_follows_what_the_quotation_still_needs() -> None:
-    """#184 / #238 / #322 (15-16 Dec), 27 Dec: product and quantity; what it is for; the name once; where the
-    quotation goes and that address; the delivery place; then by when, and collect or deliver; then a product
-    that goes with it."""
-    assert ask(_deal()) == "Which of our products are you looking for?"
-    assert ask(_deal(_line())) == "How many units of the 8325 container do you need?"
-    assert ask(_deal(_line("Aluminium Foil 30 cm", unit="kg"))) == (  # 27 Dec: foil in kg, never rolls
-        "How many kg of the Aluminium Foil 30 cm do you need?"
+def details(deal: DealContext, channel: str = "web_chat") -> list[Phrase]:
+    return [n.phrase for n in needed(deal, channel, PROMPTS, "en")]
+
+
+def _complete(**update: object) -> DealContext:
+    """Everything the order needs is known; `update` takes something away."""
+    line = {
+        "qty": "2000",
+        "city": "Dubai",
+        "country": "AE",
+        "needed_by": date(2027, 1, 20),
+        "terms": "deliver",
+    }
+    who = {"phone": True, "name": "Ahmed", "preferred": "whatsapp"}
+    given = {k: update.pop(k) for k in list(update) if k in line}
+    return _deal(_line(**{**line, **given}), **{**who, **update})  # type: ignore[arg-type]
+
+
+def test_what_the_order_still_needs_in_the_order_a_salesperson_asks() -> None:
+    """#184 / #238 / 27 Dec: product and quantity; the name; where the quotation goes; where to deliver, or
+    that they collect it, in one question (fix.md 42); by when."""
+    assert details(_deal()) == [Phrase.NEXT_PRODUCT]  # nothing else before we know what they want
+    assert asks(_deal(_line())) == [
+        "How many units of the 8325 container do you need?",
+        "May I have your name?",
+        "How would you like to receive the quotation: WhatsApp, email or Telegram?",
+        WHERE,
+        WHEN,
+    ]
+    foil = _deal(_line("Aluminium Foil 30 cm", unit="kg"))  # 27 Dec: foil in kg, never rolls
+    assert asks(foil)[0] == "How many kg of the Aluminium Foil 30 cm do you need?"
+    # what it is for is no question of ours any more: it helps only while a product is being chosen
+    assert details(_deal(_line(qty="2000", use=None)))[0] is Phrase.NEXT_NAME
+
+
+def test_when_nothing_is_missing_nothing_is_asked() -> None:
+    """fix.md 29: "If nothing is missing, ask nothing." No other packaging, no "anything else?"."""
+    assert asks(_complete()) == []
+    assert asks(_complete(), channel="email") == []
+    collects = _complete(city=None, country=None, terms="collect")
+    assert asks(collects) == []  # who collects needs no city
+    line = with_next_question("Let me check that for you.", _complete(), "web_chat", PROMPTS, "en")
+    assert line == "Let me check that for you."
+
+
+@pytest.mark.parametrize("stage", [DealStage.QUOTATION, DealStage.NEGOTIATION])
+def test_once_we_quoted_only_the_order_itself_is_asked_about(stage: DealStage) -> None:
+    open_ = _deal(_line(qty="2000"), stage=stage)  # no name, no channel: our quotation went out all the same
+    assert details(open_) == [Phrase.NEXT_DELIVERY, Phrase.NEXT_NEEDED_BY]
+    agreed = open_.model_copy(update={"agreement": "locked"})
+    assert details(agreed) == []  # the order is our salesperson's
+    assert details(open_.model_copy(update={"stage": DealStage.WON})) == []
+
+
+@pytest.mark.parametrize(
+    ("preferred", "phone", "email", "first"),
+    [
+        ("whatsapp", False, True, "What is your WhatsApp number, so we can send the quotation there?"),
+        ("email", True, False, "What is your email address, so we can send the quotation there?"),
+    ],
+)
+def test_the_address_of_the_channel_they_just_chose_comes_first(
+    preferred: str, phone: bool, email: bool, first: str
+) -> None:
+    """fix.md 46: "send it by email" is followed by the email address, before the quantity."""
+    deal = _deal(_line(), preferred=preferred, phone=phone, email=email, name="Ahmed")
+    assert asks(deal)[0] == first
+    assert asks(_deal(preferred=preferred, phone=phone, email=email))[0] == first  # even with no product yet
+
+
+def test_a_telegram_buyer_is_asked_for_a_phone_or_an_email_after_the_name() -> None:
+    """fix.md 45: a Telegram chat alone gives our team no way to call or write."""
+    contact = "What is your phone number or email, so our team can reach you about the quotation?"
+    deal = _complete(preferred="telegram", phone=False, name=None)
+    assert asks(deal, channel="telegram") == ["May I have your name?", contact]
+    assert asks(_complete(preferred="telegram", phone=False, email=True), channel="telegram") == []
+
+
+def test_a_guest_is_on_record_and_never_asked_who_they_are() -> None:
+    """28 Dec (fix.md 3): a website chat on a saved buyer's enquiry."""
+    guest = _deal(_line(qty="2000"), guest=True)
+    assert details(guest) == [Phrase.NEXT_DELIVERY, Phrase.NEXT_NEEDED_BY]
+
+
+@pytest.mark.parametrize(
+    ("city", "country", "terms", "asked"),
+    [
+        (None, None, None, Phrase.NEXT_DELIVERY),  # "where to, or will you collect it", in one question
+        (None, "IN", None, Phrase.NEXT_CITY),
+        (None, None, "deliver", Phrase.NEXT_CITY),
+        ("Salem", "IN", None, None),  # a city means that we deliver there
+        ("Ajman", "AE", None, Phrase.NEXT_AJMAN),  # our factory is there too
+        ("Ajman", "AE", "deliver", None),
+        (None, None, "collect", None),
+    ],
+)
+def test_the_one_question_about_the_delivery(
+    city: str | None, country: str | None, terms: str | None, asked: Phrase | None
+) -> None:
+    """fix.md 42: "deliver, or collect?" came after the buyer had named the city."""
+    assert details(_complete(city=city, country=country, terms=terms)) == ([asked] if asked else [])
+
+
+def test_a_quantity_in_cartons_that_waits_for_its_item_is_no_missing_quantity() -> None:
+    waits = _complete(qty=None)
+    assert details(waits) == [Phrase.NEXT_QUANTITY]
+    line = waits.requirements[0].model_copy(update={"spec": {"cartons_pending": "5"}})
+    assert details(waits.model_copy(update={"requirements": (line,)})) == []
+
+
+def test_what_we_ask_only_once_in_a_conversation() -> None:
+    """#298 (16 Dec): the email for documents, on WhatsApp and Telegram, after the summary; what "Ajman"
+    means (fix.md 42)."""
+    quoted = _complete(stage=DealStage.QUOTATION)
+    email = "Could you also share your email address, so we can send you documents by email too?"
+    assert asks(quoted, channel="whatsapp") == [email]
+    assert asks(quoted) == asks(_complete(), channel="whatsapp") == []  # never on the website, nor before
+    once = once_asked(["Thank you, Ahmed! " + email], PROMPTS, "en")
+    assert once == {Phrase.NEXT_EMAIL_DOCUMENTS} and asks(quoted, channel="whatsapp", asked_once=once) == []
+    ajman = "Will you collect it from our factory in Ajman, or should we deliver it to you in Ajman?"
+    assert once_asked([f"Noted. {ajman}"], PROMPTS, "en") == {Phrase.NEXT_AJMAN}
+    assert once_asked(["Would you like it on WhatsApp or by email?"], PROMPTS, "en") == frozenset()
+
+
+def test_the_product_they_look_at_counts_until_one_is_saved() -> None:
+    topic = Topic("Aluminium Foil (30 cm)", by_weight=True)
+    assert asks(_deal(), topic=topic)[0] == "How many kg of the Aluminium Foil (30 cm) do you need?"
+    assert asks(_deal(_line()), topic=topic)[0] == "How many units of the 8325 container do you need?"
+
+
+# ------------------------------------------------------------------ asked before
+def test_a_missing_detail_is_asked_again_but_never_in_three_replies_in_a_row() -> None:
+    """Hamthan, 28 Dec: "ask only for something still missing that the order needs, even if it was asked before
+    and not answered". What was not asked lately comes first."""
+    open_ = needed(
+        _deal(_line(qty="2000"), phone=True, name="Ahmed", preferred="whatsapp"), "whatsapp", PROMPTS, "en"
     )
-    assert ask(_deal(_line(qty="2000", use=None))).startswith("What will you be using the 8325 container for")
-    sized = _line(qty="2000")
-    assert ask(_deal(sized)) == "May I have your name?"  # 27 Dec: before the phone or email
-    who = "Ahmed"
-    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, email=True, name=who))
-    assert "email address" in ask(_deal(sized, preferred="email", name=who))  # the chosen channel's address
-    # 19 Dec (Hamthan): writing on WhatsApp is no choice either; the buyer is asked once, then their words count
-    assert "WhatsApp, email or Telegram" in ask(_deal(sized, phone=True, name=who), channel="whatsapp")
-    assert ask(_deal(sized, phone=True, preferred="whatsapp"), channel="whatsapp") == "May I have your name?"
-    named = {"email": True, "preferred": "email", "name": "Ahmed"}
-    assert "Which city" in ask(_deal(sized, **named))  # type: ignore[arg-type]
-    placed = _line(qty="2000", country="AE")
-    assert ask(_deal(placed, **named)) == "By when do you need it?"  # type: ignore[arg-type]
-    dated = _line(qty="2000", country="AE", needed_by=date(2027, 1, 20))
-    assert "collect it from our Ajman factory" in ask(_deal(dated, **named))  # type: ignore[arg-type]
-    done = _line(qty="2000", country="AE", needed_by=date(2027, 1, 20), terms="collect")
-    assert ask(_deal(done, **named)) == (  # type: ignore[arg-type]
-        "Which other packaging do you use along with the 8325 container, so I can suggest a good match?"
+    assert [n.question for n in open_] == [WHERE, WHEN]
+    assert to_ask(open_, ()) == open_[0]
+    assert to_ask(open_, (WHERE,)) == open_[1]
+    assert to_ask(open_, (WHERE, WHEN)) == open_[0]  # both asked and still open: again
+    said = ["Noted.", f"Sure. {WHERE}", "And which city should we deliver to?"]
+    assert twice_running(said) == ("And which city should we deliver to?",)
+    assert to_ask(open_, lately_asked(said), twice_running(said)) == open_[1]
+    assert to_ask(open_[:1], lately_asked(said), twice_running(said)) is None  # rather nothing than nagging
+
+
+def test_the_questions_of_our_last_three_replies_are_known() -> None:
+    which = "Which container size would you like?"
+    said = ["Hello! What do you need?", f"Sure. {which}", "Noted.", "We do both. By when? And where to?"]
+    assert lately_asked(said) == (which, "By when?", "And where to?")
+    assert channel_asked(["Would you like it on WhatsApp or by email?"])
+    assert not channel_asked(["We are on WhatsApp and email.", "Is this your WhatsApp number?"])
+
+
+def test_two_questions_are_alike_by_their_words_or_by_what_they_ask_for() -> None:
+    which = "Which container size would you like?"
+    assert likeness(which, "Which container size would you like") == 1.0
+    assert likeness(which, WHEN) < 0.4
+    assert (
+        likeness(
+            "\u60a8\u9700\u8981\u591a\u5c11\u4e2a\uff1f", "\u60a8\u9700\u8981\u591a\u5c11\u4e2a\u5462\uff1f"
+        )
+        > 0.8
     )
+    assert alike("What date would suit you for the delivery?", WHEN)
+    assert not alike(which, WHEN)
 
 
-def test_a_detail_asked_once_is_not_asked_again() -> None:
-    """#183 (15 Dec): each detail at most once in a conversation; the next missing one comes instead."""
-    deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed", preferred="whatsapp")
-    assert next_question(deal, "whatsapp", PROMPTS, "en") == "By when do you need it?"
-    later = next_question(deal, "whatsapp", PROMPTS, "en", asked={"needed_by"})
-    assert "collect it from our Ajman factory" in later
-    # 19 Dec: on a chat the channel question too comes once (the chat still reaches the buyer); the website
-    # asks again while it has nowhere to send the quotation
-    open_ = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed")
-    assert next_question(open_, "telegram", PROMPTS, "en", asked={"channel"}) == "By when do you need it?"
-    assert "WhatsApp, email or Telegram" in next_question(open_, "web_chat", PROMPTS, "en", asked={"channel"})
-
-
-def test_a_detail_our_earlier_reply_asked_counts_as_asked() -> None:
-    """#183: our own earlier replies tell which details were asked (never the buyer's words)."""
-    from kx.agents.runtime.next_step import asked_details
-
-    earlier = ["Thanks, Ahmed! By when do you need it?", "Great, the 8325 it is."]
-    assert asked_details(earlier, PROMPTS, "en") == {"needed_by"}
-    use = "Good choice! " + PROMPTS.phrase(Phrase.NEXT_USE, "en").format(product="8325 container")
-    assert asked_details([use], PROMPTS, "en") == {"use"}  # 27 Dec: once, whatever the product is called
-    assert asked_details([], PROMPTS, "en") == frozenset()
-
-
-def test_on_whatsapp_a_missing_email_is_asked_once_after_the_summary() -> None:
-    """#298 (16 Dec): with the reason, once, after the Requirement Summary went out; never on the website."""
-    deal = _deal(_line(qty="2000", country="AE"), phone=True, name="Ahmed", stage=DealStage.QUOTATION)
-    assert "send you documents by email" in next_question(deal, "whatsapp", PROMPTS, "en")
-    assert next_question(deal, "whatsapp", PROMPTS, "en", asked={"email"}).startswith("Which other packaging")
-
-
-def test_after_a_quote_it_asks_about_their_use_and_what_goes_with_it() -> None:
-    deal = _deal(_line(), stage=DealStage.NEGOTIATION)
-    assert ask(deal).startswith("Which other packaging")  # 27 Dec: never "anything else about the 8325?"
-    assert ask(_deal(_line(use=None), stage=DealStage.NEGOTIATION)).startswith("What will you be using")
+@pytest.mark.parametrize(
+    ("question", "detail"),
+    [
+        ("And where should we ship the containers to?", Phrase.NEXT_DELIVERY),
+        ("Which city is it for?", Phrase.NEXT_DELIVERY),
+        ("Will you collect them from our factory?", Phrase.NEXT_DELIVERY),
+        ("What date do you have in mind?", Phrase.NEXT_NEEDED_BY),
+        ("When would you like to receive the order?", Phrase.NEXT_NEEDED_BY),
+        ("How many of them would you like?", Phrase.NEXT_QUANTITY),
+        ("How many do you use in a day?", None),  # their use is no order quantity (fix.md 7)
+        ("Shall I send it on WhatsApp or by email?", Phrase.NEXT_CHANNEL),
+        ("What is your mobile number or email?", Phrase.NEXT_CONTACT),
+        ("Could I have your email?", Phrase.NEXT_EMAIL),
+        ("And may I know your name?", Phrase.NEXT_NAME),
+        (
+            "\u0645\u062a\u0649 \u062a\u062d\u062a\u0627\u062c \u0627\u0644\u0637\u0644\u0628\u061f",
+            Phrase.NEXT_NEEDED_BY,
+        ),
+        ("Do you need all 4 pots on that day, or in batches?", None),
+    ],
+)
+def test_what_one_of_our_own_questions_asks_for(question: str, detail: Phrase | None) -> None:
+    assert detail_of(question) is detail
 
 
 @pytest.mark.parametrize(
@@ -143,11 +299,11 @@ def test_a_channel_counts_only_when_chosen_and_reachable(
     assert channel_chosen(_deal(phone=phone, email=email, preferred=preferred)) is chosen
 
 
-def test_the_safe_reply_never_stands_alone() -> None:
+def test_a_fixed_line_is_followed_by_what_the_order_still_needs() -> None:
     line = with_next_question("Let me check that for you.", _deal(_line()), "web_chat", PROMPTS, "en")
     assert line == "Let me check that for you. How many units of the 8325 container do you need?"
-    arabic = next_question(_deal(), "web_chat", PROMPTS, "ar")
-    assert arabic.endswith("؟")
+    arabic = needed(_deal(), "web_chat", PROMPTS, "ar")[0].question
+    assert arabic.endswith("\u061f")
 
 
 def test_the_buyers_own_words_go_with_a_channel_choice() -> None:

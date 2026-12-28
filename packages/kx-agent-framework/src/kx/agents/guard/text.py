@@ -15,10 +15,8 @@ from collections.abc import Callable, Mapping
 from decimal import Decimal
 from typing import Final
 
-from kx.core.visible_text import EMOJI
+from kx.core.visible_text import EMOJI, pieces
 
-# a sentence and the space / line break after it (kept, so the pieces join back exactly)
-_PIECE: Final = re.compile(r".+?(?:[.!?؟。](?=\s)|\n|$)\s*", re.DOTALL)
 CONFIRM_LINES: Final[set[str]] = set()  # every guard's confirm lines, in every language (filled at import)
 # 26 Dec (live test: "I also need to correct myself ...", about a sentence the buyer never saw): the model
 # reads "your last answer" as its earlier message, so each guard's note says which text it means
@@ -28,22 +26,15 @@ UNSEEN_DRAFT: Final = (
 )
 
 
-def pieces(text: str) -> list[str]:
-    """`text` in sentence pieces, each with the whitespace that follows it: "".join(pieces(t)) == t."""
-    return [m.group(0) for m in _PIECE.finditer(text) if m.group(0)]
-
-
-def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str, *, add_confirm: bool = True) -> str:
+def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str) -> str:
     """The reply without the sentences `bad` flags, then one confirm line (none if the reply has one already),
-    placed before a closing question. `add_confirm=False` (WP-H3, 15 Dec): the buyer did not ask about what
-    was dropped, so the reply simply goes without it; "Our team will confirm the certificates ..." after a
-    question about foil sizes read as the AI passing the buyer to the sales team. The confirm line still
-    stands alone when nothing else is left."""
+    placed before a closing question. Whether the buyer asked about it at all is read once at the end of the
+    turn (`AgentService._ask_team`): "Our team will confirm the certificates ..." after a question about foil
+    sizes read as the AI passing the buyer to the sales team (WP-H3), and a word list on the buyer's message
+    took "per day 5kg" for a question (28 Dec, fix.md 7)."""
     kept = [p for p in pieces(text) if p.strip() and not bad(p)]
     if not kept:
         return confirm
-    if not add_confirm:
-        return "".join(kept).strip()
     if any(line in "".join(kept) for line in CONFIRM_LINES | {confirm}):
         return "".join(kept).strip()
     if kept[-1].strip().endswith(("?", "؟")):  # the reply still ends with its question
@@ -52,6 +43,15 @@ def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str, *, add_c
         return f"{f'{head}{sep}' if head else ''}{confirm}{sep}{kept[-1].strip()}"
     sep = "\n" if "\n" in "".join(kept).strip() else " "
     return f"{''.join(kept).rstrip()}{sep}{confirm}"
+
+
+def before_the_question(text: str, line: str) -> str:
+    """`line` after the reply, or before the question it ends with."""
+    parts = [p for p in pieces(text) if p.strip()]
+    if not parts or not parts[-1].strip().endswith(("?", "\u061f", "\uff1f")):
+        return f"{text.rstrip()} {line}".strip()
+    head = "".join(parts[:-1]).rstrip()
+    return " ".join(p for p in (head, line, parts[-1].strip()) if p)
 
 
 # 27 Dec (live test: 'The buyer just said "yes" to our question ... so I should write only ...' reached the
@@ -129,14 +129,20 @@ def foil_in_kg(text: str, weights: Mapping[Decimal, Decimal]) -> str:
     return _ROLLS_SAID.sub(said, text) if weights else text
 
 
+_CALENDARS: Final = frozenset({"\U0001f4c5", "\U0001f4c6", "\U0001f5d3"})
+
+
 def few_emojis(text: str, channel: str) -> str:
     """The reply with its first two emojis only (none on email): the model is asked for one or two; weaker
-    models sprinkle them. The spacing an emoji leaves behind is tidied."""
+    models sprinkle them. 28 Dec (fix.md 31): never a calendar, which shows a day of its own ("17" beside
+    "next Saturday"). The spacing an emoji leaves behind is tidied."""
     keep = 0 if channel == "email" else MAX_EMOJIS
     seen = 0
 
     def cut(match: re.Match[str]) -> str:
         nonlocal seen
+        if match.group(0)[0] in _CALENDARS:
+            return ""
         seen += 1
         return match.group(0) if seen <= keep else ""
 

@@ -83,8 +83,7 @@ _define(
     "ai",
     "Our sales team is reviewing your special price request. They will get back to you as soon as possible.",
     "The buyer insists below the minimum: an open request; the AI keeps the chat going (§12.2 rule 4, #101, "
-    "#113; 2 Dec: 'as soon as possible'). The fixed sentence only: the AI writes the follow-up question "
-    "(#150, 16 Dec), never a sample or a lid on its own.",
+    "#113; 2 Dec: 'as soon as possible'). The fixed sentence only.",
     ar="يقوم فريق المبيعات لدينا بمراجعة طلب السعر الخاص بك، وسيعودون إليك في أقرب وقت ممكن.",
 )
 _define(
@@ -97,9 +96,8 @@ _define(
     "ai.safe_reply",
     "ai",
     "Let me check that for you.",
-    "When the AI cannot answer (all models down, repeated failure). Always followed by one of the next-step "
-    "questions below, so the chat never stops on it (WP-H3, 15 Dec: 'Let me check with our sales team.' "
-    "alone ended the conversation).",
+    "When the AI cannot answer (all models down, repeated failure). One of the next-step questions below "
+    "follows when the order still needs something (28 Dec).",
     ar="دعني أتحقق من ذلك لك.",
 )
 _define(
@@ -135,13 +133,265 @@ _define(
     "buyer still gets an answer and the deal never goes to the team for a price inside our range.",
     ar="هل نمضي قدماً بهذا السعر؟",
 )
+# 28 Dec (Hamthan, fix.md 28, 37): the summary of the order. "One fixed summary layout, filled by the system.
+# The AI writes only the friendly first line": these are sent when the AI's own is missing or wrong
+_NAME: Final = (
+    " {name} = a comma and the buyer's name, or nothing while we do not know it, so write no space before it."
+)
+_ORDER_ROW: Final = (
+    "28 Dec: one row of the order summary the buyer confirms. The system fills it from the saved deal; the "
+    "AI never writes it."
+)
 _define(
-    "ai.terms_confirm",
+    "ai.order_first",
     "ai",
-    "Wonderful, that works for us! Just to confirm: {terms}. Is that all correct?",
-    "27 Dec: the read-back of the agreed terms in fixed words, when the price guard refused the AI's own "
-    "twice. {terms} = the CRM's product, quantity, unit price, total and delivery.",
-    ar="رائع، هذا مناسب لنا! للتأكيد فقط: {terms}. هل كل ذلك صحيح؟",
+    "Here is what I have for your quotation{name}:",
+    "28 Dec: above the summary before the first quotation (no price in it)." + _NAME,
+    ar="هذا ما لديّ لعرض السعر الخاص بك{name}:",
+    hi="आपके कोटेशन के लिए मेरे पास यह जानकारी है{name}:",
+    ta="உங்கள் விலைப்புள்ளிக்கு என்னிடம் உள்ள விவரங்கள்{name}:",
+    zh="以下是我为您的报价整理的信息{name}\uff1a",
+    si="ඔබගේ මිල ගණන් සඳහා මා සතුව ඇති විස්තර{name}:",
+)
+_define(
+    "ai.order_agreed",
+    "ai",
+    "Great{name}! Here are the agreed terms:",
+    "28 Dec: above the summary when the buyer agrees to our price or asks for the final quotation." + _NAME,
+    ar="رائع{name}! هذه هي الشروط المتفق عليها:",
+    hi="बहुत बढ़िया{name}! ये रहीं तय हुई शर्तें:",
+    ta="அருமை{name}! ஒப்புக்கொண்ட விதிமுறைகள் இதோ:",
+    zh="太好了{name}\uff01以下是双方商定的条款\uff1a",
+    si="නියමයි{name}! එකඟ වූ කොන්දේසි මෙන්න:",
+)
+_define(
+    "ai.order_changed",
+    "ai",
+    "Done{name}! I changed {changes}. Here are the updated terms:",
+    '28 Dec: above the summary after the buyer changed something. {changes} = what is new, for example "the '
+    'quantity from 2 to 3 units and the delivery date to 10 January 2027".' + _NAME,
+    ar="تم{name}! لقد غيّرت {changes}. هذه هي الشروط المحدّثة:",
+    hi="हो गया{name}! मैंने यह बदल दिया है: {changes}। ये रहीं नई शर्तें:",
+    ta="முடிந்தது{name}! நான் மாற்றியது: {changes}. புதுப்பிக்கப்பட்ட விதிமுறைகள் இதோ:",
+    zh="好的{name}\uff01我已更改\uff1a{changes}。以下是更新后的条款\uff1a",
+    si="හරි{name}! මම වෙනස් කළේ: {changes}. යාවත්කාලීන කොන්දේසි මෙන්න:",
+)
+_define(
+    "ai.order_kept",
+    "ai",
+    "Of course{name}, we keep the quotation as it was sent. Here are the terms:",
+    "28 Dec: above the summary when the buyer takes a change back." + _NAME,
+    ar="بالتأكيد{name}، نُبقي عرض السعر كما أُرسل. هذه هي الشروط:",
+    hi="ज़रूर{name}, हम कोटेशन वैसा ही रखते हैं जैसा भेजा गया था। ये रहीं शर्तें:",
+    ta="நிச்சயமாக{name}, அனுப்பிய விலைப்புள்ளியை அப்படியே வைத்துக்கொள்கிறோம். விதிமுறைகள் இதோ:",
+    zh="当然{name}\uff0c我们保持已发送的报价不变。条款如下\uff1a",
+    si="නිසැකවම{name}, අපි යැවූ මිල ගණන් එලෙසම තබමු. කොන්දේසි මෙන්න:",
+)
+_define(
+    "ai.order_now",
+    "ai",
+    "Here is your order as it stands now{name}:",
+    "28 Dec (fix.md 37): above the overview when the buyer asks for one: the system fills it from the saved "
+    "deal." + _NAME,
+    ar="هذا هو طلبك كما هو الآن{name}:",
+    hi="आपका ऑर्डर अभी इस तरह है{name}:",
+    ta="உங்கள் ஆர்டர் இப்போது இப்படி உள்ளது{name}:",
+    zh="您的订单目前如下{name}\uff1a",
+    si="ඔබගේ ඇණවුම දැනට මෙසේය{name}:",
+)
+_define(
+    "ai.order_price",
+    "ai",
+    "Unit price: {price}",
+    _ORDER_ROW + ' {price} = for example "AED 21.00 per unit of 100 pcs".',
+    ar="سعر الوحدة: {price}",
+    hi="यूनिट मूल्य: {price}",
+    ta="அலகு விலை: {price}",
+    zh="单价\uff1a{price}",
+    si="ඒකක මිල: {price}",
+)
+_define(
+    "ai.order_freight",
+    "ai",
+    "Freight: {amount}",
+    _ORDER_ROW + " Only when the quotation has its own freight line.",
+    ar="الشحن: {amount}",
+    hi="मालभाड़ा: {amount}",
+    ta="சரக்குக் கட்டணம்: {amount}",
+    zh="运费\uff1a{amount}",
+    si="ප්‍රවාහන ගාස්තුව: {amount}",
+)
+_define(
+    "ai.order_total",
+    "ai",
+    "Total before VAT: {amount}",
+    _ORDER_ROW,
+    ar="الإجمالي قبل ضريبة القيمة المضافة: {amount}",
+    hi="VAT से पहले कुल: {amount}",
+    ta="VAT-க்கு முன் மொத்தம்: {amount}",
+    zh="不含增值税总价\uff1a{amount}",
+    si="VAT රහිත මුළු මුදල: {amount}",
+)
+_define(
+    "ai.order_delivery_by",
+    "ai",
+    "Delivery by {date}",
+    _ORDER_ROW + " The delivery date of the quotation.",
+    ar="التسليم بحلول {date}",
+    hi="डिलीवरी {date} तक",
+    ta="டெலிவரி: {date}-க்குள்",
+    zh="{date} 前交货",
+    si="{date} වන විට බෙදාහැරීම",
+)
+_define(
+    "ai.order_delivery_time",
+    "ai",
+    "Delivery: {time}",
+    _ORDER_ROW + " {time} = the delivery time in our salesperson's own words.",
+    ar="التسليم: {time}",
+    hi="डिलीवरी: {time}",
+    ta="டெலிவரி: {time}",
+    zh="交货\uff1a{time}",
+    si="බෙදාහැරීම: {time}",
+)
+_define(
+    "ai.order_delivery_to",
+    "ai",
+    "Delivery to: {place}",
+    _ORDER_ROW,
+    ar="التسليم إلى: {place}",
+    hi="डिलीवरी का स्थान: {place}",
+    ta="டெலிவரி இடம்: {place}",
+    zh="交货地点\uff1a{place}",
+    si="බෙදාහරින ස්ථානය: {place}",
+)
+_define(
+    "ai.order_needed_by",
+    "ai",
+    "Needed by: {date}",
+    _ORDER_ROW + " Before the first quotation: the date the buyer needs the order.",
+    ar="مطلوب بحلول: {date}",
+    hi="कब तक चाहिए: {date}",
+    ta="தேவைப்படும் தேதி: {date}",
+    zh="需要日期\uff1a{date}",
+    si="අවශ්‍ය දිනය: {date}",
+)
+_define(
+    "ai.order_collect",
+    "ai",
+    "You collect the order from our Ajman factory.",
+    _ORDER_ROW + " Only when the buyer said they collect it.",
+    ar="تستلم الطلب من مصنعنا في عجمان.",
+    hi="आप ऑर्डर हमारी अजमान फ़ैक्टरी से लेंगे।",
+    ta="ஆர்டரை எங்கள் அஜ்மான் தொழிற்சாலையிலிருந்து நீங்கள் பெற்றுக்கொள்வீர்கள்.",
+    zh="您到我们的阿治曼工厂自提。",
+    si="ඔබ ඇණවුම අපගේ අජ්මාන් කර්මාන්ත ශාලාවෙන් ලබා ගනී.",
+)
+_define(
+    "ai.order_exw",
+    "ai",
+    "Price ex-works our Ajman factory (EXW).",
+    _ORDER_ROW + " The price terms of an EXW quotation.",
+    ar="السعر تسليم مصنعنا في عجمان (EXW).",
+    hi="मूल्य हमारी अजमान फ़ैक्टरी से एक्स-वर्क्स (EXW) है।",
+    ta="விலை எங்கள் அஜ்மான் தொழிற்சாலையிலிருந்து ex-works (EXW).",
+    zh="价格为阿治曼工厂交货价 (EXW)。",
+    si="මිල අපගේ අජ්මාන් කර්මාන්ත ශාලාවෙන් ex-works (EXW) වේ.",
+)
+_define(
+    "ai.order_delivery_separate",
+    "ai",
+    "Delivery to {place} is arranged and quoted separately by our salesperson.",
+    _ORDER_ROW + " After the EXW sentence, when we deliver and the quotation has no freight line: the AI "
+    "never gives a freight price.",
+    ar="يرتّب مندوب المبيعات لدينا التسليم إلى {place} ويقدّم سعره بشكل منفصل.",
+    hi="{place} तक डिलीवरी की व्यवस्था और उसका मूल्य हमारे सेल्सपर्सन अलग से देंगे।",
+    ta="{place}-க்கான டெலிவரியை எங்கள் விற்பனையாளர் தனியாக ஏற்பாடு செய்து விலை தருவார்.",
+    zh="送货至 {place} 由我们的销售人员另行安排并单独报价。",
+    si="{place} වෙත බෙදාහැරීම අපගේ අලෙවි නියෝජිතයා විසින් වෙනම සකසා මිල කරනු ඇත.",
+)
+_define(
+    "ai.order_terms",
+    "ai",
+    "Price terms: {incoterm}",
+    _ORDER_ROW + " {incoterm} = the Incoterm of a quotation that is not EXW, for example CIF.",
+    ar="شروط السعر: {incoterm}",
+    hi="मूल्य शर्तें: {incoterm}",
+    ta="விலை விதிமுறைகள்: {incoterm}",
+    zh="价格条款\uff1a{incoterm}",
+    si="මිල කොන්දේසි: {incoterm}",
+)
+_define(
+    "ai.order_waiting",
+    "ai",
+    "Waiting for our team: {what}",
+    _ORDER_ROW + ' In the overview: what our team decides first, for example "delivery place: Murzuk, '
+    'Qatar".',
+    ar="بانتظار فريقنا: {what}",
+    hi="हमारी टीम के पास लंबित: {what}",
+    ta="எங்கள் குழுவின் பதிலுக்காகக் காத்திருப்பது: {what}",
+    zh="等待我们团队处理\uff1a{what}",
+    si="අපගේ කණ්ඩායමෙන් බලාපොරොත්තුවෙන්: {what}",
+)
+_define(
+    "ai.order_question_first",
+    "ai",
+    "Is everything correct, so our team can prepare your quotation?",
+    "28 Dec: under the summary before the first quotation. Asked again at most twice, with other replies in "
+    'between; the quotation is prepared without the answer too, marked "not confirmed by the buyer".',
+    ar="هل كل شيء صحيح، ليتمكن فريقنا من إعداد عرض السعر؟",
+    hi="क्या सब कुछ सही है, ताकि हमारी टीम आपका कोटेशन तैयार कर सके?",
+    ta="எங்கள் குழு உங்கள் விலைப்புள்ளியைத் தயாரிக்க, எல்லாம் சரியா?",
+    zh="以上信息都正确吗\uff0c以便我们的团队为您准备报价\uff1f",
+    si="අපගේ කණ්ඩායමට ඔබගේ මිල ගණන් සකස් කිරීමට සියල්ල නිවැරදිද?",
+)
+_define(
+    "ai.order_question",
+    "ai",
+    "Can you confirm these terms with a clear yes, so I can get your final quotation ready?",
+    "28 Dec: under the summary before the final quotation. Only a clear yes to this summary makes it.",
+    ar="هل يمكنك تأكيد هذه الشروط بكلمة نعم واضحة، لأجهّز لك عرض السعر النهائي؟",
+    hi="क्या आप साफ़ 'हाँ' कहकर इन शर्तों की पुष्टि कर सकते हैं, ताकि मैं आपका अंतिम कोटेशन तैयार करवा सकूँ?",
+    ta="உங்கள் இறுதி விலைப்புள்ளியைத் தயார் செய்ய, இந்த விதிமுறைகளை தெளிவான 'ஆம்' மூலம் உறுதிப்படுத்த முடியுமா?",
+    zh="您能明确回复\u201c是\u201d来确认这些条款吗\uff0c以便我为您准备最终报价\uff1f",
+    si="ඔබගේ අවසාන මිල ගණන් සූදානම් කිරීමට, මෙම කොන්දේසි පැහැදිලි 'ඔව්' යන්නෙන් තහවුරු කළ හැකිද?",
+)
+_define(
+    "ai.order_confirmed",
+    "ai",
+    "Thank you{name}! Your final quotation for {items} is being prepared, and {salesperson} will send it to "
+    "you shortly. Your enquiry reference ID is {reference}.",
+    "28 Dec: after the buyer's clear yes. No question follows. {items} = the products, {salesperson} = for "
+    'example "Riz from our sales team", {reference} = the deal number.' + _NAME,
+    ar="شكراً لك{name}! يجري إعداد عرض السعر النهائي لـ {items}، وسيرسله إليك {salesperson} قريباً. رقم مرجع "
+    "استفسارك هو {reference}.",
+    hi="धन्यवाद{name}! {items} का आपका अंतिम कोटेशन तैयार किया जा रहा है, और {salesperson} इसे जल्द ही आपको भेजेंगे। "
+    "आपकी इन्क्वायरी रेफ़रेंस आईडी {reference} है।",
+    ta="நன்றி{name}! {items}-க்கான உங்கள் இறுதி விலைப்புள்ளி தயாராகிறது; {salesperson} விரைவில் அதை உங்களுக்கு "
+    "அனுப்புவார். உங்கள் விசாரணைக் குறிப்பு எண் {reference}.",
+    zh="谢谢您{name}\uff01{items} 的最终报价正在准备中\uff0c{salesperson} 会尽快发给您。您的询价参考编号是 "
+    "{reference}。",
+    si="ස්තූතියි{name}! {items} සඳහා ඔබගේ අවසාන මිල ගණන් සකස් වෙමින් පවතී; {salesperson} එය ඉක්මනින් ඔබට එවනු "
+    "ඇත. ඔබගේ විමසුම් යොමු අංකය {reference} වේ.",
+)
+_define(
+    "ai.price_asked",
+    "ai",
+    "You asked for {asked}, and our price for that is {quoted}. Our team is checking your price now and will "
+    "get back to you as soon as possible.",
+    "28 Dec (fix.md 16): the buyer's price is below our range and a person decides: both prices are named, "
+    "so the buyer sees that we understood. {asked} = their price and quantity, {quoted} = our price for that "
+    "quantity.",
+    ar="طلبت {asked}، وسعرنا لذلك هو {quoted}. يراجع فريقنا السعر الذي طلبته الآن وسيعود إليك في أقرب وقت "
+    "ممكن.",
+    hi="आपने {asked} माँगा है, और इसके लिए हमारा मूल्य {quoted} है। हमारी टीम अभी आपका मूल्य देख रही है और जल्द से "
+    "जल्द आपको बताएगी।",
+    ta="நீங்கள் {asked} கேட்டீர்கள்; அதற்கான எங்கள் விலை {quoted}. எங்கள் குழு இப்போது உங்கள் விலையைப் "
+    "பரிசீலிக்கிறது; கூடிய விரைவில் பதிலளிப்பார்கள்.",
+    zh="您希望的价格是 {asked}\uff0c而我们对此的价格是 {quoted}。我们的团队正在核实您的价格"
+    "\uff0c会尽快回复您。",
+    si="ඔබ ඉල්ලුවේ {asked}; ඒ සඳහා අපගේ මිල {quoted}. අපගේ කණ්ඩායම දැන් ඔබගේ මිල පරීක්ෂා කරන අතර හැකි ඉක්මනින් "
+    "ඔබට පිළිතුරු දෙනු ඇත.",
 )
 _define(
     "ai.assistant_intro",
@@ -434,7 +684,8 @@ _define(
     zh="这个电话号码似乎不完整\u3002您能连同国家代码把完整号码发给我们吗\uff1f",
     si="මෙම දුරකථන අංකය අසම්පූර්ණ බව පෙනේ. රටේ කේතය සමඟ සම්පූර්ණ අංකය එවිය හැකිද?",
 )
-# WP-H3 (15 Dec): the follow-up question after a fixed line, chosen from what the deal still needs
+# 28 Dec (Hamthan, fix.md 29): what the order still needs, asked when the AI's own reply did not ask it. When
+# nothing is missing, nothing is asked (before, WP-H3 put a question under every reply)
 _define(
     "ai.next_product",
     "ai",
@@ -481,34 +732,66 @@ _define(
     ar="ما عنوان بريدك الإلكتروني، لنرسل لك عرض السعر عليه؟",
 )
 _define(
+    "ai.next_contact",
+    "ai",
+    "What is your phone number or email, so our team can reach you about the quotation?",
+    "Next-step question: the buyer chose Telegram and we have neither a phone number nor an email. One of "
+    "them is needed before the quotation is prepared (28 Dec, fix.md 45).",
+    ar="ما رقم هاتفك أو بريدك الإلكتروني، ليتمكن فريقنا من التواصل معك بشأن عرض السعر؟",
+    hi="आपका फ़ोन नंबर या ईमेल क्या है, ताकि हमारी टीम कोटेशन के बारे में आप तक पहुँच सके?",
+    ta="மேற்கோள் குறித்து எங்கள் குழு உங்களைத் தொடர்புகொள்ள, உங்கள் தொலைபேசி எண் அல்லது மின்னஞ்சல் என்ன?",
+    zh="请问您的电话号码或邮箱是什么\uff1f这样我们的团队可以就报价与您联系。",
+    si="මිල ගණන් ගැන අපගේ කණ්ඩායමට ඔබව සම්බන්ධ කර ගැනීමට ඔබගේ දුරකථන අංකය හෝ ඊමේල් ලිපිනය කුමක්ද?",
+)
+_define(
     "ai.next_name",
     "ai",
     "May I have your name?",
-    "Next-step question: the buyer's name, asked once in a conversation, naturally (#184).",
+    "Next-step question: the buyer's name (#184). Asked again only when they left it open.",
     ar="هل لي أن أعرف اسمك الكريم؟",
 )
 _define(
     "ai.next_delivery",
     "ai",
+    "Where should we deliver it (city and country), or will you collect it from our Ajman factory?",
+    "Next-step question: how the order reaches the buyer (28 Dec, fix.md 42: one question instead of two). A "
+    "city means we deliver there. Freight is never priced by the AI (#322): the salesperson adds it as a "
+    "separate quotation line.",
+    ar="إلى أين نوصل طلبك (المدينة والدولة)، أم ستستلمه من مصنعنا في عجمان؟",
+    hi="हम इसे कहाँ डिलीवर करें (शहर और देश), या आप इसे हमारी अजमान फ़ैक्टरी से लेंगे?",
+    ta="இதை எங்கே டெலிவரி செய்ய வேண்டும் (நகரம், நாடு), அல்லது எங்கள் அஜ்மான் தொழிற்சாலையிலிருந்து நீங்களே பெற்றுக்கொள்வீர்களா?",
+    zh="我们应该送到哪里\uff08城市和国家\uff09\uff0c还是您到我们的阿治曼工厂自提\uff1f",
+    si="අපි එය බෙදාහැරිය යුත්තේ කොතැනටද (නගරය සහ රට), නැතහොත් ඔබ එය අපගේ අජ්මාන් කර්මාන්ත ශාලාවෙන් ලබා ගන්නවාද?",
+)
+_define(
+    "ai.next_city",
+    "ai",
     "Which city and country should we deliver to?",
-    "Next-step question: no delivery place yet (optional, asked naturally).",
+    "Next-step question: the buyer wants it delivered and has not said where (28 Dec, fix.md 42).",
     ar="إلى أي مدينة ودولة نوصل طلبك؟",
+    hi="हमें किस शहर और देश में डिलीवर करना है?",
+    ta="எந்த நகரம், எந்த நாட்டிற்கு நாங்கள் டெலிவரி செய்ய வேண்டும்?",
+    zh="我们应该送到哪个城市和国家\uff1f",
+    si="අපි බෙදාහැරිය යුත්තේ කුමන නගරයකට සහ රටකටද?",
+)
+_define(
+    "ai.next_ajman",
+    "ai",
+    "Will you collect it from our factory in Ajman, or should we deliver it to you in Ajman?",
+    'Next-step question: the buyer said only "Ajman", which can mean both (28 Dec, fix.md 42). Asked once.',
+    ar="هل ستستلمه من مصنعنا في عجمان، أم نوصله إليك في عجمان؟",
+    hi="क्या आप इसे अजमान में हमारी फ़ैक्टरी से लेंगे, या हम इसे अजमान में आप तक डिलीवर करें?",
+    ta="அஜ்மானில் உள்ள எங்கள் தொழிற்சாலையிலிருந்து பெற்றுக்கொள்வீர்களா, அல்லது அஜ்மானில் உங்களுக்கு டெலிவரி செய்ய வேண்டுமா?",
+    zh="您到我们在阿治曼的工厂自提\uff0c还是由我们送到您在阿治曼的地址\uff1f",
+    si="ඔබ එය අජ්මාන්හි අපගේ කර්මාන්ත ශාලාවෙන් ලබා ගන්නවාද, නැතහොත් අපි එය අජ්මාන්හි ඔබට බෙදාහැරිය යුතුද?",
 )
 _define(
     "ai.next_needed_by",
     "ai",
     "By when do you need it?",
-    "Next-step question: the needed-by date, asked once and optional, after product, quantity and delivery "
-    "place (#238).",
+    "Next-step question: the needed-by date, after product, quantity and delivery place (#238). Asked "
+    "again only when the buyer left it open.",
     ar="متى تحتاج إلى الطلب؟",
-)
-_define(
-    "ai.next_transport",
-    "ai",
-    "Will you collect it from our Ajman factory, or should we deliver or ship it to you?",
-    "Next-step question: how the order reaches the buyer, asked once and optional (#322). Freight is never "
-    "priced by the AI: the salesperson adds it as a separate quotation line.",
-    ar="هل ستستلم الطلب من مصنعنا في عجمان، أم تفضّل أن نوصله أو نشحنه إليك؟",
 )
 _define(
     "ai.next_email_documents",
@@ -517,31 +800,6 @@ _define(
     "Next-step question on WhatsApp and Telegram: the buyer has no email with us; asked once, after the "
     "Requirement Summary was sent, with the reason (#298).",
     ar="هل يمكنك أيضاً مشاركة بريدك الإلكتروني، لنرسل لك المستندات عبر البريد الإلكتروني كذلك؟",
-)
-# 27 Dec (Hamthan: "anything else about the 73365?" is no follow-up): a salesperson asks how the product is
-# used and what else the buyer needs, so the next suggestion fits
-_define(
-    "ai.next_use",
-    "ai",
-    "What will you be using the {product} for, so I can make sure it's the perfect fit?",
-    "Next-step question: we do not know the buyer's use yet; asked once in a conversation. {product} = the "
-    "product as the buyer named it.",
-    ar="فيمَ ستستخدم {product}، لأتأكد من أنه الأنسب لك؟",
-)
-_define(
-    "ai.next_more",
-    "ai",
-    "Which other packaging do you use along with the {product}, so I can suggest a good match?",
-    "Next-step question when nothing is missing and the use is known. {product} = the product as the buyer "
-    "named it.",
-    ar="ما مواد التغليف الأخرى التي تستخدمها مع {product}، لأقترح ما يناسبها؟",
-)
-_define(
-    "ai.next_more_general",
-    "ai",
-    "What are you packing or serving these days, so I can suggest a good match?",
-    "Next-step question when nothing is missing and no product is known.",
-    ar="ما الذي تقوم بتعبئته أو تقديمه هذه الأيام، لأقترح ما يناسبك؟",
 )
 _define(
     "ai.quote_in_preparation",
@@ -555,12 +813,87 @@ _define(
     "Our team is reviewing your request and will contact you shortly.",
     "The salesperson sent the quote back for correction.",
 )
+_TEAM_DECIDED: Final = (
+    "28 Dec: what our team decided, told by the AI at once. Sent only when the AI's own words for it were "
+    "refused twice by the price check."
+)
+_define(
+    "ai.special_price",
+    "ai",
+    "Good news! Our manager has approved {price} for you.",
+    _TEAM_DECIDED + ' {price} = for example "AED 300.00 per kg for 60 kg".',
+    ar="خبر سار! وافق مديرنا على {price} لك.",
+    hi="अच्छी खबर! हमारे मैनेजर ने आपके लिए {price} मंज़ूर किया है।",
+    ta="நல்ல செய்தி! எங்கள் மேலாளர் உங்களுக்காக {price} அங்கீகரித்துள்ளார்.",
+    zh="好消息\uff01我们的经理已为您批准 {price}。",
+    si="සුභ ආරංචියක්! අපගේ කළමනාකරු ඔබ වෙනුවෙන් {price} අනුමත කර ඇත.",
+)
+_define(
+    "ai.price_declined",
+    "ai",
+    "Our manager has looked at the price you asked for, and we cannot give it this time: {reason}",
+    _TEAM_DECIDED + " {reason} = the manager's own words. Our price that stands comes right after it.",
+    ar="راجع مديرنا السعر الذي طلبته، ولا يمكننا تقديمه هذه المرة: {reason}",
+    hi="हमारे मैनेजर ने आपका माँगा हुआ मूल्य देखा है, और इस बार हम वह नहीं दे सकते: {reason}",
+    ta="நீங்கள் கேட்ட விலையை எங்கள் மேலாளர் பரிசீலித்தார்; இம்முறை அதை வழங்க முடியவில்லை: {reason}",
+    zh="我们的经理已查看您要求的价格\uff0c这次无法提供\uff1a{reason}",
+    si="ඔබ ඉල්ලූ මිල අපගේ කළමනාකරු සලකා බැලුවා, මෙවර එය ලබා දිය නොහැක: {reason}",
+)
+_define(
+    "ai.price_stands",
+    "ai",
+    "Our offer stays at {price}.",
+    _TEAM_DECIDED + " After a declined price: our last valid offer.",
+    ar="يبقى عرضنا {price}.",
+    hi="हमारा ऑफ़र {price} ही रहेगा।",
+    ta="எங்கள் சலுகை விலை {price} ஆகவே இருக்கும்.",
+    zh="我们的报价仍为 {price}。",
+    si="අපගේ මිල {price} ලෙසම පවතී.",
+)
+_define(
+    "ai.change_declined",
+    "ai",
+    "Our sales team has looked at your request ({what}). It is not possible this time: {reason} Everything "
+    "else stays as it was.",
+    _TEAM_DECIDED
+    + ' {what} = exactly what was asked, for example "delivery place Murzuk, Qatar"; {reason} = '
+    "the salesperson's own words.",
+    ar="راجع فريق المبيعات لدينا طلبك ({what}). هذا غير ممكن هذه المرة: {reason} كل شيء آخر يبقى كما هو.",
+    hi="हमारी सेल्स टीम ने आपका अनुरोध ({what}) देखा है। इस बार यह संभव नहीं है: {reason} बाकी सब वैसा ही रहेगा।",
+    ta="எங்கள் விற்பனைக் குழு உங்கள் கோரிக்கையை ({what}) பரிசீலித்தது. இம்முறை இது சாத்தியமில்லை: {reason} மற்ற "
+    "அனைத்தும் முன்பு போலவே இருக்கும்.",
+    zh="我们的销售团队已查看您的要求 ({what})。这次无法满足\uff1a{reason} 其他内容保持不变。",
+    si="අපගේ අලෙවි කණ්ඩායම ඔබගේ ඉල්ලීම ({what}) පරීක්ෂා කළා. මෙවර එය කළ නොහැක: {reason} අනෙක් සියල්ල පෙර පරිදිම පවතී.",
+)
+_define(
+    "ai.team_answer",
+    "ai",
+    "{name} has the answer to your question: {answer}",
+    _TEAM_DECIDED + " {name} = the salesperson, {answer} = their answer on the Requests page.",
+    ar="لدى {name} الإجابة عن سؤالك: {answer}",
+    hi="आपके सवाल का जवाब {name} ने दिया है: {answer}",
+    ta="உங்கள் கேள்விக்கு {name} அளித்த பதில்: {answer}",
+    zh="{name} 对您的问题的答复\uff1a{answer}",
+    si="ඔබගේ ප්‍රශ්නයට {name} දුන් පිළිතුර: {answer}",
+)
+_define(
+    "ai.team_confirmed",
+    "ai",
+    "{name} has checked your question and confirms the answer I gave you.",
+    _TEAM_DECIDED + " The salesperson or the manager marked the AI's own answer as right. {name} = the "
+    "salesperson.",
+    ar="راجع {name} سؤالك ويؤكد الإجابة التي قدمتها لك.",
+    hi="{name} ने आपका सवाल देख लिया है और मेरे दिए जवाब की पुष्टि करते हैं।",
+    ta="{name} உங்கள் கேள்வியைச் சரிபார்த்து, நான் அளித்த பதிலை உறுதி செய்துள்ளார்.",
+    zh="{name} 已核实您的问题\uff0c并确认我给您的答复是正确的。",
+    si="{name} ඔබගේ ප්‍රශ්නය පරීක්ෂා කර, මා දුන් පිළිතුර නිවැරදි බව තහවුරු කරයි.",
+)
 _define(
     "ai.change_request",
     "ai",
     "Sure! I've passed this to {name}. You'll get an updated quotation within {hours} working hours.",
-    "A buyer asks for a change the AI may not decide (an open request, #113, #250). The fixed sentence only: "
-    "the AI writes the follow-up question (#150, 16 Dec). {name} = the salesperson, {hours} = the SLA.",
+    "A buyer asks for a change the AI may not decide (an open request, #113, #250). {name} = the "
+    "salesperson, {hours} = the SLA.",
     ar="بالتأكيد! لقد أحلت طلبك إلى {name}. سيصلك عرض أسعار محدّث خلال {hours} ساعات عمل.",
 )
 _define(
@@ -568,8 +901,8 @@ _define(
     "ai",
     "I've passed your question to {name}, who will answer you within {hours} working hours.",
     "#376 (26 Dec): the buyer asks something the AI does not know (a certificate, the capacity, credit). "
-    "Said only when the salesperson really has the card. The fixed sentence only: the AI writes the "
-    "follow-up question. {name} = the salesperson, {hours} = the SLA.",
+    "Said only when the salesperson and the manager really have the card; when the AI has a suggestion it "
+    "comes before this line (28 Dec). {name} = the salesperson, {hours} = the SLA.",
     ar="لقد أحلت سؤالك إلى {name}، وستصلك الإجابة خلال {hours} ساعات عمل.",
 )
 _define(
@@ -583,19 +916,39 @@ _define(
 _define(
     "ai.revised_quote",
     "ai",
-    "Thank you — I'm having your quotation revised with this change; {name} will send it to you shortly.",
-    "The buyer confirmed a new quantity or delivery date (#368): one revised quote follows. {name} = the "
-    "salesperson.",
-    ar="شكراً لك — نقوم بتحديث عرض الأسعار بهذا التغيير، وسيرسله لك {name} قريباً.",
+    "{name} is updating your quotation with this and will send it to you shortly.",
+    "The buyer changed something while the quotation still waits for approval, or it has expired (#368, 28 "
+    "Dec): the new quotation comes with the change. Sent after the line that says what we noted. {name} = "
+    "the salesperson.",
+    ar="يقوم {name} بتحديث عرض الأسعار بهذا وسيرسله إليك قريباً.",
+    hi="{name} इसके साथ आपका कोटेशन अपडेट कर रहे हैं और जल्द ही आपको भेजेंगे।",
+    ta="{name} இதன்படி உங்கள் விலைப்புள்ளியைப் புதுப்பித்து விரைவில் அனுப்புவார்.",
+    zh="{name} 正在据此更新您的报价\uff0c会尽快发给您。",
+    si="{name} මේ අනුව ඔබගේ මිල ගණන් යාවත්කාලීන කරමින් සිටින අතර ඉක්මනින් ඔබට එවනු ඇත.",
 )
 _define(
-    "ai.change_read_back",
+    "ai.change_noted",
     "ai",
-    "You would like to change your quotation: {change}. Shall we revise it for you?",
-    "#368 (27 Dec): the question before a quotation is revised, in fixed words, when the AI's own reply did "
-    "not come within the website's time limit or every model failed: the buyer always reads the change "
-    "before a yes counts. {change} = the new quantity or date.",
-    ar="تودّ تعديل عرض الأسعار: {change}. هل نحدّثه لك؟",
+    "Noted{name}: {changes}.",
+    "28 Dec (fix.md 29): what we saved, always said with the full date, when the summary cannot follow yet. "
+    '{changes} = for example "delivery by Saturday 9 January 2027".' + _NAME,
+    ar="تم التدوين{name}: {changes}.",
+    hi="नोट कर लिया{name}: {changes}।",
+    ta="குறித்துக்கொண்டேன்{name}: {changes}.",
+    zh="已记录{name}\uff1a{changes}。",
+    si="සටහන් කළා{name}: {changes}.",
+)
+_define(
+    "ai.change_to_person",
+    "ai",
+    "{name} will check the price for this and send you an updated quotation within {hours} working hours.",
+    "28 Dec: the system has no price for what the buyer wants now, so the salesperson prices it. Sent after "
+    "the line that says what we noted. {name} = the salesperson, {hours} = the SLA.",
+    ar="سيتحقق {name} من السعر لهذا ويرسل إليك عرض أسعار محدّثاً خلال {hours} ساعات عمل.",
+    hi="{name} इसका मूल्य देखकर {hours} कार्य घंटों के भीतर आपको अपडेट किया हुआ कोटेशन भेजेंगे।",
+    ta="{name} இதற்கான விலையைச் சரிபார்த்து, {hours} வேலை நேரத்திற்குள் புதுப்பிக்கப்பட்ட விலைப்புள்ளியை அனுப்புவார்.",
+    zh="{name} 会核实这项的价格\uff0c并在 {hours} 个工作小时内给您发送更新后的报价。",
+    si="{name} මේ සඳහා මිල පරීක්ෂා කර, වැඩ කරන පැය {hours}ක් ඇතුළත යාවත්කාලීන මිල ගණන් ඔබට එවනු ඇත.",
 )
 _define(
     "ai.revision_waiting",
@@ -610,19 +963,17 @@ _define(
     "ai",
     "{name} will go through the payment details with you.",
     "#7 (1 Dec), #249 (16 Dec): the payment part of a buyer's message. Only the salesperson talks about "
-    "payment; no promise of an updated quotation. The fixed sentence only: the AI writes the follow-up "
-    "question (#150). {name} = the salesperson.",
+    "payment; no promise of an updated quotation. {name} = the salesperson.",
     ar="سيتواصل معك {name} لمناقشة تفاصيل الدفع.",
 )
-# D65 (#113) holding lines. #150 (16 Dec, Hamthan): each keeps only its fixed sentence; the AI adds one
-# follow-up question that fits the conversation (never a sample or a lid on its own, never a price).
+# D65 (#113) holding lines, only for a message that chases what our team is deciding. The system asks for what
+# the order still needs, if anything (28 Dec, fix.md 29).
 _define(
     "ai.hold_special_price",
     "ai",
     "Our sales team is still reviewing your special price request and will get back to you as soon as "
     "possible.",
-    "D65 (#113): the buyer asks about an open special-price request on any channel. The fixed sentence "
-    "only: the AI writes the follow-up question (#150, 16 Dec), never a sample or a lid on its own.",
+    "D65 (#113): the buyer asks about an open special-price request on any channel.",
     ar="لا يزال فريق المبيعات يراجع طلب السعر الخاص بك وسيعود إليك في أقرب وقت ممكن.",
 )
 _define(
@@ -631,8 +982,7 @@ _define(
     "Our sales team is still reviewing the change you asked for; the new price comes with the revised "
     "quotation, as soon as possible.",
     "D65 (#113), #251 (16 Dec): the buyer asks about an open change request (delivery, quantity, print ...) "
-    "or talks price while it is open, on any channel. The fixed sentence only: the AI writes the follow-up "
-    "question (#150).",
+    "or talks price while it is open, on any channel.",
     ar="لا يزال فريق المبيعات لدينا يراجع التغيير الذي طلبته، وسيأتي السعر الجديد مع عرض الأسعار المعدّل "
     "في أقرب وقت ممكن.",
 )
@@ -640,23 +990,22 @@ _define(
     "ai.hold_review",
     "ai",
     "Our sales team is looking into this and will get back to you as soon as possible.",
-    "D65 (#113): the buyer asks about something the AI handed to the team (a review request). The fixed "
-    "sentence only: the AI writes the follow-up question (#150, 16 Dec).",
+    "D65 (#113): the buyer asks about something the AI handed to the team (a review request).",
     ar="يتابع فريق المبيعات لدينا هذا الأمر وسيعود إليك في أقرب وقت ممكن.",
 )
 _define(
     "ai.hold_again",
     "ai",
     "{name} is still on it — you'll hear back soon.",
-    "D65 (#113): the same open request asked about again: a shorter line (never word for word), then the "
-    "AI's follow-up question (#150). {name} = the salesperson.",
+    "D65 (#113): the same open request asked about again: a shorter line, never word for word. {name} = the "
+    "salesperson.",
     ar="لا يزال {name} يتابع طلبك — ستتلقى رداً قريباً.",
 )
 _define(
     "ai.hold_again_2",
     "ai",
     "Thanks for your patience — our team is still on it.",
-    "D65 (#113): the second variant of the shorter holding line, then the AI's follow-up question (#150).",
+    "D65 (#113): the second variant of the shorter holding line.",
     ar="شكراً لصبرك — لا يزال فريقنا يتابع الأمر.",
 )
 _define(
@@ -673,8 +1022,8 @@ _define(
     "Your order ({items}, enquiry reference ID {reference}) is confirmed and locked at the agreed terms, "
     "and {name} is taking care of it from here.",
     "19 Dec (Hamthan): the buyer confirmed the terms twice, so the order is locked (the final quote waits "
-    "for Approval 2, or was approved). Sent when the buyer talks price or terms on it again; the AI's "
-    "question about other products follows. {reference} = the deal number, which a buyer always reads as "
+    "for Approval 2, or was approved). Sent when the buyer talks price on it again; only a clear request to "
+    "change the order opens it (28 Dec). {reference} = the deal number, which a buyer always reads as "
     "their enquiry reference ID (26 Dec, #374), {items} = what was ordered, "
     "{name} = the salesperson.",
     ar="طلبك ({items}، رقم مرجع الاستفسار {reference}) مؤكد ومثبّت بالشروط المتفق عليها، ويتابعه {name} "
@@ -971,6 +1320,12 @@ _define(
     "staff",
     "A buyer {type} change request on deal {deal}",
     "Change-request alert to the salesperson.",
+)
+_define(
+    "staff.question_title",
+    "staff",
+    "A buyer's question on deal {deal}",
+    "Question alert to the salesperson and the manager (28 Dec): the AI answered already, they check it.",
 )
 _define(
     "staff.call_intro",

@@ -434,7 +434,7 @@ def test_the_quantity_a_buyer_types(text: str, qty: Decimal | None, unit: str | 
     [
         [
             tool_call("show_product", {"product_id": "ac-8325"}),
-            "This is our 8325 container. How many units do you need?",
+            "This is our 8325 container. By when do you need it?",
         ]
     ],
     indirect=True,
@@ -448,7 +448,7 @@ async def test_the_agent_moves_the_page_while_it_answers(env: Env) -> None:
     )
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["reply"] == f"{INTRO} This is our 8325 container. How many units do you need?"  # #229
+    assert body["reply"] == f"{INTRO} This is our 8325 container. By when do you need it?"  # #229
     (action,) = body["actions"]
     assert (action["type"], action["product_id"], action["layer"]) == ("show_product", "ac-8325", "agent")
 

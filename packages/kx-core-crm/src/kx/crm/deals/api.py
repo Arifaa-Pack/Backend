@@ -28,11 +28,13 @@ if TYPE_CHECKING:
     from kx.crm.deals.reminder_task import reminder_by_hand
     from kx.crm.deals.service import (
         add_note,
+        as_it_was,
         contact_of,
         get_deal,
         hand_over,
         move_stage,
         patch_requirement,
+        put_back,
         requirements_of,
         set_next_action,
         take_quoted_quantity,
@@ -66,6 +68,9 @@ _EXPORTS: dict[str, str] = {
     "buyer_of_deal": "kx.crm.deals.visitors",
     "buyers_by_deal": "kx.crm.deals.identity",
     "add_note": "kx.crm.deals.service",
+    # 28 Dec (fix.md 32): what the enquiry said before a change, and saying it again
+    "as_it_was": "kx.crm.deals.service",
+    "put_back": "kx.crm.deals.service",
     "channel_state": "kx.crm.deals.takeover",
     "claim_details": "kx.crm.deals.identity",
     "close_open_requests": "kx.crm.deals.takeover",
@@ -106,6 +111,7 @@ _EXPORTS: dict[str, str] = {
 __all__ = [
     "BUYER_CHANNELS",
     "add_note",
+    "as_it_was",
     "ask_email_again",
     "buyer_id_of",
     "buyer_of_deal",
@@ -129,6 +135,7 @@ __all__ = [
     "open_request",
     "patch_requirement",
     "pause",
+    "put_back",
     "release",
     "reminder_by_hand",
     "requirements_of",

@@ -66,13 +66,13 @@ async def test_raise_builds_the_card_and_alerts_the_salesperson(databases: Datab
     assert (cr.type, cr.status, cr.buyer_text, cr.assigned_to) == ("delivery", "open", WORDS, SALES_ID)
     # §23 scenario 4: the quotation's delivery time (#368: the date the buyer gave), requested "5 days", with
     # the buyer's words
-    assert cr.fields == [
-        {
-            "field": "delivery_time",
-            "current": "By 31 January 2099",
-            "requested": "5 days",
-        }
-    ]
+    (row,) = cr.fields
+    assert (row["field"], row["current"], row["requested"]) == (
+        "delivery_time",
+        "By 31 January 2099",
+        "5 days",
+    )
+    assert (row["words"], row["state"], row["waits"], cr.waits_for) == (WORDS, "open", "team", "team")
     assert cr.sla_due_at == MONDAY_10 + timedelta(hours=4)  # "within 4 working hours"
     raised = (await outbox(databases, ev.CHANGE_REQUESTED, deal_id))[-1]
     assert (raised["assigned_to"]["name"], raised["escalate_to"]["name"], raised["type"]) == (
@@ -85,7 +85,8 @@ async def test_raise_builds_the_card_and_alerts_the_salesperson(databases: Datab
         MONDAY_10 + timedelta(minutes=60),
     ]
     assert datetime.fromisoformat(raised["escalate_at"]) == MONDAY_10 + timedelta(minutes=120)
-    assert await ApprovalStatusReaderImpl(databases).is_pending(cr.id)  # the ladder keeps reminding
+    assert raised["alert_ref"] == str(cr.alert_ref)
+    assert await ApprovalStatusReaderImpl(databases).is_pending(cr.alert_ref)  # the ladder keeps reminding
 
 
 async def test_sla_counts_alert_hours_only(databases: Databases, deps: CrmDeps) -> None:
@@ -133,7 +134,7 @@ async def test_scenario_4_full_lifecycle_through_the_api(
     assert (closed["status"], closed["resolved_version_ref"]) == ("resolved", v2["id"])
     sent = (await outbox(databases, ev.QUOTE_APPROVED, deal_id))[-1]
     assert sent["quote_version_ref"] == v2["id"]
-    assert not await ApprovalStatusReaderImpl(databases).is_pending(cr.id)  # the ladder stops
+    assert not await ApprovalStatusReaderImpl(databases).is_pending(cr.alert_ref)  # the ladder stops
     assert (
         await client.get("/v1/change-requests", params={"status": "closed", "deal_id": str(deal_id)})
     ).json()

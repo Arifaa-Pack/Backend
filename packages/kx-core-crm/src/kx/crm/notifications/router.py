@@ -23,6 +23,9 @@ class NotificationOut(BaseModel):
     title: str
     body: str | None
     deal_id: uuid.UUID | None
+    request_id: uuid.UUID | None = Field(
+        default=None, description="28 Dec: the request it is about, to open it"
+    )
     created_at: datetime
     read_at: datetime | None
 

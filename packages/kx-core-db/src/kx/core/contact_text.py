@@ -884,6 +884,20 @@ def bad_detail(kind: str, raw: str) -> str:
     return f"{wrong} Please write it in full, for example {fault.example}."
 
 
+_SHORT_COUNTRY: Final = {"UAE": "AE", "UK": "GB", "USA": "US", "KSA": "SA"}
+
+
+def country_code(written: str | None) -> str | None:
+    """A country as its two letters ("qa", "Qatar", "UAE"); None when it is none we know. For what the AI
+    read: it is asked for the letters and sometimes gives the name (28 Dec)."""
+    word = (written or "").strip()
+    short = word.upper().replace(".", "")
+    code = _SHORT_COUNTRY.get(short, short)
+    if len(code) == 2 and country_name(code) != code:
+        return code
+    return next((c for c in LOCALE_DATA if word and country_name(c).casefold() == word.casefold()), None)
+
+
 def country_name(code: str, language: str = "en") -> str:
     """#179 (16 Dec): a country as the buyer reads it in the contact check ("AE" -> "United Arab Emirates",
     in Arabic for an Arabic chat), from the names the phone-number library ships; the code itself when

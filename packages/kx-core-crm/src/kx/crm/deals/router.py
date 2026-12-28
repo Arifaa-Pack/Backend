@@ -596,8 +596,9 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def decline_offer(
         deal_id: uuid.UUID, body: SpecialPriceDeclineIn, s: Session, p: HumanManager
     ) -> None:
-        """#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a
-        task to tell the buyer with this reason; the AI keeps the buyer engaged and never says "declined"."""
+        """#101 (2 Dec): only the manager or the MD declines a special price (MFA). 28 Dec: the AI tells the
+        buyer at once, politely, with our last valid offer. 422 `price_in_reason`: the reason may not name a
+        price. The same as `POST /change-requests/{id}/price/decline`."""
         await negotiation.decline_special_price(s, deps, deal_id, body.note, actor=Actor.user(p))
 
     @r.post("/{deal_id}/final-quote", response_model=QuoteVersionOut)
@@ -619,10 +620,17 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/{deal_id}/offer", status_code=204)
     async def manager_offer(deal_id: uuid.UUID, body: ManagerOfferIn, s: Session, p: HumanManager) -> None:
-        """§12 below-minimum alert, manager (MFA): set an approved special price (may be below the range, D3);
-        it becomes a price the AI may state, and `resume_ai` hands the chat back to the AI."""
+        """§12, manager or MD (MFA): set an approved special price (may be below the range, D3), for
+        `quantity` when it is not the one discussed; the AI tells the buyer at once (`resume_ai`). It answers
+        an open price request, like `POST /change-requests/{id}/price`."""
         await negotiation.manager_offer(
-            s, deps, deal_id, body.unit_price, actor=Actor.user(p), resume=body.resume_ai
+            s,
+            deps,
+            deal_id,
+            body.unit_price,
+            quantity=body.quantity,
+            actor=Actor.user(p),
+            resume=body.resume_ai,
         )
 
     return r

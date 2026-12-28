@@ -183,8 +183,6 @@ FIXES: Final[dict[str, str]] = {
     "the daily AI cap (KX_APP_SPEND_AI_USD_PER_DAY) does not count its calls: add its official price there, "
     "or choose a priced model in KX_APP_GEMINI_MODEL_* / the Claude model settings",
     # WP-H9 (16 Dec): the deal graph's fixed lines and the first quote drafted at full qualification
-    "ai_follow_up_failed": "the AI could not write the question after a fixed line: the buyer got the next "
-    "question from the deal instead; the llm.error lines of this turn give the vendor's reason",
     "realert_failed": "the salesperson could not be reminded of the buyer's open request: the buyer got the "
     "holding line; the error line has the reason (usually the CRM database)",
     "greeting_not_written": "the AI could not write the greeting for a new website visitor: they got none "
@@ -199,14 +197,19 @@ FIXES: Final[dict[str, str]] = {
     "the turn's trace and the vendor's status",
     "status_not_sent": "a live status line could not reach the website stream (the visitor left or the "
     "connection dropped): the answer still goes out; nothing to do",
-    "question_read_failed": "the FAST model did not say whether the reply repeats a question (#375), so the "
-    "reply went out as the AI wrote it: only its cost of one reading; check the FAST model when it repeats",
+    "question_read_failed": "the FAST model did not judge the question at the end of a reply (28 Dec, "
+    "fix.md 29): the AI's own question stayed, or the next thing the order needs was asked; the llm.error "
+    "lines give the vendor's reason",
+    "order_not_shown": "the summary of the order did not go under the AI's reply (28 Dec): the order was "
+    "confirmed or changed meanwhile, or the CRM failed (the exception above says why); the buyer gets it "
+    "with a later reply",
+    "team_read_failed": "the FAST model did not say whether the buyer's message really asks our team "
+    "something (28 Dec, fix.md 7): the salesperson got it as a question, to be safe; close the card when it "
+    "is none",
     "product_choice_read_failed": "the FAST model did not say whether the buyer chose the product the AI was "
     "about to save (#380), so it was not saved and the AI asks which one; check that model when it repeats",
     "team_not_told": "the AI told the buyer that our team will answer, and the CRM did not open the card "
     "(#376): the exception above says why; raise the question on the deal by hand",
-    "closing_read_failed": "the AI could not read whether the buyer was closing the conversation: the reply "
-    "got the next question, as for any reply that asks nothing; the llm.error lines give the vendor's reason",
     "phone_invalid": "a typed phone number could not be read: the person was asked to write it with the "
     "country code (for example +971 50 123 4567)",
     "email_invalid": "a typed email address could not be read (no @ or no domain): the person was asked to "
@@ -252,12 +255,47 @@ FIXES: Final[dict[str, str]] = {
     "deal and press Request quote; the error line has the reason",
     "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
     "KX_AUTO_TELEGRAM__BOT_USERNAME and the bot token",
-    "terms_not_read_back": "the AI tried to draft the final quote before the buyer confirmed the terms it "
-    "read back (19 Dec: confirm twice): the AI reads the terms back first and waits for the buyer's yes; "
-    "staff use Make final quote on the deal page (#138)",
-    "order_locked": "the final quote already waits for Approval 2, so the price is not discussed again (19 "
-    "Dec: the order is locked): approve or reject the final quote, or move the deal back to NEGOTIATION to "
-    "reopen the price",
+    "terms_not_read_back": "the buyer's yes does not stand for the order as it is now (28 Dec: a yes counts "
+    "for the summary the buyer saw): the AI shows the summary with everything in it and waits for a clear "
+    "yes; staff use Make final quote on the deal page (#138)",
+    "order_locked": "the buyer said yes to the final summary, so the order is locked (19 Dec) and its price "
+    "is not discussed again: approve or reject the final quotation; when the buyer clearly asks for a change "
+    "on this deal, the AI opens it again by itself (28 Dec)",
+    # 28 Dec (fix.md 4, 5, 8-12, 28): one request per deal, one order, one summary
+    "order_not_ready": "the order still misses something, or our team decides something first (the text says "
+    "what): the summary with the question goes out once that is settled; open the deal's request",
+    "order_not_priced": "a line of this order has no price for its quantity: price it on the deal's request, "
+    "or revise the quotation there",
+    "ask_changed": "the buyer asks for another price or quantity than the request showed when it was "
+    "answered: open the request again and answer the new ask",
+    "already_closed": "this request was answered, declined or settled meanwhile: open the deal to see what "
+    "was decided",
+    "price_request": "the request asks for a price below the minimum: the manager or the MD answers it (POST "
+    "/v1/change-requests/{id}/price or /price/decline), nobody else",
+    "not_a_price_request": "this request is no price request: revise the quotation, answer it or decline it",
+    "no_ai_answer": "the AI gave the buyer no answer on this card, so there is nothing to confirm: write the "
+    "answer (POST /v1/change-requests/{id}/answer)",
+    "price_in_reason": "the AI tells the buyer this reason, and a price goes out on a quotation only "
+    "(§11.1): write the reason without an amount",
+    "no_reason": "the AI tells the buyer why a price was refused: write one short reason",
+    "no_request": "the deal has no open price request: it was answered already, or the buyer never asked for "
+    "a price below the minimum; open the deal's requests",
+    "no_quotation": "the buyer has no approved quotation yet, so there is no price to talk about: approve "
+    "and send the first quotation",
+    "revision_waiting": "a revised quotation waits for approval, so the price is not discussed until it is "
+    "decided (#368): approve or reject it",
+    "quote_expired": "the quotation is past its valid-until date: make a new one at today's prices (Revise "
+    "on the deal page), then approve it",
+    "nothing_changes": "the quotation already says what the request asks: decline the request with a short "
+    "reason, or change something else",
+    "above_offer": "a special price is lower than what the buyer has already: to raise a price, revise the "
+    "quotation",
+    "needs_revision": "this request changes the quotation: revise it from the card, so the buyer gets a new "
+    "one; closing the card by hand would leave the old price with the buyer",
+    "no_new_version": "the request closes when a new quotation goes out, and none was made since: revise the "
+    "quotation from the card, or decline the request",
+    "already_escalated": "the manager has this request already: see who on the card",
+    "is_manager": "you are the manager yourself: answer, revise or decline the request",
     "enquiry_list_price": "the list of enquiries sent on a Telegram link held an amount that is not on a "
     "quotation this buyer was sent (#365): it went out without amounts; compare the deal's sent quotation "
     "with kx.agents.runtime.enquiry_list",

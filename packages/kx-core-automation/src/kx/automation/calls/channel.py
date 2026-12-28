@@ -82,12 +82,17 @@ def approval_alert_script(title: str) -> AlertScript:
     )
 
 
-def change_request_script(title: str) -> AlertScript:
-    """§13.5 / §16: the same reminder call for a buyer change request."""
+def change_request_script(title: str, *, question: bool = False) -> AlertScript:
+    """§13.5 / §16: the same reminder call for a buyer change request, and for a buyer's question (28 Dec)."""
+    waits = (
+        "Please check the answer the assistant gave the buyer, or give the right one."
+        if question
+        else "The buyer was promised an updated quotation."
+    )
     return AlertScript(
         intro="This is the Arifaa Pack sales system.",
         prompt=(
-            f"{title} is waiting for you in the CRM. The buyer was promised an updated quotation. "
+            f"{title} is waiting for you in the CRM. {waits} "
             f"Press {Digit.ACKNOWLEDGE.value} to acknowledge. "
             f"Press {Digit.ESCALATE.value} to send it to the manager."
         ),
@@ -111,8 +116,8 @@ def negotiation_paused_script(respond_by_local: str) -> AlertScript:
         intro="This is the Arifaa Pack sales system.",
         prompt=(
             "A buyer asked for a price below the approved range. "
-            f"The assistant has paused and promised a reply by {respond_by_local}, Dubai time. "
-            f"Please open the paused deal in the CRM. Press {Digit.ACKNOWLEDGE.value} to acknowledge."
+            f"The assistant promised a reply by {respond_by_local}, Dubai time. "
+            f"Please open the price request in the CRM. Press {Digit.ACKNOWLEDGE.value} to acknowledge."
         ),
     )
 

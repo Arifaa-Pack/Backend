@@ -87,18 +87,21 @@ async def test_inbox_shows_buyer_messages_only_on_a_channel_taken_over_by_hand(
 
 
 @pytest.mark.db
-@pytest.mark.parametrize(
-    ("reason", "item"), [("human_takeover", "ai_review"), ("below_range", "below_minimum")]
-)
+@pytest.mark.parametrize("item", ["ai_review", "price_request"])
 async def test_inbox_shows_the_open_request_and_messages_on_taken_over_channels(
-    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps, reason: str, item: str
+    api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps, item: str
 ) -> None:
     """D-9 (live test 18 Nov) under D65 (#113): an open request keeps the AI talking, so the salesperson's
     inbox shows the request itself; buyer messages appear there from the channels a person took over."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     held, taken, running = [await sara_deal(databases, deps) for _ in range(3)]
-    await gw.pause_ai(held, reason, AiRole.ORCHESTRATOR)
+    if item == "ai_review":
+        await gw.pause_ai(held, "human_takeover", AiRole.ORCHESTRATOR)
+    else:
+        await approve_and_send(databases, deps, held, SARA)
+        for low in (D("0.16"), D("0.15"), D("0.14")):  # below the minimum, and they insist
+            await gw.evaluate_counter(held, low, None, "whatsapp")
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, taken, lock=True)
         await takeover.take_over(s, deal, ("whatsapp",), Actor.user(SARA), "manual", now=deps.now())

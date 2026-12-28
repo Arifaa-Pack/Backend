@@ -1,10 +1,9 @@
 """Closing an inbox task by hand (CRM-04, WP-E8): "Done" on the inbox row.
 
-Some tasks close themselves when the work is done in the CRM (a hand-priced quote closes `pricing_needed`, the
-manager's decision closes `below_range_review`, a resume closes `ai_review`). The kinds below have no such
-event: only the person who dealt with it knows (they called the buyer, told them the special price was
-declined, kept the deal open). Without this action they would stay in the inbox and in "waiting for me"
-forever.
+Some tasks close themselves when the work is done in the CRM (a hand-priced quote closes `pricing_needed`, a
+resume closes `ai_review`). The kinds below have no such event: only the person who dealt with it knows (they
+called the buyer, kept the deal open). Without this action they would stay in the inbox and in "waiting for
+me" forever.
 
 Who: the person the task is assigned to (or the colleague covering them while they are away, §9.3), the
 manager and the MD. Admin / IT does not work on deals (L4), another salesperson gets 403.

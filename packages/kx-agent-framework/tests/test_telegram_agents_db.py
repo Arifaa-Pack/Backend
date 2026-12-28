@@ -21,7 +21,8 @@ from kx.agents.graphs.deal import BuyerAsk
 from kx.agents.handlers import AgentHandlers, ReplyAddress
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation
-from kx.agents.runtime.service import AgentService, ClosingRead, ConfirmAnswer, InboundTurn
+from kx.agents.runtime.questions import QuestionRead
+from kx.agents.runtime.service import AgentService, ConfirmAnswer, InboundTurn
 from kx.agents.testing import (
     INTRO,
     INTRO_AR,
@@ -268,9 +269,13 @@ async def test_a_buyer_known_on_whatsapp_keeps_the_deal_context_on_telegram(data
     on the buyer's deal and sees what they told us on WhatsApp; each chat keeps its own conversation."""
     deal = make_deal(DealStage.NEW)
     gw = LinkedGateway(deal)
-    # #309: "Thank you, noted." asks nothing, so the AI reads whether the buyer is closing (here: not)
+    # "Thank you, noted." asks nothing while the product is still open: our question for it is read first
     model = ScriptedChatModel(
-        script=["Thank you, noted.", ClosingRead(closing=False), "Yes, I have your request. Anything else?"]
+        script=[
+            "Thank you, noted.",
+            QuestionRead(verdict="needed"),
+            "Yes, I have your request. Anything else?",
+        ]
     )
     svc = service(databases, gw, model)
     await svc.handle_turn(

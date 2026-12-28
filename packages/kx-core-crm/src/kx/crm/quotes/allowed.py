@@ -1,14 +1,15 @@
-"""The closed list of amounts that may be stated to a buyer on a deal (§11.1): the figures of the issued
-quote and the unit prices offered on it in negotiation, all in the quote currency.
+"""The closed list of amounts that may be stated to a buyer on a deal (§11.1): the figures of the quotation
+they have, the unit prices offered on it in negotiation and (28 Dec, fix.md 28) our price for the order as it
+is discussed now, all in the quote currency.
 
 One definition for both checks: the AI's `DealContext.allowed_prices` (built by `kx.crm.gateway`) and a
-salesperson's own reply to the buyer (`kx.crm.handover`). Moved unchanged from the gateway (19 Nov).
+salesperson's own reply to the buyer (`kx.crm.handover`). Moved from the gateway (19 Nov).
 """
 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -17,14 +18,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import AllowedPrice
 from kx.core.money import MONEY_PLACES, q
-from kx.crm.models import NegotiationRound, Product, Quote, QuoteLine, QuoteVersion
-from kx.crm.quotes import service as quotes
+from kx.crm.deps import CrmDeps
+from kx.crm.models import Deal, NegotiationRound, Product, Quote, QuoteLine, QuoteVersion
 from kx.crm.quotes.issuing import lines_of
+from kx.crm.quotes.offers import rounds_of
+from kx.crm.quotes.order import Order, order_now, with_buyer
 
 
 @dataclass(frozen=True, slots=True)
 class IssuedOffer:
-    """The deal's latest issued quote version with its lines, and the amounts that may be stated."""
+    """The quotation the buyer has, with its lines, and the amounts that may be stated."""
 
     number: str
     version: QuoteVersion
@@ -77,7 +80,7 @@ def allowed_prices(
                     label=f"offer round {r.round_no} per unit of {first_pack} pcs",
                 )
             )
-        if (n := r.buyer_ask_quantity or qty) is not None:
+        if (n := r.offered_quantity or r.buyer_ask_quantity or qty) is not None:
             out.append(
                 AllowedPrice(
                     amount=q(r.offered_unit_price * n, MONEY_PLACES),
@@ -85,28 +88,45 @@ def allowed_prices(
                     label=f"offer round {r.round_no} total",
                 )
             )
+    return _once(out)
+
+
+def _once(prices: Iterable[AllowedPrice]) -> tuple[AllowedPrice, ...]:
     unique: dict[tuple[Decimal, str], AllowedPrice] = {}
-    for p in out:
+    for p in prices:
         unique.setdefault((p.amount.normalize(), p.currency), p)
     return tuple(unique.values())
 
 
+def with_order(prices: Iterable[AllowedPrice], order: Order) -> tuple[AllowedPrice, ...]:
+    """28 Dec (fix.md 13, 28): and our price for the order as it is discussed now, as the summary shows it
+    before the final quotation. A line a person prices first has none; nothing before the first quotation."""
+    out = list(prices)
+    if order.version is None:
+        return _once(out)
+    for n, ln in enumerate(order.lines, start=1):
+        for amount, what in ((ln.unit_price, "unit price"), (ln.total, "total")):
+            if amount is not None:
+                out.append(
+                    AllowedPrice(amount=amount, currency=order.currency, label=f"order now, line {n} {what}")
+                )
+    if order.subtotal is not None:
+        out.append(
+            AllowedPrice(amount=order.subtotal, currency=order.currency, label="order now, total before VAT")
+        )
+    return _once(out)
+
+
 async def issued_offer(s: AsyncSession, deal_id: uuid.UUID) -> IssuedOffer | None:
-    """None until a quote was issued: then nothing may be stated."""
-    issued = await quotes.latest_version(s, deal_id, quotes.ISSUED)
+    """The quotation the buyer has; None until one was issued: then nothing may be stated. 28 Dec (fix.md 34):
+    while a newer version waits for approval it is still the one they read, so the AI may go on talking about
+    its prices."""
+    issued = await with_buyer(s, deal_id)
     if issued is None:
         return None
     number = await s.scalar(select(Quote.number).where(Quote.id == issued.quote_id))
     lines = await lines_of(s, issued.id)
-    offers = list(
-        (
-            await s.execute(
-                select(NegotiationRound)
-                .where(NegotiationRound.quote_version_id == issued.id)
-                .order_by(NegotiationRound.round_no)
-            )
-        ).scalars()
-    )
+    offers = await rounds_of(s, issued.id)
     packs = {ln.line_no: await pieces_per_unit(s, ln) for ln in lines}
     return IssuedOffer(number or "", issued, lines, allowed_prices(issued, lines, offers, packs))
 
@@ -117,9 +137,9 @@ def per_unit(price_per_piece: Decimal, pieces: int) -> Decimal:
     return q(price_per_piece * pieces, MONEY_PLACES)
 
 
-async def allowed_prices_for(s: AsyncSession, deal_id: uuid.UUID) -> tuple[AllowedPrice, ...]:
-    offer = await issued_offer(s, deal_id)
-    return offer.prices if offer is not None else ()
+async def allowed_prices_for(s: AsyncSession, deps: CrmDeps, deal: Deal) -> tuple[AllowedPrice, ...]:
+    offer = await issued_offer(s, deal.id)
+    return () if offer is None else with_order(offer.prices, await order_now(s, deps, deal))
 
 
 async def pieces_per_unit(s: AsyncSession, line: QuoteLine) -> int:

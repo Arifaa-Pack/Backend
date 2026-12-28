@@ -69,7 +69,8 @@ from kx.crm.deals.reminder_task import reminder_by_hand
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, StageHistory, User
 from kx.crm.models.base import SCHEMA
-from kx.crm.negotiation import service as negotiation
+from kx.crm.negotiation import final_quote
+from kx.crm.negotiation.locks import FALLBACK_STAGES
 from kx.crm.notifications import alerts as staff_alerts
 from kx.crm.pricing import fx
 from kx.crm.pricing import proposals as price_proposals
@@ -269,10 +270,10 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
             reason="buyer replied to the quote",
         )
     # #138 (WP-E13): after a sent quote, a message the AI will not answer may be an acceptance nobody sees
-    if DealStage(deal.stage) in negotiation.FALLBACK_STAGES and (
+    if DealStage(deal.stage) in FALLBACK_STAGES and (
         why := await _why_the_ai_is_quiet(session, deps, deal, m.channel)
     ):
-        await negotiation.final_quote_needed(
+        await final_quote.final_quote_needed(
             session, deps, deal, why=why, channel=m.channel, text=m.text, actor=Actor.system("inbound")
         )
 
@@ -290,25 +291,17 @@ async def _after_the_quote(session: AsyncSession, deal: Deal, received_at: datet
 
 async def _why_the_ai_is_quiet(
     session: AsyncSession, deps: CrmDeps, deal: Deal, channel: str
-) -> negotiation.NoAnswerWhy | None:
-    """#138: why the AI will not answer this buyer message on its merits, from the same CRM state the agents'
-    router reads (D65, #113): the AI switched off, the channel taken over (quiet, or the 12-hour holding
-    line), or an open special-price / review request (it only holds the buyer on the price). An open change
-    request is left out: the buyer asked for a change, a revised quote follows from the card. None = the AI
-    answers (an opt-out is silent too, but no quote may go to that buyer)."""
+) -> final_quote.NoAnswerWhy | None:
+    """#138: why the AI will not answer this buyer message, from the same CRM state the agents' router reads
+    (D65, #113): the AI switched off, or the channel taken over (quiet, or the 12-hour holding line). 28 Dec
+    (fix.md 11): an open request is no reason any more: the AI answers a few seconds later, and "the AI did
+    not answer" was not true. None = the AI answers (an opt-out is silent too, but no quote may go to that
+    buyer)."""
     s = await deps.settings.get(session)
     if not (deal.ai_enabled and s.flag("ai_enabled", True)):  # the deal's own switch or the company's
         return "ai_off"
     quiet, fallback = await takeover.channel_state(session, s, deal, deps.now())
-    if channel in quiet or channel in fallback:
-        return "taken_over"
-    match await takeover.open_request(session, deal):
-        case "special_price":
-            return "special_price"
-        case "review":
-            return "review"
-        case _:
-            return None
+    return "taken_over" if channel in quiet or channel in fallback else None
 
 
 def _summary(m: MessageReceived) -> str:
@@ -572,8 +565,8 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
             ),
         ),
     )
-    if claimed is not None and DealStage(claimed.stage) in negotiation.FALLBACK_STAGES:
-        await negotiation.final_quote_needed(
+    if claimed is not None and DealStage(claimed.stage) in FALLBACK_STAGES:
+        await final_quote.final_quote_needed(
             session,
             deps,
             claimed,

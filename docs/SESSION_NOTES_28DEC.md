@@ -16,11 +16,12 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 | Step | Problems | State |
 | --- | --- | --- |
 | A Telegram link and identity | 1, 2, 3, 26, 25, 27, 30, 47 | **built, all tests pass** (28 Dec, night); the two buttons on the CRM's buyers page are still to do |
-| B Requests, Inbox, alerts | 4, 5, 6, 7, 32, 34, 8, 9, 10, 11, 12 | open |
-| C AI chat | 13, 14, 15, 16, 29, 31, 35, 37, 42, 45, 46 | open |
+| B Requests, Inbox, alerts | 4, 5, 6, 7, 32, 34, 8, 9, 10, 11, 12 | **backend built, all tests pass** (29 Dec, night); the screens are still to do |
+| C AI chat | 13, 14, 15, 16, 29, 35, 37, 42 | **built, all tests pass** (29 Dec, night) |
+| C AI chat | 31 (the facts are built, the notes of the memory are open), 45, 46 | open |
 | D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | open |
 | E Small things | 20, 21, 22, 40, 41, 43 | open |
-| F Order summary flow | 28 | open |
+| F Order summary flow | 28 | **backend built, all tests pass** (29 Dec, night) |
 | Check | review by a few agents, full tests, real AI on a throwaway copy ($5 at most) | open |
 | End | kxlocal backed up and updated, 091 separated from Sophina, SRS lines, docs | open |
 
@@ -42,3 +43,42 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 * One memory per buyer and chat (`<chat>#<buyer>`), so two buyers on one Telegram account never read each other.
 * Staff: `GET /v1/contacts/{id}` has `same_as` and `visitors`; `POST /v1/contacts/{id}/same-buyer` and
   `.../not-same-buyer`.
+
+## Parts B, C13 and F: the design (one piece, because they share one record)
+
+**One order.** The enquiry's lines are the order **as discussed now**; the lines of the last quotation the buyer
+has are the order **as quoted**. A change the buyer says (quantity, date, place, collect or deliver, product) is
+saved on the enquiry at once; the difference between the two is "what changed". Every agent, check, alert, summary
+and the final quotation read the same record (`quotes/order.py`).
+
+**One price rule** (same file), for a quantity Q of a quoted line: the lowest of today's list price for Q, the
+quoted price (when Q is not less than quoted, or in the quoted step of the list) and our lowest offer made for Q or
+less. Below the MOQ, outside the list, priced by hand with another quantity, or with a freight line: a person.
+
+**One summary.** The system writes the layout, the AI only the friendly first line. A yes counts only for the
+summary shown last (`deals.order_check.key`); the final quotation is made from exactly that order.
+
+**One open card per deal** for everything that changes the quotation, plus single cards for the price below the
+minimum, a question and payment terms (`change_requests`). `waits_for`: `buyer` (shown, no alert), `team` (alert and
+reminders), `approval` (a quotation waits; the approval's own reminders, the manager only when late).
+
+**Locked after the yes.** Only a clear change opens it again: the waiting quotation is stopped, or the deal goes back
+to NEGOTIATION when the final one was sent. Price talk after the yes goes to the salesperson (safest reading).
+
+Database: `crm_0054`. `deals.pending_change` and `deals.terms_read_back_version_id` stay in the database, unused
+(rollback rule: gone one release later).
+
+## Where things are (parts B, C, F as built)
+
+* CRM: `quotes/order.py` (the order now, its price), `negotiation/enquiry.py` (a change is saved),
+  `negotiation/order_changes.py` (what the AI hears), `negotiation/summary.py` (shown, confirmed, agreed),
+  `negotiation/locks.py`, `change_requests/{cards,changes,prices,service,views}.py`.
+* AI: `graphs/reading.py` (what a message means, checked against the buyer's words), `graphs/deal.py` (what it does in
+  the CRM, then the words), `runtime/order_summary.py` (the fixed layout, 6 languages), `runtime/questions.py` (only a
+  question that is needed), `runtime/team_news.py` (what our team decided), `runtime/service.py` `_finished` (the end
+  of a turn: summary, question, contact check).
+* Tests of the new parts: `test_order_summary`, `test_order_shown`, `test_message_read`, `test_order_facts`,
+  `test_team_news` (AI), `test_requests_28dec_db`, `test_buyer_changes_db` (CRM), the ten SRS scenarios
+  (`tests/scenarios`) on the new flow.
+* `tests/integration/test_whole_app_flow.py` runs only with `KX_TEST_REDIS_URL` (never in CI): run it by hand; passed
+  29 Dec.

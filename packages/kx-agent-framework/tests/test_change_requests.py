@@ -1,6 +1,8 @@
-"""WP4 (agents): anything that is not price becomes a change request (the SRS §13, D12).
+"""WP4 (agents): what the system cannot decide itself becomes a change request (the SRS §13, D12).
 
-Done when: "Can you deliver in 5 days?" creates a change request, with no promise in the reply.
+Done when: "Can you deliver in 5 days?" creates a change request, with no promise in the reply. 28 Dec
+(fix.md 28, 29): a new quantity, date or place is saved at once instead (test_quotation_changes), and the fixed
+line has no question of its own after it.
 """
 
 from __future__ import annotations
@@ -17,7 +19,16 @@ from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
 from kx.agents.runtime.context import AgentContext
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
-from kx.core.contracts import AiRole, ChangeField, CounterVerdict, CounterVerdictKind, DealContext, DealStage
+from kx.core.contracts import (
+    AiRole,
+    Changed,
+    ChangeField,
+    CounterVerdict,
+    CounterVerdictKind,
+    DealContext,
+    DealStage,
+    OrderChangeResult,
+)
 from kx.core.price_guard import check_prices
 
 REG = AgentRegistry()
@@ -42,15 +53,8 @@ def sara_deal() -> DealContext:
 async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promise() -> None:
     deal = sara_deal()
     gw = FakeCrmGateway(deal)
-    question = "Which city should the delivery go to?"
-    model = ScriptedChatModel(
-        script=[
-            BuyerAsk(
-                intent="change", change_type="delivery", change_field="delivery_time", requested="5 days"
-            ),
-            question,
-        ]
-    )
+    ask = BuyerAsk(intent="change", change_type="delivery", change_field="delivery_time", requested="5 days")
+    model = ScriptedChatModel(script=[ask])
     text = "Can you deliver in 5 days?"
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(deal, gw))
     ((name, (kind, words, fields)),) = gw.calls
@@ -58,12 +62,11 @@ async def test_scenario_4_faster_delivery_becomes_a_change_request_with_no_promi
     assert fields == (ChangeField(field="delivery_time", requested="5 days"),)
     assert out["reply"] == (
         "Sure! I've passed this to Sara from our sales team. "
-        "You'll get an updated quotation within 4 working hours. " + question  # #150: the AI's question
+        "You'll get an updated quotation within 4 working hours."
     )
     assert PROMISE.search(out["reply"]) is None
     assert check_prices(out["reply"], ()).ok  # no amount at all
-    # the reading, then the question after the fixed phrase (the phrase itself is not LLM-written)
-    assert len(model.calls) == 2 and "Never offer a sample or a lid" in str(model.calls[1][0].content)
+    assert len(model.calls) == 1  # only the reading: the line is ours, not the model's
 
 
 @pytest.mark.parametrize(
@@ -78,25 +81,26 @@ async def test_payment_always_goes_to_the_salesperson(text: str) -> None:
     """#249 / #301 (16 Dec): the model reads the payment part (no word list); the salesperson gets it."""
     deal = sara_deal()
     gw = FakeCrmGateway(deal)
-    model = ScriptedChatModel(
-        script=[BuyerAsk(intent="other", payment=text), "Is there anything else about the order I can note?"]
-    )
+    model = ScriptedChatModel(script=[BuyerAsk(intent="other", payment=text)])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": text}, context=ctx_for(deal, gw))
-    assert gw.calls[0][0] == "raise_change_request" and gw.calls[0][1][0] == "payment"
-    assert "evaluate_counter" not in [c[0] for c in gw.calls]
+    assert [c[0] for c in gw.calls] == ["raise_change_request"] and gw.calls[0][1][0] == "payment"
     # #7 (1 Dec): the salesperson talks payment; the buyer is told so, never promised an updated quotation
     assert "payment details" in out["reply"] or "الدفع" in out["reply"]
     assert "quotation" not in out["reply"] and "advance" not in out["reply"].lower()
 
 
-async def test_quantity_outside_the_tiers_raises_a_quantity_change_request() -> None:
+async def test_a_quantity_the_price_list_does_not_cover_goes_to_the_salesperson() -> None:
+    """The CRM saves the quantity and opens the salesperson's request itself, so the AI adds no second one; the
+    buyer reads what we noted and who checks it, never a price."""
     deal = sara_deal()
+    now = Changed(field="quantity", now="3,000 pcs", was="50,000 pcs")
     verdict = CounterVerdict(
         kind=CounterVerdictKind.CHANGE_REQUEST,
         offer_unit_price=None,
         currency="AED",
         concessions_left=3,
-        reason="quantity_outside_tiers",
+        reason="no_price",
+        change=OrderChangeResult(kind="person", text="3,000 pcs", reason="outside_tiers", changed=(now,)),
     )
     gw = FakeCrmGateway(deal, [verdict])
     model = ScriptedChatModel(
@@ -105,29 +109,11 @@ async def test_quantity_outside_the_tiers_raises_a_quantity_change_request() -> 
     out = await build_deal_graph(ModelSet(model)).ainvoke(
         {"text": "Only 3,000 pieces at AED 0.25"}, context=ctx_for(deal, gw)
     )
-    assert [c[0] for c in gw.calls] == ["evaluate_counter", "raise_change_request"]
-    assert gw.calls[1][1][0] == "quantity" and gw.calls[1][1][2][0].requested == "3,000 pcs"
-    assert "updated quotation within 4 working hours" in out["reply"]
-
-
-async def test_tier_change_promises_a_revised_quote_without_a_price() -> None:
-    deal = sara_deal()
-    verdict = CounterVerdict(
-        kind=CounterVerdictKind.REQUOTE,
-        offer_unit_price=None,
-        currency="AED",
-        concessions_left=3,
-        reason="tier_change",
-        requires_approval=True,
+    assert [c[0] for c in gw.calls] == ["evaluate_counter"] and gw.asks == [(Decimal("0.25"), Decimal(3000))]
+    assert out["reply"] == (
+        "Noted, Omar: 3,000 pcs instead of 50,000 pcs. Sara from our sales team will check the price for this "
+        "and send you an updated quotation within 4 working hours."
     )
-    gw = FakeCrmGateway(deal, [verdict])
-    model = ScriptedChatModel(
-        script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.24"), ask_quantity=Decimal(50000))]
-    )
-    out = await build_deal_graph(ModelSet(model)).ainvoke(
-        {"text": "What about 50,000 at AED 0.24?"}, context=ctx_for(deal, gw)
-    )
-    assert "quotation revised" in out["reply"] and "Sara from our sales team" in out["reply"]
     assert check_prices(out["reply"], ()).ok
 
 

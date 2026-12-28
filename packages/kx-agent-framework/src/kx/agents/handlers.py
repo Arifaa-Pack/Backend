@@ -23,6 +23,7 @@ from kx.agents.memory.service import TurnStore
 from kx.agents.orm import SCHEMA
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
+from kx.agents.runtime import team_news
 from kx.agents.runtime.enquiry_list import SAID_NO, enquiry_list, link_note, sent_prices, without_prices
 from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
@@ -58,40 +59,13 @@ from kx.core.event_payloads import (
 )
 from kx.core.events import Event, inbox_once
 from kx.core.logging import bind_ids, get_logger
-from kx.core.money import plain
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
-from kx.core.units import per_words, quantity_words
 
 log = get_logger(__name__)
 
-# #123: how the AI tells a declined change request (the salesperson's reason, then keep the buyer interested)
-ANSWER_INSTRUCTION = (  # #376 (26 Dec): the salesperson answered what the AI did not know
-    'The buyer asked us: "{question}". Our sales team\'s answer: "{answer}". Tell the buyer that answer in '
-    "one or two short, friendly sentences in your own words: change no fact, add no fact, promise nothing "
-    "more. "
-    "Then ask ONE short question that helps them go on with their enquiry. Never a price or a discount."
-)
-DECLINE_INSTRUCTION = (
-    "Our sales team cannot do what the buyer asked for in their last request. Their reason: {reason}. "
-    "Tell the "
-    "buyer politely and briefly, in your own words, with that reason. Do not apologise at length and do not "
-    "push. Keep them interested: you may mention our experience and the quality of our products, and suggest "
-    "one related product from this conversation if there is one. They can still order on the current "
-    "quotation terms. End with one short follow-up question. Never offer a price, discount, delivery date or "
-    "anything the team did not approve."
-)
 _CHANNEL_NAMES: Final[dict[str, str]] = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
 EventHandler = Callable[[Event], Awaitable[None]]
-
-# #156 (decided 4 Dec, Hamthan): the manager's special price goes to the buyer straight away (no salesperson
-# approval); the AI says it once, in its own words, and only that price (the price guard checks the reply)
-SPECIAL_PRICE_INSTRUCTION = (
-    "Good news for the buyer: our manager has approved a special price of {currency} {price} {per}"
-    "{quantity} for their request. Tell the buyer this price clearly and warmly, in your own words, and "
-    "ask whether they would like to go ahead with it, so that we can prepare the final quotation. State only "
-    "this price; never offer any other price, discount, delivery date or payment term."
-)
 
 HANDLERS: Final[dict[str, str]] = {  # event type -> stable inbox handler name
     ev.MESSAGE_RECEIVED: "agents.reply",
@@ -502,62 +476,64 @@ class AgentHandlers:
         )
 
     async def _change_closed(self, event: Event) -> None:
-        """#123 (2 Dec): the salesperson declined a change request: the AI tells the buyer politely with the
-        salesperson's reason and keeps them interested without pushing. #376 (26 Dec): an answered question
-        is passed on. One resolved with a new version needs no message (the revised quote goes out with its
-        own text). Not on a channel a person took over: they tell it there. A website visitor who left no
-        address hears it at their next message (`DealContext.team_questions`)."""
+        """#123 (2 Dec): a request our team declined: the AI tells the buyer at once, politely, exactly what
+        it was and why; a declined price with our offer that stands (28 Dec, decision 5). #376 (26 Dec): an
+        answered question is passed on. One resolved with a new version needs no message (the revised quote
+        goes out with its own text). A website visitor who left no address hears it at their next message
+        (`DealContext.team_questions`)."""
         p = parse_payload(event, ChangeRequestClosed)
-        if p.status != "declined" and p.answer is None:
-            return
-        addr = await self.addresses.for_deal(p.deal_ref)
-        if addr is None:
-            return
-        deal = await self.service.gateway.deal_context(p.deal_ref)
-        if addr.channel in (*deal.quiet_channels, *deal.fallback_channels):
-            return
-        if p.answer is not None:
-            say = ANSWER_INSTRUCTION.format(question=(p.question or "")[:500], answer=p.answer[:1000])
-        else:
-            say = DECLINE_INSTRUCTION.format(
-                reason=(p.decline_reason or "it is not possible this time")[:500]
-            )
-        await self.service.tell_buyer(
+        role = AiRole.DEAL_CLOSER if p.type == "price" else AiRole.COMMUNICATION
+        await self._tell(
+            event,
             p.deal_ref,
-            say,
-            channel=addr.channel,
-            trigger_event=event.event_type,
-            trigger_event_id=event.event_id,
-            deliver=self._deliver(addr, p.deal_ref, f"agent-decline:{event.event_id}"),
+            lambda deal, channel: team_news.closed(p, deal, self.service.prompts, channel),
+            key="agent-decline",
+            role=role,
         )
 
     async def _special_price(self, event: Event) -> None:
         """#156 (decided 4 Dec): the manager (or MD) set a special price: the AI tells the buyer at once on
         their chat channel (WhatsApp, email or Telegram), with no salesperson approval. The price is already
-        one the AI may state (`allowed_prices`), and the price guard checks the reply like any other. Not on a
-        channel a person took over (they tell it there). A website visitor who left no address: the AI offers
-        the approved price at their next message."""
+        one the AI may state (`allowed_prices`), and the price guard checks the reply like any other. A
+        website visitor who left no address: the AI offers the approved price at their next message."""
         p = parse_payload(event, SpecialPriceSet)
-        addr = await self.addresses.for_deal(p.deal_ref)
+        await self._tell(
+            event,
+            p.deal_ref,
+            lambda deal, channel: team_news.special_price(p, deal, self.service.prompts, channel),
+            key="agent-special-price",
+            role=AiRole.DEAL_CLOSER,
+        )
+
+    async def _tell(
+        self,
+        event: Event,
+        deal_ref: uuid.UUID,
+        news: Callable[[DealContext, str], team_news.News | None],
+        *,
+        key: str,
+        role: AiRole,
+    ) -> None:
+        """What our team decided, on the buyer's own chat. Not on a channel a person took over: they tell it
+        there."""
+        addr = await self.addresses.for_deal(deal_ref)
         if addr is None:
             return
-        deal = await self.service.gateway.deal_context(p.deal_ref)
+        deal = await self.service.gateway.deal_context(deal_ref)
         if addr.channel in (*deal.quiet_channels, *deal.fallback_channels):
             return
-        quantity = f" for {quantity_words(p.quantity, p.pieces_per_unit, p.unit)}" if p.quantity else ""
+        if (told := news(deal, addr.channel)) is None:
+            return
         await self.service.tell_buyer(
-            p.deal_ref,
-            SPECIAL_PRICE_INSTRUCTION.format(
-                currency=p.currency,
-                price=plain(p.unit_price),
-                per=per_words(p.pieces_per_unit, p.unit),  # #362: per unit, or per kg (it said "per piece")
-                quantity=quantity,
-            ),
+            deal_ref,
+            told.say,
             channel=addr.channel,
             trigger_event=event.event_type,
             trigger_event_id=event.event_id,
-            deliver=self._deliver(addr, p.deal_ref, f"agent-special-price:{event.event_id}"),
-            role=AiRole.DEAL_CLOSER,
+            deliver=self._deliver(addr, deal_ref, f"{key}:{event.event_id}"),
+            role=role,
+            safe=told.safe,
+            asks=told.asks,
         )
 
     async def _anonymise(self, event: Event) -> None:

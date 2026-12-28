@@ -24,7 +24,8 @@ log = get_logger(__name__)
 def match_lines(reqs: Sequence[DealRequirement], lines: Sequence[QuoteLine]) -> dict[int, DealRequirement]:
     """The enquiry line behind each quotation line, by quotation line number. First by product, when it is on
     one line of both; what is left goes in its order, a draft's own order, when nothing can be mixed up: one
-    line is left, or every one has its product. A line that is not certain is left out (a person decides)."""
+    line is left (28 Dec: whatever its product, so the same item of another brand is still the buyer's line,
+    #109), or every one has its product. A line that is not certain is left out (a person decides)."""
     on_deal = Counter(r.product_id for r in reqs)
     quoted = Counter(ln.product_id for ln in lines)
     found: dict[int, DealRequirement] = {}
@@ -40,8 +41,10 @@ def match_lines(reqs: Sequence[DealRequirement], lines: Sequence[QuoteLine]) -> 
     unknown = any(r.product_id is None for r in open_reqs) or any(ln.product_id is None for ln in open_lines)
     if unknown and len(open_lines) > 1:
         return found
+    only_one = len(open_lines) == 1
     for line, req in zip(open_lines, open_reqs, strict=True):
-        if line.product_id is None or req.product_id is None or line.product_id == req.product_id:
+        known = line.product_id is not None and req.product_id is not None
+        if only_one or not known or line.product_id == req.product_id:
             found[line.line_no] = req
     return found
 

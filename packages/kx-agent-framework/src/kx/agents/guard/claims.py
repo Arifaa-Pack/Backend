@@ -83,12 +83,6 @@ NOTE: Final = (
     f"claims or a production capacity that no tool gave you. {UNSEEN_DRAFT} Write this reply again without "
     "them. Only if the buyer asked about them, say once that our team will confirm them."
 )
-# WP-H3: the buyer's question is about certificates, standards, food safety or capacity
-ASKED: Final = re.compile(
-    r"certif|standard|\biso\b|food[- ]?(?:grade|safe)|halal|haccp|brc|fda|capacity|production|produce|"
-    r"output|per (?:day|month)|شهاد|طاقة|إنتاج",
-    re.IGNORECASE,
-)
 CONFIRM: Final = {
     "en": "Our team will confirm the certificates and production details for you.",
     "ar": "سيؤكد فريقنا لك الشهادات وتفاصيل الإنتاج.",
@@ -163,14 +157,10 @@ def _generic_certification(text: str, bare_facts: str) -> list[str]:
     return out
 
 
-def without_claims(
-    text: str, facts: str, language: str, *, refs: Collection[str] = (), question: str | None = None
-) -> str:
-    """The reply minus every sentence with an unsupported claim, then the team-will-confirm line when the
-    buyer asked about it (`question`: their message; None = always, as before)."""
+def without_claims(text: str, facts: str, language: str, *, refs: Collection[str] = ()) -> str:
+    """The reply minus every sentence with an unsupported claim, then the team-will-confirm line."""
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    asked = question is None or ASKED.search(question) is not None
-    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm, add_confirm=asked)
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm)
 
 
 class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
@@ -207,10 +197,9 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         ):
             _keep(ctx, "rewritten", claims, days)
             return retry
-        question = next((m.text for m in reversed(request.messages) if isinstance(m, HumanMessage)), "")
         text = str(msg.text)
         if claims:
-            text = without_claims(text, facts, ctx.language, refs=refs, question=question)
+            text = without_claims(text, facts, ctx.language, refs=refs)
         if days:
             text = delivery.without_promises(text, confirmed, ctx.language)
         _keep(ctx, "blocked", claims, days)

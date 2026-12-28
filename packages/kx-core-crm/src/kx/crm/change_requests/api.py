@@ -14,8 +14,26 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
+    from kx.crm.change_requests.cards import OPEN, ask_words, field_name, title
+    from kx.crm.change_requests.changes import (
+        Change,
+        drop_changes,
+        in_version,
+        note_changes,
+        to_team,
+        version_stopped,
+    )
+    from kx.crm.change_requests.prices import (
+        Ask,
+        PriceWhy,
+        ask_price,
+        follow_ask,
+        price_card,
+        price_declined,
+        price_settled,
+    )
     from kx.crm.change_requests.service import (
-        OPEN,
+        open_changes,
         raise_change_request,
         reroute,
         resolve_for_version,
@@ -24,7 +42,26 @@ if TYPE_CHECKING:
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
-    "OPEN": "kx.crm.change_requests.service",
+    "OPEN": "kx.crm.change_requests.cards",
+    "ask_words": "kx.crm.change_requests.cards",
+    "field_name": "kx.crm.change_requests.cards",
+    "title": "kx.crm.change_requests.cards",
+    # 28 Dec (fix.md 6, 32): the one card with every change of the quotation
+    "Change": "kx.crm.change_requests.changes",
+    "drop_changes": "kx.crm.change_requests.changes",
+    "in_version": "kx.crm.change_requests.changes",
+    "note_changes": "kx.crm.change_requests.changes",
+    "to_team": "kx.crm.change_requests.changes",
+    "version_stopped": "kx.crm.change_requests.changes",
+    "open_changes": "kx.crm.change_requests.service",
+    # 28 Dec (fix.md 4): a price below the minimum
+    "Ask": "kx.crm.change_requests.prices",
+    "PriceWhy": "kx.crm.change_requests.prices",
+    "ask_price": "kx.crm.change_requests.prices",
+    "follow_ask": "kx.crm.change_requests.prices",
+    "price_card": "kx.crm.change_requests.prices",
+    "price_declined": "kx.crm.change_requests.prices",
+    "price_settled": "kx.crm.change_requests.prices",
     "raise_change_request": "kx.crm.change_requests.service",
     "reroute": "kx.crm.change_requests.service",
     "resolve_for_version": "kx.crm.change_requests.service",
@@ -33,10 +70,27 @@ _EXPORTS: dict[str, str] = {
 
 __all__ = [
     "OPEN",
+    "Ask",
+    "Change",
+    "PriceWhy",
+    "ask_price",
+    "ask_words",
+    "drop_changes",
+    "field_name",
+    "follow_ask",
+    "in_version",
+    "note_changes",
+    "open_changes",
+    "price_card",
+    "price_declined",
+    "price_settled",
     "raise_change_request",
     "reroute",
     "resolve_for_version",
     "team_questions",
+    "title",
+    "to_team",
+    "version_stopped",
 ]
 
 

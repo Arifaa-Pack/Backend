@@ -10,7 +10,6 @@ from decimal import Decimal as D
 import pytest
 
 from kx.core import events as ev
-from kx.core.contracts import AiRole
 from kx.core.db import Databases
 from kx.crm._shared.journal import Actor
 from kx.crm.assignment import service as assignment
@@ -63,16 +62,19 @@ async def test_a_special_price_alerts_the_md_too_and_the_md_may_approve_it(world
     assert (await w.open_approval(deal)).kind != "special_price"
 
 
-async def test_a_below_minimum_request_notifies_the_manager_and_the_md(world: World) -> None:
+async def test_a_price_below_the_minimum_is_the_managers_or_the_mds(world: World) -> None:
+    """28 Dec (Hamthan): only they answer it; the salesperson sees it."""
     w = world
     deal = await w.new_lead(qty=50_000)
     await request_quote(w, deal)
     await decide(w, deal, SARA)
     seen = len(w.events)
-    await w.gw.pause_ai(deal, "below_range", AiRole.DEAL_CLOSER)
+    for words in ("0.20?", "0.20 is my final price"):
+        await w.gw.evaluate_counter(deal, D("0.20"), None, "whatsapp", words=words)
     await w.pump()
-    (paused,) = [e for e in w.events[seen:] if e.event_type == ev.NEGOTIATION_PAUSED]
-    assert {n["name"] for n in paused.payload["notify"]} == {"The Manager", "The MD"}
+    (asked,) = [e.payload for e in w.events[seen:] if e.event_type == ev.NEGOTIATION_PAUSED]
+    assert [n["name"] for n in asked["alert"]] == ["The Manager"] and asked["escalate_to"]["name"] == "The MD"
+    assert {n["name"] for n in asked["notify"]} == {"Sara", "The MD"}
 
 
 async def test_away_gives_the_open_deals_to_the_backup_for_good(world: World) -> None:

@@ -118,11 +118,23 @@ class EventHandlers:
         await self.ladder.start(LadderTicket.for_approval(p))
 
     async def _change_requested(self, _: AsyncSession, event: Event) -> None:
-        """§13.2 immediate alert to the salesperson, then the §16 ladder with the change-request script. D63:
-        follow-ups stop while the request is open."""
+        """§13.2 immediate alert to the salesperson, then the §16 ladder with the change-request script. 28
+        Dec (decision 6): the manager hears of a question and of a quantity without a price at once too
+        (`notify`). D63: follow-ups stop while the request is open."""
         p = parse_payload(event, ChangeRequested)
         await self.scheduler.cancel_followups(p.deal_ref, cadence_only=True)
-        await self.ladder.start(LadderTicket.for_change(p))
+        ticket = LadderTicket.for_change(p)
+        await notify_staff(
+            self.sender,
+            p.notify,
+            self.settings.alerts.change_request_template,
+            (ticket.title,),
+            key=f"change:{ticket.ref}:notify",
+            deal_ref=p.deal_ref,
+            note=AlertNote.of(self.settings, p.deal_ref, ticket.headline or ticket.title, ticket.detail),
+            not_before=self.settings.alert_window.next_open(self.clock()),
+        )
+        await self.ladder.start(ticket)
 
     async def _quote_approved(self, _: AsyncSession, event: Event) -> None:
         """Send the approved quote with its single-use grant. The CRM put the recipient, exact body
@@ -243,7 +255,8 @@ class EventHandlers:
         log.info("followups.stopped", deal_ref=str(p.deal_ref), reason=p.reason, cancelled=cancelled)
 
     async def _negotiation_paused(self, _: AsyncSession, event: Event) -> None:
-        """§12 below the minimum: an open request (D63), so the cadence stops while the manager decides."""
+        """§12 below the minimum: an open request (D63), so the cadence stops while the manager decides. 28
+        Dec: the manager is the one alerted and reminded; the salesperson and the MD are told (`notify`)."""
         paused = parse_payload(event, NegotiationPaused)
         await self.scheduler.cancel_followups(paused.deal_ref, cadence_only=True)
         if paused.request_ref is not None and paused.alert:  # D66 (#101): the reminder ladder

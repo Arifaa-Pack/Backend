@@ -3,10 +3,10 @@
 Two separate things replace the deal's single "AI off" switch:
 
 * **An open request** the AI cannot decide belongs to the deal, so every channel knows it: a price below the
-  minimum (the open `below_range_review` task), a change request (an open card), or a review after the AI hit
-  a limit (a price-guard double block, every model down, the buyer asking for a person: an `ai_review` task).
-  The buyer gets a holding line plus a follow-up question and the chat goes on; the AI never decides, states
-  or negotiates anything on that request.
+  minimum (an open `price` card; before 28 Dec a task), another request our team has to act on (an open card
+  that waits for the team), or a review after the AI hit a limit (a price-guard double block, every model
+  down, the buyer asking for a person: an `ai_review` task). The buyer gets a holding line plus a follow-up
+  question and the chat goes on; the AI never decides, states or negotiates anything on that request.
 * **A channel taken over** by a person (the salesperson, the manager, the MD), always by their own action:
   the AI is quiet on that channel only. 19 Dec (Hamthan: "take over should not be automatic"): nothing takes
   a channel over by itself any more (before: the final quote's channel at READY_TO_CLOSE, #7, and a staff
@@ -191,32 +191,26 @@ async def channel_state(
 
 async def open_request(session: AsyncSession, deal: Deal) -> OpenRequest | None:
     """The deal-wide request the AI cannot decide, the most binding first. A question waiting for our answer
-    (#376) is none: the price talk goes on."""
-    kinds = set(
+    (#376) is none: the price talk goes on. 28 Dec (fix.md 28): neither is a change that only waits for the
+    buyer's own yes, or that sits in a quotation waiting for approval."""
+    waiting = set(
         (
             await session.execute(
-                select(Task.kind).where(
-                    Task.deal_id == deal.id,
-                    Task.status == "open",
-                    Task.kind.in_(("below_range_review", "ai_review")),
+                select(ChangeRequest.type).where(
+                    ChangeRequest.deal_id == deal.id,
+                    ChangeRequest.status.in_(_CHANGE_OPEN),
+                    ChangeRequest.waits_for == "team",
+                    ChangeRequest.type != "question",
                 )
             )
         ).scalars()
     )
-    if "below_range_review" in kinds:
+    if "price" in waiting:
         return "special_price"
-    change = await session.scalar(
-        select(
-            exists().where(
-                ChangeRequest.deal_id == deal.id,
-                ChangeRequest.status.in_(_CHANGE_OPEN),
-                ChangeRequest.type != "question",
-            )
-        )
-    )
-    if change:
+    if waiting:
         return "change_request"
-    return "review" if "ai_review" in kinds else None
+    review = exists().where(Task.deal_id == deal.id, Task.status == "open", Task.kind == "ai_review")
+    return "review" if await session.scalar(select(review)) else None
 
 
 _REALERT_TEXT: Final[dict[str, str]] = {
@@ -228,9 +222,18 @@ _REALERT_TEXT: Final[dict[str, str]] = {
 
 
 async def realert(
-    session: AsyncSession, deal: Deal, why: str, channel: str, actor: Actor, *, now: datetime
+    session: AsyncSession,
+    deal: Deal,
+    why: str,
+    channel: str,
+    actor: Actor,
+    *,
+    now: datetime,
+    words: str = "",
 ) -> None:
-    """Remind the deal's salesperson (one notice per deal, reason and hour: a chatty buyer is one alert)."""
+    """Remind the deal's salesperson (one notice per deal, reason and hour: a chatty buyer is one alert).
+    `words`: what the buyer wrote. A request on a card has its own reminder
+    (`change_requests.asked_again`)."""
     owner = await staff.approver_for(session, deal)
     text = _REALERT_TEXT.get(why, _REALERT_TEXT["open_request"]).format(
         number=deal.number, channel=_LABEL.get(channel, channel)
@@ -252,6 +255,7 @@ async def realert(
                 notify=(staff.staff_contact(owner),),
                 text=text,
                 key=f"realert:{deal.id}:{why}:{now:%Y%m%d%H}",
+                detail=f'The buyer wrote: "{words.strip()[-400:]}"' if words.strip() else "",
             ),
         ),
     )
@@ -307,11 +311,11 @@ async def close_open_requests(
     deal: Deal,
     actor: Actor,
     now: datetime,
-    kinds: tuple[str, ...] = ("below_range_review", "ai_review"),
+    kinds: tuple[str, ...] = ("ai_review",),
     *,
     outcome: str = "resolved",
 ) -> int:
-    """The open request is decided: the AI talks about it again (the manager's special price, a resume)."""
+    """The open tasks of these kinds are settled: the AI talks about it again (a resume, a new quotation)."""
     tasks = list(
         (
             await session.execute(

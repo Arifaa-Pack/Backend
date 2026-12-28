@@ -314,8 +314,21 @@ class FinalQuoteIn(BaseModel):
 
 
 class ManagerOfferIn(BaseModel):
+    """The price the manager or the MD approves; `quantity`: what it is for (28 Dec; left out: the quantity
+    discussed now). Both in the quotation line's own units."""
+
     unit_price: Decimal = Field(gt=0, max_digits=14, decimal_places=6)
+    quantity: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     resume_ai: bool = True
+
+
+class PriceAnswerIn(BaseModel):
+    """28 Dec: the answer to a price request. `accept`: "Accept 300", with the figures the person saw (409
+    `ask_changed` when the buyer asked for another price meanwhile); false: "Set another price"."""
+
+    unit_price: Decimal = Field(gt=0, max_digits=14, decimal_places=6)
+    quantity: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    accept: bool = False
 
 
 class PaymentIn(BaseModel):
@@ -555,8 +568,56 @@ class QuoteEditsIn(BaseModel):
         )
 
 
+RequestAction = Literal[
+    "accept_price",
+    "offer_price",
+    "decline_price",
+    "confirm_answer",
+    "answer",
+    "approve",
+    "revise",
+    "make_quotation",
+    "decline",
+    "ask_manager",
+]
+
+
+class RevisionBrief(BaseModel):
+    """28 Dec: the quotation prepared behind a request, and its approval while it waits (`approval_id`: for
+    `POST /approvals/{id}/decision`)."""
+
+    version_id: uuid.UUID
+    version_no: int
+    quote_number: str
+    kind: str
+    status: str
+    approval_id: uuid.UUID | None = None
+    approval_kind: str | None = None
+
+
+class PriceAskOut(BaseModel):
+    """28 Dec: the figures of a price request, in the quotation line's own units (`pieces_per_unit` pieces in
+    one unit; 1: sold by the piece or `unit`, e.g. kg). What the buyer asks, what is quoted now and our last
+    offer."""
+
+    currency: str = "AED"
+    product: str | None = None
+    unit: str = "pcs"
+    pieces_per_unit: int = 1
+    unit_price: Decimal | None = Field(
+        default=None, description="The buyer's price; null: only 'a better price'"
+    )
+    quantity: Decimal | None = None
+    quoted_price: Decimal | None = None
+    quoted_quantity: Decimal | None = None
+    offer_price: Decimal | None = Field(default=None, description="Our last price below the quotation's own")
+    offer_quantity: Decimal | None = None
+
+
 class ChangeRequestOut(_Out):
-    """The §13.2 card: the buyer's words, what changes, the SLA timer."""
+    """The §13.2 card: the buyer's words, what changes, the SLA timer. 28 Dec: `type` `price` is a price below
+    the minimum (`ask`); `waits_for`: `team` (a person has to act), `buyer` (the AI asked for their yes) or
+    `approval` (`revision` waits for its approval); `actions`: what the signed-in person may do about it."""
 
     id: uuid.UUID
     deal_id: uuid.UUID
@@ -579,6 +640,18 @@ class ChangeRequestOut(_Out):
     buyer_identified: bool = False
     buyer_confirmed: bool = False
     company_name: str | None = None
+    # 28 Dec
+    title: str = Field(default="", description="One name for the request: this page, the Inbox, the alerts")
+    deal_number: str | None = None
+    waits_for: Literal["team", "buyer", "approval"] = "team"
+    waits_since: datetime | None = None
+    ask: PriceAskOut | None = None
+    chat_before: str | None = Field(default=None, description="A question: our message before it")
+    ai_answer: str | None = Field(default=None, description="A question: what the AI answered the buyer")
+    asked_again: int = 0
+    asked_again_at: datetime | None = None
+    revision: RevisionBrief | None = None
+    actions: list[RequestAction] = []
 
 
 class ManualLineIn(BaseModel):
@@ -636,6 +709,12 @@ class AskManagerIn(BaseModel):
     """27 Dec: the salesperson asks the manager for help on an open request; what they need, if anything."""
 
     note: str | None = Field(default=None, max_length=500)
+
+
+class ConfirmAnswerIn(BaseModel):
+    """28 Dec: "The answer is right"; `tell_buyer` false: the AI sends no message about it."""
+
+    tell_buyer: bool = True
 
 
 class AnswerIn(BaseModel):

@@ -3,7 +3,7 @@ is locked.
 
 * The AI's final quote (`mark_agreed`) is refused until the AI read the terms back on the current quote
   (`read_back_terms`); the staff's own fallback needs no read-back (#138).
-* A new negotiation round replaces terms read back earlier.
+* A new negotiation round or a change of the order replaces the summary shown earlier (28 Dec, fix.md 28).
 * While the final quote waits for Approval 2 the order is locked: no new round, no second read-back.
 * The AI sees where the agreement stands, the latest offer and the salesperson's work phone (Q1).
 """
@@ -49,7 +49,8 @@ async def test_the_final_quote_waits_for_the_buyers_yes_to_the_terms_read_back(
     assert (ctx.agreement, ctx.stage) == ("locked", DealStage.QUOTATION)  # locked before Approval 2
     async with databases.transaction(CRM) as s:
         deal = await s.get(m.Deal, deal_id)
-        assert deal is not None and deal.terms_read_back_version_id is None
+        assert deal is not None and deal.order_check is not None
+        assert deal.order_check["kind"] == "final" and deal.order_check["confirmed_at"]
         assert deal.owner_user_id == SALES_ID
         (line,) = (
             await s.execute(
@@ -58,7 +59,8 @@ async def test_the_final_quote_waits_for_the_buyers_yes_to_the_terms_read_back(
                 )
             )
         ).all()
-    assert "read the terms back (50,000 pcs at AED 0.25 per piece)" in line.summary
+    assert line.summary.startswith("The AI showed the order and asked for a clear yes: 50,000 pcs of ")
+    assert "at AED 0.25 per piece; total before VAT AED 12,500.00" in line.summary
 
 
 async def test_a_new_round_replaces_the_terms_read_back(databases: Databases, deps: CrmDeps) -> None:

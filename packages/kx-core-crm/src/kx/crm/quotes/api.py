@@ -16,18 +16,27 @@ if TYPE_CHECKING:
     from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
     from kx.crm.quotes.buyer_changes import (
         WAITING,
-        can_price,
+        OrderFacts,
         follow_order,
         order_facts,
         priced_by_hand,
         revise_for_buyer,
         what_changed,
     )
-    from kx.crm.quotes.delivery import day_words, wanted_by
+    from kx.crm.quotes.delivery import day_words, time_words, wanted_by
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
-    from kx.crm.quotes.offers import Offer, asks_and_moves, newest_offer, offer_in, quantity_traded, rounds_of
+    from kx.crm.quotes.offers import Offer, asks_and_moves, newest_offer, offer_for, offer_in, rounds_of
+    from kx.crm.quotes.order import (
+        WHY,
+        Order,
+        OrderLine,
+        in_words,
+        note_first_yes,
+        order_now,
+        with_buyer,
+    )
     from kx.crm.quotes.pdf import (
         FileRemover,
         Letterhead,
@@ -46,14 +55,17 @@ if TYPE_CHECKING:
         costs_of,
         create_final_version,
         draft_first_quote,
+        last_sent,
         latest_version,
         manual_quote,
         request_quote,
         revise_quote,
+        take_back,
         tiers_of,
         warn_catalogue_gap,
     )
     from kx.crm.quotes.views import approvals_out, versions_out
+
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "GrantPolicy": "kx.crm.quotes.grants",
@@ -63,11 +75,22 @@ _EXPORTS: dict[str, str] = {
     "newest_offer": "kx.crm.quotes.offers",
     "asks_and_moves": "kx.crm.quotes.offers",
     "offer_in": "kx.crm.quotes.offers",
-    "quantity_traded": "kx.crm.quotes.offers",
+    "offer_for": "kx.crm.quotes.offers",
+    # 28 Dec (fix.md 13, 28): the order as it is discussed now, read by everyone
+    "WHY": "kx.crm.quotes.order",
+    "Order": "kx.crm.quotes.order",
+    "OrderLine": "kx.crm.quotes.order",
+    "in_words": "kx.crm.quotes.order",
+    "note_first_yes": "kx.crm.quotes.order",
+    "order_now": "kx.crm.quotes.order",
+    "with_buyer": "kx.crm.quotes.order",
+    "last_sent": "kx.crm.quotes.service",
+    "take_back": "kx.crm.quotes.service",
     "rounds_of": "kx.crm.quotes.offers",
-    "can_price": "kx.crm.quotes.buyer_changes",
     "day_words": "kx.crm.quotes.delivery",
+    "time_words": "kx.crm.quotes.delivery",
     "follow_order": "kx.crm.quotes.buyer_changes",
+    "OrderFacts": "kx.crm.quotes.buyer_changes",
     "order_facts": "kx.crm.quotes.buyer_changes",
     "priced_by_hand": "kx.crm.quotes.buyer_changes",
     "revise_for_buyer": "kx.crm.quotes.buyer_changes",
@@ -112,11 +135,15 @@ _EXPORTS: dict[str, str] = {
 __all__ = [
     "ISSUED",
     "WAITING",
+    "WHY",
     "FileRemover",
     "GrantPolicy",
     "Letterhead",
     "ManualLine",
     "Offer",
+    "Order",
+    "OrderFacts",
+    "OrderLine",
     "PdfUploader",
     "QuoteRenderer",
     "SendChannel",
@@ -126,25 +153,28 @@ __all__ = [
     "approvals_out",
     "asks_and_moves",
     "buyer_country",
-    "can_price",
     "costs_of",
     "create_final_version",
     "day_words",
     "draft_first_quote",
     "follow_order",
+    "in_words",
     "issue_to_buyer",
+    "last_sent",
     "latest_version",
     "lines_of",
     "local_today",
     "manual_quote",
     "newest_offer",
+    "note_first_yes",
+    "offer_for",
     "offer_in",
     "order_facts",
+    "order_now",
     "outdated_quotes",
     "pieces_per_unit",
     "plain_spec",
     "priced_by_hand",
-    "quantity_traded",
     "recipient",
     "recipient_on",
     "request_quote",
@@ -155,11 +185,14 @@ __all__ = [
     "summary_caption",
     "summary_key",
     "summary_phrase",
+    "take_back",
     "tiers_of",
+    "time_words",
     "versions_out",
     "wanted_by",
     "warn_catalogue_gap",
     "what_changed",
+    "with_buyer",
 ]
 
 

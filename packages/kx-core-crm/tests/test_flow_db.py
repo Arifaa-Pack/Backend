@@ -184,9 +184,11 @@ async def test_orm_matches_ddl(databases: Databases) -> None:
     # + contact_telegram_chats (26 Dec, #365: a buyer's other Telegram phones, crm_0048)
     # + deal_visits (28 Dec: the enquiries a website visit may see beside those of its own record, crm_0053)
     assert len(m.metadata.tables) == 61
+    # kept for one release, so the version before still runs on this database (expand / contract)
+    retired = {"deals": {"pending_change", "terms_read_back_version_id"}}  # 28 Dec, crm_0054
     problems = []
     for table in m.metadata.tables.values():
-        cols = db[table.name]
+        cols = {c: v for c, v in db[table.name].items() if c not in retired.get(table.name, ())}
         if set(cols) != {c.name for c in table.columns}:
             problems.append(f"{table.name}: columns {set(cols) ^ {c.name for c in table.columns}}")
             continue
@@ -322,14 +324,13 @@ async def test_happy_path_new_to_needs_manager(
         p.amount for p in (await gw.deal_context(deal_id)).allowed_prices
     }
 
-    # ---- below the floor: an open request (#113), the salesperson alerted, the manager and MD notified
+    # ---- below the floor: a price request for the manager (28 Dec, decision 4), the salesperson and MD told
     before = datetime.now(UTC)
     v4 = await gw.evaluate_counter(deal_id, D("0.20"), D(80_000), "whatsapp")
     assert v4.kind is CounterVerdictKind.NEEDS_MANAGER and v4.offer_unit_price is None
     paused = (await outbox(databases, ev.NEGOTIATION_PAUSED, deal_id))[-1]
-    # §17 / #101: the salesperson is alerted at once; #14 (1 Dec): the manager AND the MD are notified
-    assert paused["reason"] == "below_range" and {a["name"] for a in paused["alert"]} == {"Sara"}
-    assert {n["name"] for n in paused["notify"]} == {"The Manager", "The MD"}
+    assert paused["reason"] == "below_range" and {a["name"] for a in paused["alert"]} == {"The Manager"}
+    assert {n["name"] for n in paused["notify"]} == {"Sara", "The MD"}  # §17 / #101, #14
     assert paused["deal_number"] == ctx.number
     respond_by = datetime.fromisoformat(paused["respond_by"])
     # #102: 60 minutes of working hours (08:00-22:00 Dubai), not the wall clock
@@ -354,12 +355,15 @@ async def test_happy_path_new_to_needs_manager(
         assert rounds == ["concession", "within_range", "concession", "below_range"]
         deal = await deals.get_deal(s, deal_id)
         assert (deal.ai_paused_reason, deal.concessions_used) == (None, 2)  # D65: never switched off
-        assert (
-            await s.scalar(
-                select(func.count()).where(m.Task.deal_id == deal_id, m.Task.kind == "below_range_review")
-            )
-            == 1
+        cards = (
+            (await s.execute(select(m.ChangeRequest).where(m.ChangeRequest.deal_id == deal_id)))
+            .scalars()
+            .all()
         )
+        # one request, with what they ask now (AED 0.21, after 0.20)
+        price = next(c for c in cards if c.type == "price")
+        assert price.ask is not None and (price.ask["unit_price"], price.ask["quantity"]) == ("0.21", "80000")
+        assert len([c for c in cards if c.status == "open" and c.waits_for == "team"]) == 1
         assert (await s.scalar(select(func.count()).where(m.AuditEvent.entity_id == str(deal_id))) or 0) >= 8
 
 

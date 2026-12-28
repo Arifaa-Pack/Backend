@@ -350,14 +350,15 @@ class ApprovalLadder:
                 )
                 await self._message(ticket, ticket.approver, template, (ticket.title,), "alert")
             case 2 if not acknowledged:  # D66: the reminder goes to the person's preferred channel
-                await self._remind(ticket)
+                for person in (ticket.approver, *ticket.also_remind):
+                    await self._remind(ticket, person)
             case 3 if not acknowledged and ticket.approver.phone:
                 script = (
                     approval_alert_script(ticket.title)
                     if ticket.kind == "approval"
                     else negotiation_paused_script(self._by(ticket))
                     if ticket.kind == "below_range"
-                    else change_request_script(ticket.title)
+                    else change_request_script(ticket.title, question=ticket.question)
                 )
                 await self._voice.call(
                     purpose=ticket.purpose,
@@ -392,10 +393,9 @@ class ApprovalLadder:
         at = ticket.respond_by or ticket.escalate_at
         return at.astimezone(ZoneInfo(self._settings.alerts.timezone)).strftime("%H:%M")
 
-    async def _remind(self, ticket: LadderTicket) -> None:
+    async def _remind(self, ticket: LadderTicket, to: StaffContact) -> None:
         """The 30-minute reminder: by email when the person chose email (#101), else WhatsApp. A refused or
         failed email falls back to WhatsApp, so the reminder is never lost."""
-        to = ticket.approver
         if to.preferred == "email" and to.email:
             note = self._note(ticket, _AGAIN["remind"])
             try:

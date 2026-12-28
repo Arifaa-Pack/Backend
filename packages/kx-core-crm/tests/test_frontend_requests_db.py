@@ -185,7 +185,7 @@ async def test_requests_are_filtered_by_type_person_escalation_and_the_buyers_wo
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     tag = uuid.uuid4().hex[:8]
-    for kind, words in (("delivery", f"faster please {tag}"), ("printing", f"اطبعوا الشعار {tag}")):
+    for kind, words in (("question", f"faster please {tag}"), ("printing", f"اطبعوا الشعار {tag}")):
         await gw.raise_change_request(
             deal_id, kind, words, (ChangeField(field=kind, requested=words),), AiRole.DEAL_CLOSER
         )
@@ -201,11 +201,11 @@ async def test_requests_are_filtered_by_type_person_escalation_and_the_buyers_wo
         assert r.status_code == 200, r.text
         return sorted(x["type"] for x in r.json())
 
-    assert await types() == ["delivery", "printing"]
-    assert await types(type="delivery") == ["delivery"]
+    assert await types() == ["printing", "question"]
+    assert await types(type="question") == ["question"]
     assert await types(escalated="true") == ["printing"]
-    assert await types(escalated="false") == ["delivery"]
+    assert await types(escalated="false") == ["question"]
     assert await types(assigned_to=str(SALES_ID)) == ["printing"]
     assert await types(q=f"logo {tag}") == ["printing"]  # the English translation
-    assert await types(q=f"FASTER PLEASE {tag}") == ["delivery"]  # the buyer's own words, any case
+    assert await types(q=f"FASTER PLEASE {tag}") == ["question"]  # the buyer's own words, any case
     assert await types(q="nothing like this") == []

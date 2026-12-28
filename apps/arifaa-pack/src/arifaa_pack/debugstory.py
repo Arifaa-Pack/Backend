@@ -87,7 +87,8 @@ def _people(f: Facts, t: Fmt) -> list[str]:
         f"Open task '{r['kind']}' since {t(r['created_at'])} (the AI holds the buyer)." for r in f.tasks
     )
     out.extend(
-        f"Change request '{r['type']}' is {r['status']} since {t(r['created_at'])}." for r in f.changes
+        f"Request '{r['type']}' is {r['status']} since {t(r['created_at'])}; it waits for: {r['waits_for']}."
+        for r in f.changes
     )
     return out
 
@@ -169,7 +170,7 @@ _VERSIONS: Final = (
 )
 _TASKS: Final = "SELECT kind, created_at FROM crm.tasks WHERE deal_id = :d AND status = 'open'"
 _CHANGES: Final = (
-    "SELECT type, status, created_at FROM crm.change_requests"
+    "SELECT type, status, waits_for, created_at FROM crm.change_requests"
     " WHERE deal_id = :d AND status IN ('open', 'in_progress')"
 )
 _TAKEOVERS: Final = "SELECT channel, taken_at, reason FROM crm.channel_takeovers WHERE deal_id = :d"

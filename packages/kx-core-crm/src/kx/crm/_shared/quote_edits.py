@@ -16,6 +16,15 @@ CHECK_DATE: Final = (
     "Customer-requested timing: verify it, and update it if we can't meet the delivery date the customer "
     "asked for."
 )
+# 28 Dec (fix.md 34): what the buyer changed, on the approval card and in the approver's alert
+BUYER_CHANGED: Final = "The buyer changed: "
+
+
+def to_look_at(approver_summary: str | None) -> list[str]:
+    """The lines of the approval card the approver's alert repeats: what the buyer changed, a delivery date to
+    verify."""
+    lines = (approver_summary or "").splitlines()
+    return [ln for ln in lines if ln.startswith(BUYER_CHANGED) or CHECK_DATE in ln]
 
 
 @dataclass(frozen=True, slots=True)

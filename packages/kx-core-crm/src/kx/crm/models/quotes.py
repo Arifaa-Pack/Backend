@@ -96,6 +96,7 @@ class QuoteVersion(Base):
     delivery_from_buyer: Mapped[bool] = mapped_column(Boolean, default=False)
     cover_note: Mapped[str | None] = mapped_column(Text)  # D9: "open to discuss" line, message only
     change_summary: Mapped[str | None] = mapped_column(Text)  # §13.3: what changed, for the buyer
+    buyer_confirmed_at: Mapped[datetime | None] = mapped_column(TZ)  # 28 Dec: their yes to its summary
 
 
 class QuoteLine(Base):
@@ -221,6 +222,10 @@ class NegotiationRound(Base):
     buyer_ask_quantity: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     verdict: Mapped[str] = mapped_column(Text)
     offered_unit_price: Mapped[Decimal | None] = mapped_column(UnitPrice)
+    # 28 Dec (crm_0054): the quantity the offer was made for (None on a round from before), and the product
+    # when the buyer changed it since the quotation (None: the quotation's own)
+    offered_quantity: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    product_id: Mapped[uuid.UUID | None] = mapped_column(ref("products.id", ondelete="SET NULL"))
     concession_no: Mapped[int | None] = mapped_column(SmallInteger)
     traded_for: Mapped[str | None] = mapped_column(Text)
     ai_reasoning: Mapped[str | None] = mapped_column(Text)

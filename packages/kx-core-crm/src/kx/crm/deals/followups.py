@@ -9,8 +9,9 @@ The rules Hamthan decided on 1-2 Dec:
   after the buyer has been quiet for 2 days); once it has run to day 24 with no reply, automatic follow-ups
   end for that quote and only the salesperson restarts them.
 * They stop on a **manual pause** (salesperson, manager, MD), an open request (a quote waiting for approval, a
-  change request, a below-minimum alert: automation cancels on those events), READY_TO_CLOSE, PAYMENT, WON,
-  LOST (automation, on the stage change) and opt-out / an unclear stop (§8.1).
+  request our team has to answer: automation cancels on those events), READY_TO_CLOSE, PAYMENT, WON, LOST
+  (automation, on the stage change) and opt-out / an unclear stop (§8.1). A change that only waits for the
+  buyer's yes (28 Dec) stops nothing: the follow-ups are what brings the buyer back to it.
 * **Resume** (salesperson, manager, MD) clears the pause and starts a new sequence from now for the quote.
 """
 
@@ -58,15 +59,13 @@ async def on_hold(session: AsyncSession, deal: Deal) -> StopReason | None:
     if await session.scalar(select(exists().where(ChannelTakeover.deal_id == deal.id))):
         log.info("followup.on_hold", reason="taken_over")  # WP-G4c: why no follow-up is scheduled
         return "taken_over"
+    review = exists().where(Task.deal_id == deal.id, Task.status == "open", Task.kind == "ai_review")
     request = exists().where(
-        Task.deal_id == deal.id,
-        Task.status == "open",
-        Task.kind.in_(("below_range_review", "ai_review")),
+        ChangeRequest.deal_id == deal.id,
+        ChangeRequest.status.in_(("open", "in_progress")),
+        ChangeRequest.waits_for != "buyer",
     )
-    change = exists().where(
-        ChangeRequest.deal_id == deal.id, ChangeRequest.status.in_(("open", "in_progress"))
-    )
-    if await session.scalar(select(request | change)):
+    if await session.scalar(select(review | request)):
         log.info("followup.on_hold", reason="open_request")
         return "open_request"
     return None

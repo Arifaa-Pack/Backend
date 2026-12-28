@@ -242,7 +242,7 @@ async def test_quotes_the_ai_may_not_price(
             assert (cr.type, cr.fields[0]["requested"]) == ("quantity", "6 units (3,000 pcs)")
     if error is QuantityOutsideTiers:  # our reason, never "the buyer wrote"; and what to do with it
         (told,) = await outbox(databases, ev.CHANGE_REQUESTED, deal_id)
-        assert told["headline"].startswith("No price for this quantity on D-")
+        assert told["headline"].startswith("No price for this quantity: 6 units (3,000 pcs) (D-")
         assert "Why: " in told["detail"] and "The buyer wrote" not in told["detail"]
         assert "Make the quotation by hand" in told["detail"]
 
@@ -362,31 +362,34 @@ async def test_a_larger_quantity_with_a_price_is_judged_by_its_own_tier(
         assert snap is not None and (snap.list_price, snap.min_price) == (D("125.00"), D("115.00"))
 
 
-async def test_a_quantity_alone_in_a_higher_tier_is_revised_once_the_buyer_confirms(
+async def test_a_quantity_alone_in_a_higher_tier_is_in_the_summary_and_the_final_quotation(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """§12.2 rule 5 with #368 (26 Dec): the new tier is not drafted on the mention, only on the buyer's yes."""
+    """§12.2 rule 5 with fix.md 28 (28 Dec): the new tier's price is in the summary at once; the buyer's yes
+    makes the final quotation with it. No revised quotation in between."""
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await list_deal(gw, qty=20_000)  # 40 units: the 20-99 units tier, AED 140.00 a unit
     await gw.request_quote(deal_id, AI)
     await approve_and_send(databases, deps, deal_id, MGR)
     asked = await gw.change_order(deal_id, OrderChange(quantity=D(100)), "100 units?", AiRole.DEAL_CLOSER)
-    assert asked.kind == "ask"
+    assert asked.kind == "summary" and asked.order is not None
+    (line,) = asked.order.lines
+    assert (line.unit_price, line.line_total) == (D("125.00"), D("12500.00"))
     assert (await _version(databases, deal_id)).version_no == 1
-    yes = await gw.change_order(deal_id, OrderChange(confirmed=True), "yes", AiRole.DEAL_CLOSER)
-    assert yes.kind == "revision"
+    ctx = await gw.deal_context(deal_id)  # they have the first quotation, and the new price is ours to say
+    assert ctx.latest_quote is not None and D("125.00") in {p.amount for p in ctx.allowed_prices}
+    assert ctx.stage == "QUOTATION"  # no price was discussed
+    await gw.read_back_terms(deal_id, AiRole.DEAL_CLOSER)
+    await gw.mark_agreed(deal_id, AiRole.DEAL_CLOSER)
     async with databases.transaction(CRM) as s:
-        rev = await quotes.latest_version(s, deal_id)
-        assert rev is not None and (rev.kind, rev.status, rev.version_no) == (
-            "revision",
+        final = await quotes.latest_version(s, deal_id)
+        assert final is not None and (final.kind, final.status, final.version_no) == (
+            "final",
             "pending_approval",
             2,
         )
-        ((line, _),) = await quotes.tiers_of(s, rev.id)
-        assert (line.quantity, line.unit_price) == (D(100), D("125.00"))
-        assert (await deals.get_deal(s, deal_id)).stage == "QUOTATION"  # no price was discussed
-    ctx = await gw.deal_context(deal_id)
-    assert ctx.latest_quote is None and ctx.allowed_prices == ()  # nothing issued until approved
+        ((quoted, _),) = await quotes.tiers_of(s, final.id)
+        assert (quoted.quantity, quoted.unit_price) == (D(100), D("125.00"))
 
 
 async def test_open_quote_keeps_its_prices_when_the_price_list_changes(

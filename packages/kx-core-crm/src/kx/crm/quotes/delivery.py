@@ -45,6 +45,11 @@ def by_date(day: date) -> str:
     return f"By {day_words(day)}"
 
 
+def time_words(text: str | None, day: date | None) -> str | None:
+    """A delivery time as one says it: "20 January 2027" when it is that date, else its own wording."""
+    return day_words(day) if day is not None and text == by_date(day) else text
+
+
 def wanted_by(reqs: Sequence[DealRequirement]) -> date | None:
     """The date the buyer needs the order: the earliest of its lines, so the one delivery time on the
     quotation suits them all."""

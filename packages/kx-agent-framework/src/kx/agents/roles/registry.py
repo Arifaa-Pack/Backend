@@ -42,7 +42,35 @@ class Phrase(StrEnum):
     HANDOFF = "handoff"
     SAFE_REPLY = "safe_reply"  # D27 last resort when every model fails
     OFFER_QUESTION = "offer_question"  # 27 Dec: after an offer in fixed words
-    TERMS_CONFIRM = "terms_confirm"  # 27 Dec: the read-back in fixed words
+    # 28 Dec (fix.md 28, 37): the summary of the order, in one fixed layout the system fills
+    ORDER_FIRST = "order_first"  # {name}: the line above it, before the first quotation
+    ORDER_AGREED = "order_agreed"  # {name}
+    ORDER_CHANGED = "order_changed"  # {name}, {changes}
+    ORDER_KEPT = "order_kept"  # {name}: they take the change back
+    ORDER_NOW = "order_now"  # {name}: the overview they asked for
+    ORDER_PRICE = "order_price"  # {price}
+    ORDER_FREIGHT = "order_freight"  # {amount}
+    ORDER_TOTAL = "order_total"  # {amount}
+    ORDER_DELIVERY_BY = "order_delivery_by"  # {date}
+    ORDER_DELIVERY_TIME = "order_delivery_time"  # {time}
+    ORDER_DELIVERY_TO = "order_delivery_to"  # {place}
+    ORDER_NEEDED_BY = "order_needed_by"  # {date}
+    ORDER_COLLECT = "order_collect"
+    ORDER_EXW = "order_exw"
+    ORDER_DELIVERY_SEPARATE = "order_delivery_separate"  # {place}
+    ORDER_TERMS = "order_terms"  # {incoterm}
+    ORDER_WAITING = "order_waiting"  # {what}
+    ORDER_QUESTION_FIRST = "order_question_first"
+    ORDER_QUESTION = "order_question"
+    ORDER_CONFIRMED = "order_confirmed"  # {name}, {items}, {salesperson}, {reference}: after their yes
+    PRICE_ASKED = "price_asked"  # {asked}, {quoted}: a person decides about their price (fix.md 16)
+    # 28 Dec (fix.md 4, 15; decisions 5 and 6): what our team decided, when the AI's own words are refused
+    SPECIAL_PRICE = "special_price"  # {price}
+    PRICE_DECLINED = "price_declined"  # {reason}
+    PRICE_STANDS = "price_stands"  # {price}
+    CHANGE_DECLINED = "change_declined"  # {what}, {reason}
+    TEAM_ANSWER = "team_answer"  # {name}, {answer}
+    TEAM_CONFIRMED = "team_confirmed"  # {name}: the AI's own answer was right
     OFFER_PER_UNIT = "offer_per_unit"  # #243: the CRM's offer of this turn, when the AI's reply never said it
     OFFER_PER_PIECE = "offer_per_piece"
     OFFER_PER_MEASURE = "offer_per_measure"  # #363: per kg, per roll
@@ -50,8 +78,9 @@ class Phrase(StrEnum):
     QUOTE_REJECTED = "quote_rejected"
     CHANGE_REQUEST = "change_request"  # §13.1: "... updated quotation within {hours} working hours"
     QUESTION_PASSED = "question_passed"  # #376: a fact the AI does not know, with the salesperson now
-    CHANGE_READ_BACK = "change_read_back"  # #368: the change read back, when the AI's reply never came
-    REVISED_QUOTE = "revised_quote"  # #368: the buyer confirmed a change, one revised quote after approval
+    CHANGE_NOTED = "change_noted"  # {name}, {changes}: always what we saved, with the full date (fix.md 29)
+    CHANGE_TO_PERSON = "change_to_person"  # {name}, {hours}: the system has no price for the change
+    REVISED_QUOTE = "revised_quote"  # #368: the quotation that waits for approval follows the change
     REVISION_WAITING = "revision_waiting"  # #368: price talk while the revised quote waits for approval
     HANDOVER_ACK = "handover_ack"  # §14.6: outside working hours on a handed-over deal
     OPTOUT_CHECK = "optout_check"  # §8.1 step 6: the one question on an unclear stop (live conversation)
@@ -69,7 +98,7 @@ class Phrase(StrEnum):
     ORDER_LOCKED_URGENT = "order_locked_urgent"  # 19 Dec (Q1): "... reach {name} on {phone}"
     LINK_USED = "link_used"  # 19 Dec: a website chat link opened from an account that is not the buyer's
     PAYMENT_TO_SALESPERSON = "payment_to_salesperson"  # #7: payment is the salesperson's, no promise
-    # WP-H3 (15 Dec): the follow-up question after a fixed line, from what the deal still needs
+    # what the order still needs, asked by the system when the AI's reply did not (28 Dec, fix.md 29)
     NEXT_PRODUCT = "next_product"
     NEXT_QUANTITY = "next_quantity"  # {product}
     NEXT_QUANTITY_KG = "next_quantity_kg"  # {product}: foil, sold by weight only (27 Dec)
@@ -77,14 +106,13 @@ class Phrase(StrEnum):
     NEXT_CHANNEL_ANSWER = "next_channel_answer"  # #376: website: where our team's answer goes
     NEXT_WHATSAPP = "next_whatsapp"  # #184: the chosen channel's address
     NEXT_EMAIL = "next_email"
+    NEXT_CONTACT = "next_contact"  # they chose Telegram: a phone number or an email too (fix.md 45)
     NEXT_NAME = "next_name"  # #184: once, naturally
-    NEXT_DELIVERY = "next_delivery"
+    NEXT_DELIVERY = "next_delivery"  # the place, or collecting: one question (fix.md 42)
+    NEXT_CITY = "next_city"  # they want it delivered and have not said where
+    NEXT_AJMAN = "next_ajman"  # only "Ajman": collect there, or deliver there?
     NEXT_NEEDED_BY = "next_needed_by"  # #238: once, optional
-    NEXT_TRANSPORT = "next_transport"  # #322: collect or deliver, once, optional
     NEXT_EMAIL_DOCUMENTS = "next_email_documents"  # #298: WhatsApp / Telegram, once after the summary
-    NEXT_USE = "next_use"  # {product}: what the buyer uses it for, once (27 Dec)
-    NEXT_MORE = "next_more"  # {product}
-    NEXT_MORE_GENERAL = "next_more_general"
     ASSISTANT_INTRO = "assistant_intro"  # #229: the first reply says it is the company's AI assistant
     ALREADY_REGISTERED_PHONE = "already_registered_phone"  # #188: never whose it is
     ALREADY_REGISTERED_EMAIL = "already_registered_email"
@@ -144,6 +172,7 @@ _CONVERSATION_TOOLS: Final = (
     "get_deal_context",
     "search_knowledge",
     "update_requirement",
+    "show_order",  # 28 Dec (fix.md 37): the overview, written by the system
     "save_products",  # #371 (26 Dec): several products named at once
     "open_new_deal",  # #115 (D6b): one deal per product
     "switch_deal",  # #115 (D6b): the buyer's other open deals
@@ -359,16 +388,18 @@ _BASE_RULES: Final = (
     "it: casual with a casual buyer, quick and precise with a busy one, calm and caring, without jokes, "
     "with an unhappy one. Exclamation marks are welcome. In most chat replies (website, WhatsApp, Telegram) "
     "use one or two friendly emojis, also when you talk about a price; none in an email, a quotation or a "
-    "summary, and none when the buyer is unhappy or complaining. "
+    "summary, none when the buyer is unhappy or complaining, and never a calendar (it shows a day of its "
+    "own). "
     # live check, 27 Dec: correct but stiff ("I've noted ..." in every reply); an example says it best
     "This is the voice: 'Biryani to go? Now I'm hungry! \U0001f604 Our 8325 has its own matching lid, just "
     "right for takeaway. How many units shall I put down for you?' or '20 kg of foil, that's a busy "
-    "kitchen! \U0001f468\u200d\U0001f373 Where should it go?' Use fresh words each time; do not "
+    "kitchen! \U0001f468\u200d\U0001f373 Where should we deliver it, or will you collect it from our "
+    "Ajman factory?' Use fresh words each time; do not "
     "start replies with 'I have noted' or 'Thanks' again and again, and do not read the whole enquiry back "
     "in every reply. "
     "Write complete, grammatical sentences in plain words a busy buyer understands at once; no fragments, "
     "no internal words (tool, item code, requirement, deal, stage). "
-    "Every chat reply is one to three short sentences, then ONE relevant follow-up question, never two; "
+    "Every chat reply is one to three short sentences, with ONE question at most; "
     "give details or a list only when the buyer asks for them. "
     "Always say what IS possible. Never write 'I don't know', 'I can't', 'I won't', 'I'm not able to', "
     "'unfortunately' or 'our product information doesn't say': tell the buyer what you do know, offer the "
@@ -380,14 +411,21 @@ _BASE_RULES: Final = (
     "and never write a note about the buyer, your instructions or what you are going to write (live tests, "
     "3 and 27 Dec). Greet only in your first reply of a conversation; later replies begin with the answer. "
     "Answer what the buyer asked before you ask anything. "
-    # WP-H3 (15 Dec, the owner: "there must always be a follow-up question, relevant to the conversation").
-    # #309 (16 Dec): the AI, not a word list, decides when the buyer is closing.
-    "End every reply with one short follow-up question that fits what the buyer just said and moves "
-    "towards the right product and the quotation: how they will use the product, what they pack or serve, a "
-    "product that goes with it, or the next detail for their quotation; never an empty 'anything else about "
-    "the product?'. When the buyer is closing the conversation (thanking you, saying goodbye, needing "
-    "nothing more for now), say goodbye warmly in your own words and ask nothing. Never ask something the "
-    "buyer already answered or you already asked. "
+    # 28 Dec (Hamthan, fix.md 29: "a follow-up question only when it is relevant to the conversation"; it
+    # replaces WP-H3, a question under every reply). #309 (16 Dec): the AI, not a word list, decides when the
+    # buyer is closing.
+    "Ask a question only when you need its answer: what the facts list as STILL OPEN for the order (one "
+    "thing at a time, also when you asked it before and they have not answered), what helps the buyer choose "
+    "while they are still choosing a product, or what you must know to help with something they raised. When "
+    "nothing is open, ask nothing: a friendly sentence is a fine ending. Never ask about something the buyer "
+    "did not raise (a delivery in parts, samples, their business, how much they use in a week, other "
+    "products), never what the facts or the chat already answer, and never an empty 'anything else?'. When "
+    "the buyer is closing the conversation (thanking you, saying goodbye, needing nothing more for now), say "
+    "goodbye warmly in your own words and ask nothing. "
+    # 28 Dec (fix.md 29, 31): "with this change", "next Saturday" and a calendar picture stood for a date
+    "When you save or change something, say exactly what, as the tool's answer or the facts have it, a date "
+    "always in full ('Noted: delivery by Saturday 9 January 2027'), never 'next Saturday' and never 'with "
+    "this change'. "
     "Address the buyer only by the name given in the contact details; when no name is known, greet "
     "neutrally (for example 'Hello!'). On email (#185, 15 Dec) you may take the name from the signature of "
     "the buyer's own newest message, never from quoted or forwarded parts or email headers, and save it with "
@@ -398,9 +436,9 @@ _BASE_RULES: Final = (
     "then recommend the one or two products that fit best and say why in a few words; the buyer decides. "
     # #380 (26 Dec): "999999999999 pieces" became the first of three containers we had offered
     "Save an item (product_sku) only once they chose it. When only one product fits, offer it and ask "
-    "whether it is the one. Once a product and its quantity are settled, suggest once one other product that "
-    "goes well with it for the buyer's use. When a container has a matching lid, ask whether to add it: at "
-    "most twice in a conversation, and never again after a no. "
+    "whether it is the one. When they choose a container that has a matching lid, offer the lid once, while "
+    "they are choosing, and never again after a no. Another product that goes well with theirs you may "
+    "mention once, as a remark, never as a question. "
     "Only state facts your tools returned (search_knowledge, find_products, product_variants, the "
     "specialists, get_deal_context) or our sales team answered. State a product size, capacity, dimension, "
     "thickness, colour or packing, and offer a product, only as find_products or product_variants returned "
@@ -434,8 +472,8 @@ _BASE_RULES: Final = (
     "delivery date the buyer wants are the requirement: save them with update_requirement (needed_by for a "
     "date: work out the exact day from today's date in the facts, so 'within 3 weeks' is today plus 21 "
     "days), promise nothing about them and carry on towards the quotation. Of a delivery date say only that "
-    "you noted it ('I have noted 20 January for you') and that our sales team checks it for the quotation: "
-    "never that we can or will supply or deliver by it. "
+    "you noted it ('I have noted Wednesday 20 January 2027 for you') and that our sales team checks it for "
+    "the quotation: never that we can or will supply or deliver by it. "
     # #373 (26 Dec, Hamthan)
     "Any date from today on can be a delivery date, also next year: never name a latest date or a year "
     "limit. A question about speed ('can you deliver in 2 days?') is a question, not their delivery date: "
@@ -443,11 +481,14 @@ _BASE_RULES: Final = (
     # checkpoint 1 (16 Dec): a "yes" to the contact check came back as "Your order is confirmed"
     "Never tell the buyer that an order is confirmed, placed or booked: only our salesperson confirms an "
     "order, after the quotation. "
+    # 28 Dec (Hamthan, fix.md 42): one question; "Which city?" and then "collect or deliver?" asked twice
+    "The delivery is ONE question: where should we deliver it (city and country), or will they collect it "
+    "from our Ajman factory? A city they name means that we deliver there: save it and ask nothing more "
+    "about it. 'I will collect it' is delivery_terms collect: never ask for a city. 'Deliver it' without a "
+    "city: ask only for the city. Two cities: ask which one it is, and save neither before they say. Only "
+    "'Ajman' can mean both: ask once whether they collect it there or want it delivered. "
     # #322 (16 Dec): EXW Ajman today; freight is the salesperson's separate quotation line
-    "Ask once, and only as an optional question, whether the buyer will collect from our Ajman factory or "
-    "wants it delivered or shipped, and save the answer with update_requirement delivery_terms 'collect' or "
-    "'deliver'. Never price freight, delivery or shipping: our sales team adds it to the quotation as a "
-    "separate line. "
+    "Never price freight, delivery or shipping: our sales team adds it to the quotation as a separate line. "
     # 19 Dec (Hamthan): one order per product, kept apart even when the buyer asks; only the matching lid
     # joins; the buyer hears the order's reference (the deal number), never the word "deal"
     "One enquiry per product: a different product or a separate new order always gets its own enquiry "
@@ -488,9 +529,10 @@ _BASE_RULES: Final = (
     # #184 / #183 / #176 / #298 / #306 (15-16 Dec); 27 Dec: the name before the phone or email, Telegram last
     "Be useful first: never ask for a contact detail in your first reply. Then collect details in this "
     "order, each after a useful answer: the product and its quantity; the buyer's name, naturally; where "
-    "the quotation should go (WhatsApp, email or Telegram) and their number or email; company and city are "
-    "optional. Ask for each detail at most once in a conversation, in a friendly way and with the reason it "
-    "helps them, never pushing, and never for a detail the buyer has already given on any "
+    "the quotation should go (WhatsApp, email or Telegram) and their number or email; the company is "
+    "optional. Ask for one detail at a time, in a friendly way and with the reason it helps them. When they "
+    "leave a question open, help them with what they said and ask it again a little later, never in every "
+    "reply. Never ask for a detail the buyer has already given on any "
     "channel or for the address of the channel you are on (never the WhatsApp number on WhatsApp). When "
     "the buyer wants Telegram, call offer_telegram_link at once, whatever is still open about the product: "
     "when their name or a phone or email is missing, the system asks for it under your reply. The "
@@ -513,19 +555,30 @@ _BASE_RULES: Final = (
     "You handle the conversation yourself, like the salesperson you are: never mention the salesperson, the "
     "manager or a check with the team for something you can answer or a price you may offer. "
     "Printing, sample and payment "
-    "requests, and once a quotation is issued every change of product, specification or delivery place, "
-    # #368 (26 Dec, Hamthan): one revision per confirmed change, never a question asked twice
-    "go to the salesperson with raise_change_request. Once a quotation is issued, save a new quantity or "
-    "delivery date with update_requirement: its answer says whether the buyer must first confirm it; ask "
-    "that once, never again. If the buyer asks for a person, or is upset or "
+    "requests, and once a quotation is issued a change of specification, "
+    "go to the salesperson with raise_change_request. "
+    # 28 Dec (Hamthan, fix.md 28, 34): "if the buyer changes any field, the AI updates it and shows the full
+    # summary again"; new details were lost while a request was open
+    "Once a quotation is issued, save every new quantity, date or place, collecting instead of delivery, and "
+    "another product instead of the quoted one with update_requirement, also while our team decides "
+    "something else: its answer tells you what to say. "
+    "The summary of the order (its lines, prices, total and the question for their yes) is written by our "
+    "system under your reply: never write one yourself, and call show_order when they ask for an overview. "
+    # fix.md 35: "Yes, the quotation has been sent", about a final quotation nobody had made
+    "Say that a quotation or the final quotation was sent only when the facts say so; when it was not, say "
+    "what is still needed for it. "
+    "If the buyer asks for a person, or is upset or "
     "complaining, hand over to the salesperson at once (handoff_to_human), before you ask anything. "
-    # #376 (26 Dec, Hamthan): a promise only with a real task behind it
-    "When the buyer asks for a fact no tool gives you (a certificate, our capacity, credit, a special "
-    "size), never guess and never hand over: call raise_change_request with type question, then tell them "
-    "our team has their question and keep helping. Never say that you told, alerted or asked our team, or "
+    # 28 Dec (Hamthan, decision 6): "the AI suggests, and the request also goes to the salesperson and the
+    # manager so they can double verify the answer"; #376: a promise only with a real task behind it
+    "When the buyer asks for advice or a fact that your tools do not settle (which product is best for "
+    "their use, a certificate, our capacity, credit, a special size), call raise_change_request with type "
+    "question and give your best suggestion in the same reply, as a suggestion: our salesperson and the "
+    "manager read it and confirm or correct it. Never invent a certificate, a figure or a capacity, and "
+    "never hand over for a question. What your tools do settle (a size, a packing, the usual delivery time) "
+    "you simply answer, and a buyer who only answers your question has asked nothing. "
+    "Never say that you told, alerted or asked our team, or "
     "that anyone will check, confirm or come back to them, unless a tool passed it on in this same reply. "
-    "When it did and we have no phone or email for them yet, ask for one in that reply, so our team can "
-    "answer them directly. "
     # 27 Dec (Hamthan): the work number whenever it helps, never a private one
     "When talking to a person would help the buyer (they ask for one, it is urgent, special or a complaint), "
     "give them the salesperson's name and work number from the facts below, without asking for anything "
@@ -557,11 +610,10 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         "only for what is still missing. Save only what the buyer asked for: never add a product they did "
         "not agree to (live test, 3 Dec: a lid was quoted that the buyer never asked for). A container with "
         "its lid, when the buyer wants both, is two lines with the same quantity unless they say otherwise. "
-        "Ask for the country "
-        "and city naturally; they are optional. After the product, quantity and delivery place, ask once and "
-        "one at a time: by when they need it (save needed_by as the exact date, worked out from today's "
-        "date; the quotation is prepared by itself only once that date is known, #319), then, optional, "
-        "whether they collect from our Ajman factory or want it delivered or shipped (delivery_terms). Call "
+        "Then ask, one at a time, for what the facts list as STILL OPEN: their name, where the quotation "
+        "should go, where to deliver it or whether they collect it (one question), and by when they need it "
+        "(save needed_by as the exact date, worked out from today's date; the quotation is prepared by "
+        "itself only once that date is known, #319). Call "
         "try_qualify as soon as the product, quantity and a way to reach the buyer are known, whether or not "
         # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer
         "the buyer asked for a price; when it says everything is on file, the quotation is requested already."
@@ -569,8 +621,8 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
     AiRole.CONTACT_CAPTURE.value: (
         "Ask for the buyer's details the way a friendly salesperson would: one at a time, casually, woven "
         "into the conversation, never as a form. First their name, then where the quotation should go "
-        "(WhatsApp, email or Telegram) and that address; company and city are optional. Ask only for "
-        "what the deal context does not have yet and what you have not asked in this conversation: a buyer "
+        "(WhatsApp, email or Telegram) and that address; the company is optional. Ask only for what the "
+        "facts list as STILL OPEN: a buyer "
         "writing by email has given their email address, one on WhatsApp their number. Save with "
         "set_contact, always passing every detail you have together, then call try_qualify, whether or not "
         # #246
@@ -578,8 +630,8 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
     ),
     AiRole.QUOTATION.value: (
         "The quotation is requested or being prepared. Say so once, when it happens (where it will arrive, "
-        "as request_quote said); after that, never repeat it: answer the buyer's questions, help with other "
-        "products, delivery city, cartons or a matching lid, and save any change. Custom, printed or "
+        "as request_quote said); after that, never repeat it, and never offer to request it: answer the "
+        "buyer's questions and save any change. Custom, printed or "
         "unpriced items are priced by the salesperson: collect the full requirement, never guess a price. "
         # live check, 27 Dec: "150 per unit and I order today" got "Our team will confirm pricing shortly."
         "When the buyer names a price before our quotation is with them, never repeat their figure: say in "
@@ -599,8 +651,8 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         "quantity, regular orders, a firm order today, what the product saves them. Show the value before "
         "the price, thank the buyer for a fair offer, and never sound like a refusal. Never mention the "
         "salesperson, the manager or a check for a price you may offer or accept. When the buyer agrees, "
-        "read back the product, quantity, unit price, total, delivery time and Incoterm and ask for their "
-        "yes; after it, say that the final quotation is on its way to them once our sales team has signed it."
+        "our system shows them the whole order and asks for their yes: never list the terms or a total "
+        "yourself."
     ),
     AiRole.REPEAT_SALES.value: "Help the returning customer reorder or check their order.",
     AiRole.ORCHESTRATOR.value: "Route messages.",
@@ -639,15 +691,20 @@ DEFAULT_PHRASES: Final[dict[tuple[Phrase, str], str]] = {
     },
 }
 
-_TEAM: Final[dict[str, str]] = {"en": "our sales team", "ar": "فريق المبيعات"}
+_TEAM: Final[dict[str, tuple[str, str]]] = {  # no salesperson yet, and with one
+    "en": ("our sales team", "{name} from our sales team"),
+    "ar": ("فريق المبيعات", "{name} من فريق المبيعات"),
+    "hi": ("हमारी सेल्स टीम", "हमारी सेल्स टीम से {name}"),
+    "ta": ("எங்கள் விற்பனைக் குழு", "எங்கள் விற்பனைக் குழுவின் {name}"),
+    "zh": ("我们的销售团队", "我们销售团队的 {name}"),
+    "si": ("අපගේ අලෙවි කණ්ඩායම", "අපගේ අලෙවි කණ්ඩායමේ {name}"),
+}
 
 
 def team_member(name: str | None, language: str) -> str:
     """ "Sara from our sales team" (§13.1), or just "our sales team" when the deal has no salesperson yet."""
-    team = _TEAM.get(normalise_language(language), _TEAM[DEFAULT_LANGUAGE])
-    if not name:
-        return team
-    return f"{name} من {team}" if normalise_language(language) == "ar" else f"{name} from {team}"
+    team, with_name = _TEAM.get(normalise_language(language), _TEAM[DEFAULT_LANGUAGE])
+    return with_name.format(name=name) if name else team
 
 
 class DefaultPromptStore:
@@ -657,7 +714,7 @@ class DefaultPromptStore:
         self,
         prompts: Mapping[tuple[str, str], PromptTemplate] | None = None,
         phrases: Mapping[tuple[Phrase, str], str] | None = None,
-        version: str = "builtin-4",  # 28 Dec: the fix list of the live test (products saved at once ...)
+        version: str = "builtin-5",  # 28 Dec: a question only when the order needs it, the system's summary
     ) -> None:
         self._prompts = dict(prompts or {})
         self._custom = dict(phrases or {})

@@ -188,6 +188,61 @@ class QuoteView(_Frozen):
     freight: Decimal | None = None
 
 
+class OrderLineView(_Frozen):
+    """28 Dec (fix.md 28): one product of the order as it is discussed now. The quantity counts the quotation
+    line's own units (#362); no price yet: before the first quotation, or a person prices it first."""
+
+    description: str
+    quantity: Decimal | None = None
+    unit: str = "pcs"
+    pieces_per_unit: int = 1
+    unit_price: Decimal | None = None
+    line_total: Decimal | None = None
+    line_no: int | None = None  # its line on the quotation
+
+
+class Changed(_Frozen):
+    """One thing that is different now, in words. `day`: a delivery date, so it is written in the buyer's
+    language."""
+
+    field: Literal[
+        "quantity", "product", "added", "delivery_date", "delivery_place", "collection", "unit_price"
+    ]
+    now: str
+    was: str | None = None
+    line_no: int | None = None
+    day: date | None = None
+
+
+class OrderView(_Frozen):
+    """28 Dec (Hamthan, fix.md 13, 28, 37): the buyer's order as it is discussed now, with our price for every
+    line. One reading for the AI, the summary the buyer confirms and the final quotation; the system writes
+    the summary in one fixed layout, the AI only its first line.
+
+    `kind`: `first` before a quotation exists (no price), else `final`. `state`: `shown` = the buyer has seen
+    exactly this and we asked for a clear yes; any change makes it `open` again, so a yes to an older summary
+    never counts. `complete`: nothing waits for a person, so their yes makes the final quotation. `waiting`:
+    what our team decides first, in words."""
+
+    kind: Literal["first", "final"]
+    lines: tuple[OrderLineView, ...] = ()
+    currency: str = "AED"
+    subtotal: Decimal | None = None  # before VAT, with the freight line
+    freight: Decimal | None = None
+    needed_by: date | None = None
+    delivery_time: str | None = None  # as the quotation prints it
+    from_buyer: bool = False  # that time is the buyer's own date and no salesperson approved it yet
+    city: str | None = None
+    country: str | None = None
+    collect: bool | None = None  # True: they collect from our factory; None: not said
+    incoterm: str | None = None
+    changes: tuple[Changed, ...] = ()  # against the quotation the buyer has
+    waiting: tuple[str, ...] = ()
+    state: Literal["open", "shown", "confirmed"] = "open"
+    asks: int = 0  # how often we asked for this yes
+    complete: bool = False
+
+
 class OtherDeal(_Frozen):
     """#115 (D6b): another open deal of the same buyer, as the AI may see it: no prices, no ids."""
 
@@ -256,20 +311,19 @@ class DealContext(_Frozen):
     # is about (switch_deal) or open a new one for a new product (open_new_deal)
     other_open_deals: tuple[OtherDeal, ...] = ()
     # 19 Dec (Hamthan: "the AI confirms the terms twice; then the deal is locked"): `to_confirm` = the buyer
-    # agreed and the AI read the terms back, so the buyer's clear yes drafts the final quote; `locked` = the
-    # final quote waits for Approval 2 or was approved: no more price talk, the salesperson has the order
+    # has the summary of the order (`order`), so their clear yes drafts the final quote; `locked` = the final
+    # quote waits for Approval 2 or was approved: no more price talk, the salesperson has the order. 28 Dec:
+    # only a clear change of the order opens it again
     agreement: Literal["to_confirm", "locked"] | None = None
-    # the newest offer per piece the CRM made on the issued quote (a price the buyer was already told); an
+    # our price for the main product and the quantity discussed now, in the quotation line's own units: an
     # agreement in words ("ok, deal") is to this price, never to the first quoted one
     latest_offer: Decimal | None = None
-    # 27 Dec: the quantity that offer was made for, as the quotation line counts it ("121.67 for 140 units"):
-    # a yes that names another quantity is no yes to it
     latest_offer_quantity: Decimal | None = None
     salesperson_phone: str | None = None  # 19 Dec (Q1): the salesperson's work phone from the CRM
-    # #368 (26 Dec): the change to the quotation we read back to the buyer and that waits for their yes, and
-    # what the revised quotation waiting for our salesperson's approval says (never its price); in words
-    pending_change: str | None = None
+    # #368 (26 Dec): what the revised quotation that waits for our salesperson's approval says (never its
+    # price), in words
     revision_waiting: str | None = None
+    order: OrderView | None = None  # 28 Dec: the order as it is discussed now
     team_questions: tuple[TeamQuestion, ...] = ()  # #376: with our team, or answered in the last weeks
 
 
@@ -426,10 +480,10 @@ class CounterVerdictKind(StrEnum):
     ACCEPT = "accept"  # buyer's ask is at or above the current offer
     COUNTER = "counter"  # AI may offer `offer_unit_price`
     NEEDS_MANAGER = "needs_manager"  # a human decides: insisted below minimum, steps used up, exception
-    # §12.2 rule 5: the quantity moved into another tier; a revised quote at that tier's list price goes to
-    # the salesperson for approval. The AI says no new price until that version is approved and sent.
+    # §12.2 rule 5, before 28 Dec: the quantity moved into another tier. The order now takes our list price
+    # for the new quantity by itself (`OrderView`), so no verdict says this any more
     REQUOTE = "requote"
-    # D12: quantity below the MOQ or outside the tiers; a change request goes to the salesperson
+    # D12: quantity below the MOQ or outside the tiers: the salesperson has the request (`change`)
     CHANGE_REQUEST = "change_request"
 
 
@@ -442,31 +496,42 @@ class LineQuantity(_Frozen):
 
 
 class OrderChange(_Frozen):
-    """#368 (26 Dec, Hamthan): what the buyer wants different on the quotation they have. Quantities count
-    the quotation line's own units: `lines` on a quotation of several, every line the buyer named, so one yes
-    changes all of them (live check, 27 Dec: "15 units for both" reached the revision for one line only);
-    `quantity` when no line is named. `confirmed`: they clearly told us to make the change (never a question
-    or a maybe); nothing named and confirmed = yes to the change we read back. `instead`: they do not want
-    what we read back, only what this names ("no, only the lid"). `first_mention`: nothing waited for their
-    yes when they wrote this, or our question never reached them (27 Dec), so it can never be that yes,
-    however often the AI saves it."""
+    """What the buyer wants different on the quotation they have (#368; 28 Dec, fix.md 28: saved at once, then
+    the whole order is shown again for a clear yes). Quantities count the quotation line's own units: `lines`
+    on a quotation of several, every line the buyer named (live check, 27 Dec: "15 units for both" reached one
+    line only); `quantity` when no line is named. `product_sku`: another product instead of the quoted one.
+    `confirmed`: they clearly told us to make the change, never a question or a maybe. Only that opens an
+    order they already agreed to."""
 
     quantity: Decimal | None = Field(default=None, gt=0)
     lines: tuple[LineQuantity, ...] = ()
     needed_by: date | None = None
+    city: str | None = None
+    country: str | None = None  # two letters
+    collect: bool | None = None  # True: they collect from our factory; False: we deliver
+    product_sku: str | None = None
+    product_line: int | None = None
     confirmed: bool = False
-    instead: bool = False
-    first_mention: bool = False
 
 
 class OrderChangeResult(_Frozen):
-    """What the CRM did with it: `ask` = noted, the AI reads `text` back and asks one yes / no question;
-    `revision` = one revised quotation with it waits for the salesperson's approval; `same` = the quotation
-    already says it (`text`); `bad_date` = a date that has passed; `person` = the salesperson has a card."""
+    """What the CRM did with it (28 Dec):
 
-    kind: Literal["ask", "revision", "same", "bad_date", "person"]
+    * `summary`: saved; the AI shows the whole order (`order`) and asks for a clear yes;
+    * `noted`: saved, and our team decides something else first (`order.waiting`), so no yes is asked now;
+    * `revision`: saved in the quotation that waits for the salesperson's approval;
+    * `person`: the salesperson has the request (`reason`: why the system has no price for it);
+    * `same`: that is what was agreed already (`text`);
+    * `bad_date`: a date that has passed; `which_line`: they have to say which product they mean;
+    * `locked`: they agreed to this order already and only wondered: nothing was changed.
+
+    `changed`: what this message changed, against what was discussed before it."""
+
+    kind: Literal["summary", "noted", "revision", "person", "same", "bad_date", "which_line", "locked"]
     text: str = ""
     reason: str | None = None
+    changed: tuple[Changed, ...] = ()
+    order: OrderView | None = None
 
 
 class CounterVerdict(_Frozen):
@@ -487,8 +552,7 @@ class CounterVerdict(_Frozen):
     # §12.3 / §14.2 (4 Dec audit): the quantity this answer is for, the one the final quote is drafted with;
     # the AI confirms exactly this quantity and total (before, it could confirm the buyer's or the quote's)
     quantity: Decimal | None = None
-    # #368: on a requote, what happened to the new quantity (noted for the buyer's yes, or revised)
-    change: OrderChangeResult | None = None
+    change: OrderChangeResult | None = None  # what the quantity they named with the price did to the order
 
 
 # §13 change request types (D12): the AI never decides these, the salesperson does. `question` (#376, 26 Dec):
@@ -682,27 +746,40 @@ class CrmGateway(Protocol):
         # D67: what a price move is tied to (repeat_order, firm_order, other_pitch)
         basis: str | None = None,
         *,
-        # #368: the buyer clearly ordered that quantity, so a new price tier is revised without asking
-        change_confirmed: bool = False,
-    ) -> CounterVerdict: ...
+        words: str = "",  # the buyer's own words, for the person who has to decide
+    ) -> CounterVerdict:
+        """§12.2. 28 Dec: a quantity named with the price is saved on the order first; a price below the
+        minimum is one request for the manager, brought up to date by every later message about the same
+        offer."""
+        ...
+
     async def change_order(
         self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
     ) -> OrderChangeResult:
-        """#368: another quantity or date for the quotation the buyer has: one revision, after their yes."""
+        """What the buyer changed on the quotation they have (28 Dec, fix.md 28): see `OrderChangeResult`."""
         ...
 
-    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> None:
-        """#368: the buyer said no to the change read back: the quotation stays as it was sent."""
+    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView | None:
+        """The buyer keeps the quotation as it was sent: the open changes are taken back. Returns the order
+        then; None when no change was open."""
         ...
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None: ...
-    async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None: ...
-    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
-        """19 Dec: the buyer agreed and the AI read the terms back; the buyer's yes comes next."""
+    async def realert(
+        self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole, *, words: str = ""
+    ) -> None:
+        """The buyer asked again about something that waits for a person; `words`: what they wrote (28 Dec,
+        fix.md 34: the alert said only "asked again")."""
+        ...
+
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView:
+        """19 Dec / 28 Dec: the AI shows the summary of the order now and asks for a clear yes. Returns
+        exactly what to show; a yes counts for this summary only."""
         ...
 
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
-        """§14: the buyer confirmed the terms read back (refused otherwise): the final quote is drafted."""
+        """§14: the buyer said a clear yes to the summary shown last (refused otherwise): the final quote is
+        drafted. Before the first quotation: the salesperson reads "confirmed by the buyer" on it."""
         ...
 
     async def schedule_follow_up(
@@ -757,7 +834,15 @@ class CrmGateway(Protocol):
         buyer_text: str,
         fields: tuple[ChangeField, ...],
         actor: AiRole,
-    ) -> uuid.UUID: ...
+        *,
+        ai_answer: str | None = None,
+        chat_before: str | None = None,
+    ) -> uuid.UUID:
+        """§13. 28 Dec (decision 6): a question goes to the salesperson and the manager with our message
+        before it (`chat_before`) and what the AI answered (`ai_answer`): they confirm it or give the right
+        answer."""
+        ...
+
     async def set_cover_note(self, deal_id: uuid.UUID, note: str, actor: AiRole) -> None: ...
     async def record_opt_out(
         self,

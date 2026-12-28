@@ -212,7 +212,8 @@ class EventOut(BaseModel):
 class EnquiryOut(BaseModel):
     ok: bool = True
     reference: str  # a short reference to show: "We have your enquiry (W-3F9A2C)"
-    # #85: with the chat open, the assistant's follow-up question (show it as an assistant message); else null
+    # #85: with the chat open, the assistant's thank-you and its question, if the enquiry still needs
+    # something (show it as an assistant message); else null
     reply: str | None = None
     # #226 (16 Dec): the buyer chose Telegram: the signed link to tap (it joins the bot to this deal); null
     # when no Telegram bot is set up

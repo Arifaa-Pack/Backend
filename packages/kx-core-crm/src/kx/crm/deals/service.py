@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Collection
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_CEILING, Decimal
@@ -64,6 +64,7 @@ from kx.crm.models import (
 )
 from kx.crm.pricing import api as pricing
 from kx.crm.rules import (
+    CLOSED_AS_LOST,
     OPEN_STAGES,
     STAGE_GATES,
     TRANSITIONS,
@@ -527,6 +528,7 @@ async def patch_requirement(
     *,
     separate_order: bool = False,
     visit: uuid.UUID | None = None,
+    after_quote: bool = False,
 ) -> DealRequirement:
     """Merge what the buyer said into the line it is about (#115, decided 1 Dec): the line named by
     `requirement_id`, else the line of the same product, else a new line: a different product never
@@ -535,7 +537,9 @@ async def patch_requirement(
     a spec) must name its line, so the AI asks the buyer which product it is for instead of guessing. D6b:
     the AI adds a second product only with `same_deal` (19 Dec: only the matching lid, never because the buyer
     asked); otherwise a different product is its own deal (`open_deal_for_product`). `visit`: the website chat
-    that saves it (`visitors`)."""
+    that saves it (`visitors`). `after_quote`: a change of the quotation the buyer has (28 Dec, fix.md 28:
+    `negotiation/order_changes.py` shows it on the requests and asks for their yes), so the product may be
+    corrected then too."""
     reqs = await requirements_of(session, deal.id)
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
     line_id = data.pop("requirement_id", None)
@@ -545,7 +549,9 @@ async def patch_requirement(
     req: DealRequirement | None
     corrected = None
     if data.pop("corrects", False) and ("product_sku" in data or "product_text" in data):
-        req, corrected = await _correct_product(session, deal, reqs, data, line_id=line_id, visit=visit)
+        req, corrected = await _correct_product(
+            session, deal, reqs, data, line_id=line_id, visit=visit, after_quote=after_quote
+        )
     else:
         req = await _line_for(
             session,
@@ -628,6 +634,7 @@ async def _correct_product(
     *,
     line_id: uuid.UUID | None,
     visit: uuid.UUID | None,
+    after_quote: bool = False,
 ) -> tuple[DealRequirement, str | None]:
     """#370 (26 Dec, Hamthan; replaces #161): "Aluminium foil 30 cm" ... "actually 45 cm" is one enquiry.
     While no quotation was sent, the line's product is replaced on the same deal, with the same reference; the
@@ -648,7 +655,8 @@ async def _correct_product(
         found = await _line_for(session, deal, reqs, data, line_id=line_id, actor=Actor.system("correction"))
         assert found is not None  # a product is named
         return found, None
-    if DealStage(deal.stage) not in (DealStage.NEW, DealStage.QUALIFIED):  # the next stage: a quote was sent
+    # the next stage: a quote was sent
+    if DealStage(deal.stage) not in (DealStage.NEW, DealStage.QUALIFIED) and not after_quote:
         raise RuleViolation(
             "the buyer already has our quotation: another product is a change request for the salesperson",
             reason="quote_sent",
@@ -666,6 +674,7 @@ async def _correct_product(
         line.quantity = pricing.in_pieces(line.quantity, line.pieces_per_unit)
         line.pieces_per_unit, line.unit = 1, "pcs"
     line.product_id = line.product_text = None
+    line.product_changed_at = datetime.now(UTC)
     line.spec = {k: v for k, v in (line.spec or {}).items() if k not in _OF_THE_PRODUCT}
     if packs not in (None, "") and "quantity" not in data and "units" not in data:
         line.spec = {**line.spec, "units_pending": str(packs)}
@@ -894,6 +903,8 @@ async def _apply(
             if product.id != req.product_id and req.quantity is not None and _in_pcs(req):
                 # #362: the quantity the line held, in pieces, counted again in the new item's units
                 held_pieces = pricing.in_pieces(req.quantity, req.pieces_per_unit or 1)
+            if req.product_id is not None and product.id != req.product_id:
+                req.product_changed_at = datetime.now(UTC)
             req.product_id = product.id
             req.unit = product.unit
             if not req.product_text:  # live check, 27 Dec: "a product x 12 units" in the buyer's own list
@@ -914,6 +925,8 @@ async def _apply(
     if (spec := data.pop("spec", None)) is not None:
         req.spec = {**req.spec, **spec}
     if (country := data.pop("delivery_country", None)) is not None:
+        if req.delivery_country not in (None, country.upper()) and not data.get("delivery_city"):
+            req.delivery_city = None  # that city is in the other country (28 Dec: "Dubai, Qatar")
         req.delivery_country = country.upper()
     waiting = _still_waiting(req.spec or {}, data)  # a figure that waits for the item to be known
     req.spec = {k: v for k, v in (req.spec or {}).items() if k not in _WAITING}
@@ -983,14 +996,18 @@ async def take_quoted_quantity(
     pieces_per_unit: int,
     unit: str,
     actor: Actor,
+    said: str | None = None,
 ) -> None:
     """#368 (27 Dec): the enquiry's line says what the quotation says for it, after the salesperson edited the
-    quantity, the buyer confirmed another one or traded it in the negotiation. `quantity` counts units of
-    `pieces_per_unit` pieces as quoted; the line keeps the same pieces in the item's units of today (120 units
-    of 500 are 60 units of 1,000 after the pack was corrected, never 120)."""
+    quantity, or what the buyer wants now (`said`: the line on the deal's history, 28 Dec). `quantity` counts
+    units of `pieces_per_unit` pieces as quoted; the line keeps the same pieces in the item's units of today
+    (120 units of 500 are 60 units of 1,000 after the pack was corrected, never 120). A line without a
+    catalogue item counts as quoted: "10 units (20 pcs)" (fix.md 36: it became "20 units")."""
     product = await session.get(Product, req.product_id) if req.product_id else None
     per = (
-        pricing.pieces_per_unit_of(product.carton_qty) if product is not None else (req.pieces_per_unit or 1)
+        pricing.pieces_per_unit_of(product.carton_qty)
+        if product is not None
+        else max(pieces_per_unit or 1, 1)
     )
     held = pricing.quantity_in_unit(quantity, pieces_per_unit, per)
     spec = {k: v for k, v in (req.spec or {}).items() if k not in (*_WAITING, "erp_units")}
@@ -1001,7 +1018,8 @@ async def take_quoted_quantity(
         return
     before = _req_snapshot(req)
     req.quantity, req.pieces_per_unit, req.spec = held, per, spec
-    req.unit = product.unit if product is not None else unit
+    loose = "pcs" if per > 1 and unit.strip().lower() in ("unit", "units") else unit
+    req.unit = product.unit if product is not None else loose
     await _recount_cartons(session, req)
     req.captured_by = actor.id
     await session.flush()
@@ -1015,7 +1033,7 @@ async def take_quoted_quantity(
         after=_req_snapshot(req),
         timeline=Timeline(
             "requirement",
-            f"Quantity as on the quotation: {line_text(req)}",
+            said or f"Quantity as on the quotation: {line_text(req)}",
             deal.id,
             deal.primary_contact_id,
         ),
@@ -1329,6 +1347,62 @@ async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None
     # #109: one item in several brands (ARF and NJM of the same PartNo and Unit) is still one item: Arifa's
     # own stands for it and the quote picks the brand by stock
     return await catalogue.one_item(session, variants), web
+
+
+# 28 Dec (fix.md 32): what a change of the order may be put back to, with how each value is read again
+_PUT_BACK: Final[dict[str, Callable[[Any], Any]]] = {
+    "product_id": uuid.UUID,
+    "product_text": str,
+    "spec": dict,
+    "quantity": Decimal,
+    "unit": str,
+    "pieces_per_unit": int,
+    "needed_by": date.fromisoformat,
+    "delivery_city": str,
+    "delivery_country": str,
+    "delivery_terms": str,
+}
+
+
+def as_it_was(req: DealRequirement, *columns: str) -> dict[str, Any]:
+    """What the enquiry's line says now for these columns, kept on the request (`put_back`)."""
+    held = {c: getattr(req, c) for c in columns}
+    return {"id": str(req.id), "set": {c: _plain_json(v) for c, v in held.items()}}
+
+
+def _plain_json(value: Any) -> Any:
+    if value is None or isinstance(value, (str, int, dict)):
+        return value
+    return value.isoformat() if isinstance(value, date) else str(value)
+
+
+async def put_back(session: AsyncSession, deal: Deal, was: Sequence[dict[str, Any]], actor: Actor) -> None:
+    """28 Dec (fix.md 32): the change was declined, or the buyer dropped it: the enquiry says again what it
+    said before."""
+    for item in was:
+        req = await session.get(DealRequirement, uuid.UUID(str(item["id"])))
+        if req is None or req.deal_id != deal.id or req.deleted_at is not None:
+            continue
+        before = _req_snapshot(req)
+        for column, value in item["set"].items():
+            setattr(req, column, None if value is None else _PUT_BACK[column](value))
+        await _recount_cartons(session, req)
+        await session.flush()
+        await record(
+            session,
+            actor,
+            "deal.requirement_updated",
+            "deal_requirement",
+            req.id,
+            before=before,
+            after=_req_snapshot(req),
+            timeline=Timeline(
+                "requirement",
+                f"The enquiry is as it was before the change: {line_text(req)}",
+                deal.id,
+                deal.primary_contact_id,
+            ),
+        )
 
 
 def _req_snapshot(r: DealRequirement) -> dict[str, object]:
@@ -2146,7 +2220,7 @@ async def _close_open_work(session: AsyncSession, deal: Deal, now: datetime) -> 
         await session.execute(
             update(ChangeRequest)
             .where(ChangeRequest.deal_id == deal.id, ChangeRequest.status.in_(("open", "in_progress")))
-            .values(status="declined", decline_reason="deal closed as LOST", closed_at=now)
+            .values(status="declined", decline_reason=CLOSED_AS_LOST, closed_at=now)
             .returning(ChangeRequest.id)
             .execution_options(**no_sync)
         )

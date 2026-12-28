@@ -479,6 +479,43 @@ async def test_change_request_runs_the_same_ladder_with_its_own_script(auto_db: 
     assert purpose == ("change_request_alert",)
 
 
+async def test_a_question_reaches_the_manager_at_once_too(auto_db: Any, clock: Clock) -> None:
+    """28 Dec (decision 6): the AI answered the buyer already; the salesperson and the manager check it."""
+    sender = RecordingSender()
+    handlers, ladder, scheduler, caller = build(auto_db, clock, sender)
+    manager = MANAGER.model_copy(update={"email": "boss@arifa.example", "email_alerts": True})
+    asked = ChangeRequested(
+        deal_ref=uuid.uuid4(),
+        deal_number="D-2026-00042",
+        change_request_ref=uuid.uuid4(),
+        type="question",
+        assigned_to=SALES,
+        escalate_to=manager,
+        sla_due_at=clock.now + timedelta(hours=4),
+        remind_at=(clock.now + timedelta(minutes=30), clock.now + timedelta(minutes=60)),
+        escalate_at=clock.now + timedelta(minutes=120),
+        notify=(manager,),
+        headline="Question: Is it food safe? (D-2026-00042)",
+        detail='The AI answered: "Yes, it is made for food packaging."',
+    )
+    assert await handlers.dispatch(
+        make_event(ev.CHANGE_REQUESTED, "change_request", asked.change_request_ref, asked)
+    )
+    assert [(r.channel, r.to_address) for r in sender.requests] == [
+        ("email", "boss@arifa.example"),
+        ("whatsapp", manager.whatsapp),
+    ]
+    assert sender.requests[0].subject == asked.headline
+    assert sender.requests[0].body is not None and asked.detail in sender.requests[0].body
+    (start,) = scheduler.named("ladder")
+    assert start["ticket"].title == "A buyer's question on deal D-2026-00042"
+    await ladder.step(start["ticket"], 1)
+    assert sender.requests[-1].to_address == SALES.whatsapp
+    await ladder.step(start["ticket"], 3)
+    assert "Please check the answer the assistant gave" in caller.calls[0][1]
+    assert "updated quotation" not in caller.calls[0][1]
+
+
 async def test_pause_alerts_message_and_call_everyone(auto_db: Any, clock: Clock) -> None:
     sender, caller = RecordingSender(), Caller()
     alerts = PauseAlerts(SETTINGS, VoiceAlerts(auto_db, SETTINGS, caller, clock), sender)
@@ -498,8 +535,9 @@ async def test_pause_alerts_message_and_call_everyone(auto_db: Any, clock: Clock
 async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
     auto_db: Any, clock: Clock
 ) -> None:
-    """D66 (#101): 0 min the salesperson and the manager (WhatsApp), 30 min a reminder on the salesperson's
-    preferred channel (email here), 60 min a call, 120 min the manager. No call at once any more."""
+    """D66 (#101): 0 min the alert and who is told beside it (WhatsApp), 30 min a reminder on the preferred
+    channel (email here), 60 min a call, 120 min the next person. No call at once any more. 28 Dec (fix.md
+    8): the manager decides a price, and the salesperson hears the same reminder (`also_remind`)."""
     sender = RecordingSender()
     handlers, ladder, scheduler, caller = build(auto_db, clock, sender)
     sara = SALES.model_copy(update={"email": "sara@arifa.example", "preferred": "email"})
@@ -514,8 +552,9 @@ async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
         remind_at=(clock.now + timedelta(minutes=30), clock.now + timedelta(minutes=60)),
         escalate_at=clock.now + timedelta(minutes=120),
         escalate_to=MANAGER,
-        headline="Price below the minimum on D-2026-0042",
-        detail="Buyer: Faris\nThe buyer asks AED 100.00 per unit.",
+        headline="Price request: AED 100.00 per unit (D-2026-0042)",
+        detail="Buyer: Faris\nOur last offer: AED 121.67 per unit.",
+        also_remind=(SALES.model_copy(update={"user_ref": uuid.uuid4(), "whatsapp": "+971500000077"}),),
     )
     assert await handlers.dispatch(make_event(ev.NEGOTIATION_PAUSED, "deal", paused.deal_ref, paused))
     assert [r.to_address for r in sender.requests] == [MANAGER.whatsapp]  # the manager, at once
@@ -529,11 +568,12 @@ async def test_below_minimum_runs_the_ladder_with_a_preferred_channel_reminder(
     assert [(r.channel, r.to_address) for r in sender.requests[1:]] == [
         ("whatsapp", sara.whatsapp),  # 0 min: the negotiation_paused alert with the reply time
         ("email", "sara@arifa.example"),  # 30 min: the preferred channel
+        ("whatsapp", "+971500000077"),  # and who is reminded beside them
     ]
     assert sender.requests[1].template_params == ("11:00",)
     mail = sender.requests[2]  # 27 Dec: the email says who, what and which price, never only a time
-    assert mail.subject == "Reminder: Price below the minimum on D-2026-0042"
-    assert mail.body is not None and "The buyer asks AED 100.00 per unit." in mail.body
+    assert mail.subject == "Reminder: Price request: AED 100.00 per unit (D-2026-0042)"
+    assert mail.body is not None and "Our last offer: AED 121.67 per unit." in mail.body
     await ladder.step(t, 3)
     assert [c[0] for c in caller.calls] == [sara.phone] and "below the approved range" in caller.calls[0][1]
     await ladder.step(t, 4)

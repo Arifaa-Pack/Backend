@@ -4,7 +4,7 @@ from dataclasses import replace
 from decimal import Decimal
 
 import pytest
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.errors import GraphRecursionError
 from langgraph.types import Command
@@ -16,6 +16,7 @@ from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore, GraphName, ModelTier, Phrase
 from kx.agents.router.service import Route
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.order_summary import Summary
 from kx.agents.runtime.service import RECURSION_LIMIT, GraphRunner
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.core.contracts import AiRole, CounterVerdict, CounterVerdictKind, DealContext, DealStage
@@ -251,7 +252,7 @@ async def test_deal_counter_reply_with_quote_price_is_blocked() -> None:
     assert out["status"] == "ok" and not ctx.log.handoff
 
 
-async def test_deal_accept_reads_the_terms_back_before_the_final_quote() -> None:
+async def test_deal_accept_shows_the_terms_before_the_final_quote() -> None:
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")], unit_price="0.25")
     gw = FakeCrmGateway(
         deal,
@@ -265,17 +266,20 @@ async def test_deal_accept_reads_the_terms_back_before_the_final_quote() -> None
         ],
     )
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
-    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Great, AED 0.25 per piece is agreed."])
+    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Great, that makes my day, Omar!"])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK we accept"}, context=ctx)
-    names = [c[0] for c in gw.calls]  # 19 Dec: the buyer's yes to these terms drafts the final quote
-    assert "read_back_terms" in names and "mark_agreed" not in names
-    assert "0.25" in out["reply"] and out["status"] == "ok"
-    assert "confirm them with a clear yes" in str(model.calls[-1][0].content)
+    # 19 Dec: the buyer's yes to these terms drafts the final quote. 28 Dec (fix.md 28): the system writes the
+    # terms and the question under the AI's line (`AgentService._finished`, which reads them back in the CRM)
+    assert [c[0] for c in gw.calls] == ["evaluate_counter"]
+    assert out["reply"] == "Great, that makes my day, Omar!" and out["status"] == "ok"
+    assert ctx.log.show_order == "confirm" and "State no price and no total" in str(
+        model.calls[-1][0].content
+    )
 
 
 async def test_agreed_terms_show_plain_prices_and_the_total_before_vat() -> None:
     """Live Telegram test, 3 Dec: the AI wrote "AED 0.406700 per piece" (the database's places) and
-    "Total: AED 1,500.00" next to a quotation of AED 1,575.00 with VAT."""
+    "Total: AED 1,500.00" next to a quotation of AED 1,575.00 with VAT. 28 Dec: the system writes them."""
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.42", "unit")], unit_price="0.42")
     verdict = CounterVerdict(
         kind=CounterVerdictKind.ACCEPT,
@@ -287,21 +291,31 @@ async def test_agreed_terms_show_plain_prices_and_the_total_before_vat() -> None
     model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Agreed."])
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
     await build_deal_graph(ModelSet(model)).ainvoke({"text": "OK we accept"}, context=ctx)
-    prompt = str(model.calls[-1][0].content)
-    assert "unit price AED 0.4067 per piece;" in prompt and "0.406700" not in prompt
-    assert "total before VAT AED" in prompt and "(say 'before VAT')" in prompt
+    assert ctx.deal.order is not None
+    shown = Summary.of(PROMPTS, "en", ctx.deal, "whatsapp").rows(ctx.deal.order)
+    assert shown[1:3] == ["Unit price: AED 0.4067 per piece", "Total before VAT: AED 20,335.00"]
 
 
 async def test_deal_needs_manager_holds_and_hallucinated_ask_is_dropped() -> None:
     deal = make_deal(DealStage.NEGOTIATION, allowed=[("0.25", "unit")], unit_price="0.25")
     gw = FakeCrmGateway(deal)  # default verdict: NEEDS_MANAGER
     ctx = ctx_for(deal, AiRole.DEAL_CLOSER, gw)
-    question = "Is the quantity in the quotation still what you need?"
-    model = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.10")), question])
+    model = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.10"))])
     out = await build_deal_graph(ModelSet(model)).ainvoke({"text": "I'd pay AED 0.10"}, context=ctx)
-    assert "reviewing your special price request" in out["reply"]  # #101 / #113 holding line
-    assert out["reply"].endswith(question) and "sample" not in out["reply"]  # #150: the AI's own question
+    # 28 Dec (fix.md 16): what they asked and what our price is for the same quantity, then who decides (#113)
+    assert out["reply"] == (
+        "You asked for AED 0.10 per piece for 50,000 pcs, and our price for that is AED 0.25 per piece. Our "
+        "team is checking your price now and will get back to you as soon as possible."
+    )
     assert out["status"] == "handoff" and ctx.log.handoff
+    # said once; after that the holding line
+    again = ScriptedChatModel(script=[BuyerAsk(intent="counter", ask_unit_price=Decimal("0.10"))])
+    ctx = ctx_for(gw.deal, AiRole.DEAL_CLOSER, gw)
+    heard = [HumanMessage("I'd pay AED 0.10"), AIMessage(out["reply"])]
+    out = await build_deal_graph(ModelSet(again)).ainvoke(
+        {"text": "0.10 is what I can pay", "history": heard}, context=ctx
+    )
+    assert "still reviewing your special price request" in out["reply"]  # #101
     # the model claims 0.09 but the buyer never wrote it
     step = CounterVerdict(
         kind=CounterVerdictKind.COUNTER,

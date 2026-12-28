@@ -32,6 +32,7 @@ TRANSITIONS: Final[Mapping[DealStage, frozenset[DealStage]]] = {
     S.LOST: frozenset(),
 }
 OPEN_STAGES: Final = frozenset(s for s, nxt in TRANSITIONS.items() if nxt)
+CLOSED_AS_LOST: Final = "deal closed as LOST"  # why the open requests of a lost deal are declined
 QUOTABLE_STAGES: Final = frozenset({S.QUALIFIED, S.QUOTATION, S.NEGOTIATION})
 
 # §15.4: price, delivery time, specification not available, chose a competitor, no response, budget,

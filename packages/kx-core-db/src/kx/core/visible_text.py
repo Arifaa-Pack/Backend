@@ -37,6 +37,15 @@ def _stays(text: str, i: int, c: str) -> bool:
     return (kind != "Cf" or c in _SEEN) and (kind != "Cc" or c in _LINES)
 
 
+# a sentence and the space / line break after it (kept, so the pieces join back exactly)
+_PIECE: Final = re.compile(r".+?(?:[.!?\u061f\u3002](?=\s)|\n|$)\s*", re.DOTALL)
+
+
+def pieces(text: str) -> list[str]:
+    """`text` in sentence pieces, each with the whitespace that follows it: "".join(pieces(t)) == t."""
+    return [m.group(0) for m in _PIECE.finditer(text) if m.group(0)]
+
+
 # One emoji: a pictograph with its skin tone, variation selector and zero-width-joined parts, or a flag (two
 # regional letters). Read by the guard and by the turn engine, so it lives here (27 Dec).
 _PICTO: Final = "\u2600-\u27bf\U0001f000-\U0001faff"

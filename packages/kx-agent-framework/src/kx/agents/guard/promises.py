@@ -9,6 +9,10 @@ no such promise: it has its own approval, and before it goes out a delivery date
 27 Dec (live test): "I've alerted our team" said to a buyer while nobody was alerted counts the same way, and
 so does "our product information doesn't say ...": the salesperson gets the question, and the buyer reads that
 they have it instead of a sentence about what our data lacks (`with_passed_line`).
+
+28 Dec (Hamthan, decision 6): the AI suggests an answer at once, and the salesperson and the manager confirm
+or correct it. What the reply itself answered goes with the card (`own_answer`); a promise that belongs to no
+question of the buyer is taken out (`without_sentence`, fix.md 7).
 """
 
 from __future__ import annotations
@@ -16,7 +20,8 @@ from __future__ import annotations
 import re
 from typing import Final
 
-from kx.agents.guard.text import CONFIRM_LINES, pieces
+from kx.agents.guard.text import CONFIRM_LINES
+from kx.core.visible_text import pieces
 
 _WHO: Final = (
     r"(?:we|i|they|(?:our|the|a|your) (?:sales |technical |production )?"
@@ -52,6 +57,8 @@ _DELIVERY: Final = re.compile(
     r"\bdeliver|\bship|\bdate\b|\blead time\b|\btiming\b|توصيل|تسليم|شحن", re.IGNORECASE
 )
 _ASKS: Final = ("?", "\u061f", "\uff1f")
+_AN_ANSWER: Final = 5  # words: "Good question, Rizu!" answers nothing
+_NO_SPACES: Final = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]{2}")  # about one word in such a script
 
 
 # 27 Dec (live test): "Our sales team has approved it", said about the buyer's price; the CRM offered another
@@ -93,6 +100,26 @@ def with_passed_line(reply: str, line: str) -> str:
             out.append(f"{line}{space}")
             said = True
     return "".join(out).strip() or line
+
+
+def without_sentence(reply: str, sentence: str) -> str:
+    """The reply without this one sentence of it; "" when nothing else was said."""
+    return "".join(p for p in pieces(reply) if p.strip() != sentence).strip()
+
+
+def own_answer(reply: str, passed: str) -> str | None:
+    """What the reply itself answers, for the person who checks it: without `passed` ("I've passed your
+    question to Sara ..."), a promise, "our information doesn't say ..." and our questions. None when nothing
+    of it is an answer."""
+
+    def is_none(sentence: str) -> bool:
+        ours = sentence.endswith(_ASKS) or any(line in sentence for line in CONFIRM_LINES)
+        return ours or bool(_NOT_KNOWN.search(sentence) or _PROMISE.search(sentence))
+
+    kept = [s for p in pieces(reply.replace(passed, "")) if (s := p.strip()) and not is_none(s)]
+    said = " ".join(kept)
+    words = len(said.split()) + len(_NO_SPACES.findall(said))
+    return said if words >= _AN_ANSWER else None
 
 
 def promised_answer(reply: str, *, before_quote: bool = False) -> str | None:

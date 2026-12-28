@@ -69,10 +69,9 @@ async def test_ai_never_sees_the_minimum_cost_or_steps(world: World) -> None:
             assert word not in dumped, (step, word)
         offered = {p.amount for p in (await w.gw.deal_context(deal)).allowed_prices}
         assert D("0.23") not in offered  # the floor is never an allowed price before it is offered
+        said = ("I can offer AED 0.24 per piece.", "Lovely, we have a deal!")[step]
         await w.ai(  # #151: the first step is AED 0.24 (whole fils), never the 0.23 floor
-            deal,
-            "Can you do 0.235?",
-            [BuyerAsk(intent="counter", ask_unit_price=D("0.235")), "I can offer AED 0.24 per piece."],
+            deal, "Can you do 0.235?", [BuyerAsk(intent="counter", ask_unit_price=D("0.235")), said]
         )
 
 

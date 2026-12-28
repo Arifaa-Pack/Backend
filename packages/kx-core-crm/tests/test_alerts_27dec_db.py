@@ -22,7 +22,7 @@ from kx.crm._shared.quote_edits import LineEdit, QuoteEdits
 from kx.crm.change_requests import service as change_requests
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
-from kx.crm.negotiation import service as negotiation
+from kx.crm.negotiation import reviews
 from kx.crm.notifications.alerts import on_staff_alert
 from kx.crm.quotes import service as quotes
 
@@ -80,11 +80,9 @@ async def test_a_price_below_the_minimum_says_what_the_buyer_asks(
     await gw.evaluate_counter(deal_id, D("105.00"), None, "telegram")
     assert (await gw.evaluate_counter(deal_id, D("100.00"), D(120), "telegram")).kind is K.NEEDS_MANAGER
     told = (await outbox(databases, ev.NEGOTIATION_PAUSED, deal_id))[-1]
-    assert told["headline"].startswith("Price below the minimum on D-")
-    asks = (
-        "The buyer asks AED 100.00 per unit for 120 units (60,000 pcs) (our last offer: AED 121.67 per unit)."
-    )
-    assert asks in told["detail"] and "Please answer by" in told["detail"]
+    assert told["headline"].startswith("Price request: AED 100.00 per unit for 120 units (60,000 pcs) (D-")
+    assert "Our last offer: AED 121.67 per unit for 120 units (60,000 pcs)" in told["detail"]
+    assert "Please answer by" in told["detail"]
 
 
 async def test_a_price_back_in_range_needs_no_manager(databases: Databases, deps: CrmDeps) -> None:
@@ -111,7 +109,7 @@ async def test_a_new_quotation_ends_what_the_ai_held_the_buyer_for(
     async with databases.transaction(CRM) as s:
         deal = await s.get(m.Deal, deal_id)
         assert deal is not None
-        await negotiation.pause_ai(
+        await reviews.pause_ai(
             s, deps, deal, reason="exception", event_reason="exception", actor=Actor.system("test")
         )
     assert (await gw.deal_context(deal_id)).open_request == "review"
@@ -131,5 +129,5 @@ async def test_a_question_carries_the_buyers_words(databases: Databases, deps: C
             s, deps, deal_id, type="question", buyer_text="Is it food safe?", actor=Actor.ai(CLOSER)
         )
     told = (await outbox(databases, ev.CHANGE_REQUESTED, deal_id))[-1]
-    assert told["headline"].startswith("The buyer's question on D-")
+    assert told["headline"].startswith("Question: Is it food safe? (D-")
     assert 'The buyer wrote: "Is it food safe?"' in told["detail"]

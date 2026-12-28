@@ -43,6 +43,9 @@ from kx.core.contracts import AiRole, DealStage, RequirementView
         ("Thanks 🙏 for your email 🇦🇪.", "email", "Thanks for your email."),  # none in an email
         ("مرحباً 😊 كيف 🎉 أساعدك؟ 👍", "telegram", "مرحباً 😊 كيف 🎉 أساعدك؟"),
         ("No emoji here. Which size?", "whatsapp", "No emoji here. Which size?"),
+        # 28 Dec (fix.md 31): a calendar shows a day of its own ("17" beside "next Saturday")
+        ("By Saturday \U0001f4c5. Great \U0001f44d!", "telegram", "By Saturday. Great \U0001f44d!"),
+        ("Noted \U0001f5d3\ufe0f \U0001f4c6", "web_chat", "Noted"),
     ],
 )
 def test_two_friendly_emojis_at_most_and_none_in_email(reply: str, channel: str, expected: str) -> None:
@@ -118,7 +121,8 @@ def test_the_ai_sees_today_the_needed_by_date_and_the_delivery_terms() -> None:
     )
     facts = deal_facts(ctx)
     assert re.search(r"Today is \w+ \d{4}-\d{2}-\d{2}, \d{2}:\d{2} \(the buyer's time\)\.", facts)
-    assert "Needed by 2027-01-20." in facts and "delivered or shipped" in facts
+    # fix.md 31 (28 Dec): the full date, never the database's "2027-01-20"
+    assert "Needed by Wednesday 20 January 2027." in facts and "delivered or shipped" in facts
 
 
 def test_a_status_line_names_the_product_never_a_price() -> None:

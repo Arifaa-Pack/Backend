@@ -1,32 +1,38 @@
-"""#368 (26 Dec, Hamthan): a new quantity or delivery date once the buyer has our quotation.
+"""What the buyer changes once they have our quotation, and how its lines count.
 
-"No new revision on every mention: one new revision, after the customer confirms it in the chat." The deal
-graph reads most of these itself (`graphs/deal.py`); a conversation role that saves one with
-`update_requirement` follows the same rule here. The CRM decides (`CrmGateway.change_order`); the tool only
-tells the AI what to say.
+28 Dec (Hamthan, fix.md 28): "if the buyer changes any field, the AI updates it and shows the full summary
+again." The deal graph reads most changes itself (`graphs/deal.py`); a conversation role saves one with
+`update_requirement`, another product too, and it follows the same rule here (it replaces #368, a yes / no
+question about the change alone). The CRM decides what the change means (`CrmGateway.change_order`); the
+system writes the summary under the reply, and the tool only tells the AI what to say above it.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, Decimal
 from typing import Final, Literal
 
-from langchain_core.messages import AIMessage, BaseMessage
+from pydantic import TypeAdapter
 
-from kx.agents.roles.registry import Phrase, team_member
+from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.context import AgentContext
+from kx.agents.runtime.next_step import at_our_factory
+from kx.agents.runtime.order_summary import Summary, new_values
 from kx.core.contracts import (
+    Changed,
     DealContext,
     DealStage,
     LineQuantity,
     OrderChange,
     OrderChangeResult,
+    OrderLineView,
+    QuoteLineView,
     RequirementPatch,
     RequirementView,
 )
+from kx.core.errors import RuleViolation
 from kx.core.logging import get_logger
 from kx.core.money import CENT, UNIT_PRICE_PLACES, q
 from kx.core.units import measure_word
@@ -40,16 +46,25 @@ _COUNTED: Final[dict[Counted, frozenset[str]]] = {  # how `RequirementPatch.unit
     "roll": frozenset({"roll", "rolls"}),
     "carton": frozenset({"carton", "cartons"}),
 }
-_FIGURE: Final = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
-_READ_LATELY: Final = 3  # our last messages in which the buyer can have read a question
-_MOVED: Final[dict[str, None]] = {"quantity": None, "unit": None, "units": None, "needed_by": None}
+# what `change_order` saves; everything else of the line is saved as usual
+_OF_THE_ORDER: Final[dict[str, None]] = dict.fromkeys(
+    ("quantity", "unit", "units", "needed_by", "delivery_city", "delivery_country", "delivery_terms")
+)
+_NOT_THE_PRODUCT: Final[dict[str, None]] = dict.fromkeys(("product_sku", "product_text", "corrects"))
+_CHANGES: Final = TypeAdapter(tuple[Changed, ...])
+
+
+def _lines(deal: DealContext) -> Sequence[OrderLineView | QuoteLineView | RequirementView]:
+    """What a quantity or price of the buyer is about: the order as it is discussed now, else our quotation,
+    else the enquiry."""
+    if deal.order is not None and deal.order.kind == "final" and deal.order.lines:
+        return deal.order.lines
+    return deal.latest_quote.lines if deal.latest_quote is not None else deal.requirements
 
 
 def packs(deal: DealContext) -> list[int]:
-    """The pieces in one unit of each quotation line (1: counted in pieces or kg). While a revised quotation
-    waits, the deal's own lines say it."""
-    lines = deal.latest_quote.lines if deal.latest_quote is not None else deal.requirements
-    return [ln.pieces_per_unit or 1 for ln in lines]
+    """The pieces in one unit of each line of the order (1: counted in pieces or kg)."""
+    return [ln.pieces_per_unit or 1 for ln in _lines(deal)]
 
 
 def pieces_per_unit(deal: DealContext, line_no: int | None) -> int:
@@ -91,7 +106,7 @@ class _Line:
 
 def _line(deal: DealContext, line_no: int | None) -> _Line:
     """The line a message is about; none named: the only one, else what all of them have in common."""
-    lines = deal.latest_quote.lines if deal.latest_quote is not None else deal.requirements
+    lines = _lines(deal)
     number = 1 if line_no is None and len(lines) == 1 else line_no
     if number is None or not 1 <= number <= len(lines):
         measures = {measure_word(ln.unit) for ln in lines}
@@ -145,29 +160,6 @@ def in_line_price(deal: DealContext, price: Decimal, per: Counted | None) -> Dec
     return None if per == "kg" else price * line.per
 
 
-def figures(text: str) -> set[Decimal]:
-    """The numbers written in a text ("60,000" is one)."""
-    return {Decimal(m.group().replace(",", "")) for m in _FIGURE.finditer(text)}
-
-
-def read_back_heard(change: str | None, before: Sequence[BaseMessage]) -> bool:
-    """One of our last messages carries every new figure of the change that waits for the buyer's yes.
-    `before`: the chat before their latest message; only what reached them is in it. 27 Dec: a reply that came
-    too late left them with a safe line, and asking the same thing again counted as their yes."""
-    if not change:
-        return False
-    said = [figures(m.text) for m in before if isinstance(m, AIMessage)][-_READ_LATELY:]
-    return any(all(_said_in(part, numbers) for part in change.split("; ")) for numbers in said)
-
-
-def _said_in(part: str, numbers: set[Decimal]) -> bool:
-    """ "120 units (60,000 pcs) of 8325 instead of 100 units ...": 120 or 60,000; a date: its day."""
-    new = part.split(" instead of ", 1)[0].split(" of ", 1)[0]
-    if new == part:  # "delivery by 20 January 2027"
-        new = new.removeprefix("delivery by ").split(" ", 1)[0]
-    return bool(figures(new) & numbers)
-
-
 def quotation_out(deal: DealContext) -> bool:
     """The buyer has our quotation (or its revision waits) and it is still being discussed."""
     if deal.agreement == "locked":
@@ -176,6 +168,18 @@ def quotation_out(deal: DealContext) -> bool:
         deal.stage is DealStage.QUOTATION
         and (deal.latest_quote is not None or deal.revision_waiting is not None)
     )
+
+
+def as_meant(ctx: AgentContext, patch: RequirementPatch) -> RequirementPatch:
+    """28 Dec (fix.md 42): a place to send it to means that we deliver, and who collects needs no city. Only
+    "Ajman", where our factory is, can mean both: that is asked once."""
+    if patch.delivery_terms == "collect":
+        return patch.model_copy(update={"delivery_city": None, "delivery_country": None})
+    if patch.delivery_city is None or patch.delivery_terms is not None:
+        return patch
+    if at_our_factory(patch.delivery_city) and Phrase.NEXT_AJMAN not in ctx.asked_once:
+        return patch
+    return patch.model_copy(update={"delivery_terms": "deliver"})
 
 
 def _line_no(deal: DealContext, patch: RequirementPatch) -> int | None:
@@ -187,7 +191,7 @@ def _line_no(deal: DealContext, patch: RequirementPatch) -> int | None:
         if patch.requirement_id is None and sku and sku == (line.product_sku or "").casefold():
             return n
     names_product = bool(patch.requirement_id or patch.product_sku or patch.product_text)
-    return 1 if len(deal.requirements) == 1 and not names_product else None
+    return 1 if len(deal.requirements) == 1 and (patch.corrects or not names_product) else None
 
 
 def _line_quantity(deal: DealContext, patch: RequirementPatch, line_no: int) -> Decimal | None:
@@ -209,87 +213,128 @@ def _ask_in_ours(deal: DealContext, line_no: int) -> str:
     )
 
 
-def _added(
-    so_far: OrderChange, line_no: int | None, quantity: Decimal | None, patch: RequirementPatch
+def _change(
+    deal: DealContext, patch: RequirementPatch, line_no: int | None, quantity: Decimal | None, *, sure: bool
 ) -> OrderChange:
-    """Everything the buyer's message changes so far: the AI saves one line per call, and one yes answers
-    for all of them (live check, 27 Dec: of "15 units for both" only the line saved last was revised)."""
-    lines = {c.line_no: c for c in so_far.lines}
-    if line_no is not None and quantity is not None:
-        lines[line_no] = LineQuantity(line_no=line_no, quantity=quantity)
+    named = line_no is not None and quantity is not None and len(deal.requirements) > 1
     return OrderChange(
-        quantity=quantity if line_no is None and quantity is not None else so_far.quantity,
-        lines=tuple(lines[n] for n in sorted(lines)),
-        needed_by=patch.needed_by or so_far.needed_by,
-        first_mention=so_far.first_mention,
+        quantity=None if named else quantity,
+        lines=(LineQuantity(line_no=line_no or 1, quantity=quantity),) if named and quantity else (),
+        needed_by=patch.needed_by,
+        city=patch.delivery_city,
+        country=patch.delivery_country,
+        collect=None if patch.delivery_terms is None else patch.delivery_terms == "collect",
+        product_sku=patch.product_sku if patch.corrects else None,
+        product_line=line_no if patch.corrects else None,
+        confirmed=sure,
     )
 
 
 async def change_quotation(
-    ctx: AgentContext, patch: RequirementPatch, words: str, before: Sequence[BaseMessage] = ()
+    ctx: AgentContext, patch: RequirementPatch, words: str, *, sure: bool = False
 ) -> str | None:
-    """What the AI does next with a new quantity or date for the quotation the buyer has, or None when this
-    is no such change (nothing sent yet, another product, only other details): the tool saves it as usual.
-    `before`: the chat before the buyer's latest message."""
+    """What the AI does next with a change to the quotation the buyer has (a quantity, a date, the place, how
+    they get it, another product instead), or None when this is no such change (nothing sent yet, a product
+    they want as well, only other details): the tool saves it as usual. `sure`: they clearly asked to change
+    an order they had confirmed."""
     deal = ctx.deal
-    if patch.corrects or (patch.quantity is None and patch.units is None and patch.needed_by is None):
-        return None  # #370: a corrected product is refused by the CRM once the quotation went out
-    if deal.agreement == "locked" or deal.stage is DealStage.READY_TO_CLOSE:
-        return (
-            "not saved: the buyer confirmed this order and our salesperson has it. Pass the change on with "
-            "raise_change_request, in the buyer's own words, and promise nothing"
-        )
-    if not quotation_out(deal):
+    closed = deal.agreement == "locked" or deal.stage is DealStage.READY_TO_CLOSE
+    if not (closed or quotation_out(deal)):
         return None
     line_no = _line_no(deal, patch)
-    asks_quantity = patch.quantity is not None or patch.units is not None
-    if line_no is None and (patch.product_sku or patch.product_text):
-        return None  # another product: its own order (open_new_deal)
-    if line_no is None and asks_quantity:
+    if line_no is None and not patch.corrects and (patch.product_sku or patch.product_text):
+        return None  # a product they want as well: its own enquiry (open_new_deal)
+    if patch.corrects and patch.product_sku is None:
+        return (
+            "not saved: find the exact item first (product_variants), then save it with its product_sku and "
+            "corrects true. When no item fits, call raise_change_request with type product"
+        )
+    counts = patch.quantity is not None or patch.units is not None
+    if line_no is None and (counts or patch.corrects):
         ctx.log.ask_again = True
-        return "not saved: ask the buyer which product the quantity is for, then pass its requirement_id"
-    quantity = _line_quantity(deal, patch, line_no) if line_no is not None and asks_quantity else None
-    if quantity is None and line_no is not None and asks_quantity:
+        return "not saved: ask the buyer which product they mean, then pass its requirement_id"
+    if patch.corrects and patch.quantity is not None:  # their pieces fill the units of the new product
+        result = await _save(ctx, _change(deal, patch, line_no, None, sure=sure), words)
+        if result.kind in _ASKS:
+            return _next_step(ctx, result)
+        _in_this_turn(ctx, result.changed)
+        patch, deal = patch.model_copy(update=_NOT_THE_PRODUCT), ctx.deal
+    quantity = _line_quantity(deal, patch, line_no) if counts and line_no is not None else None
+    if quantity is None and counts and line_no is not None:
         ctx.log.ask_again = True
         return _ask_in_ours(deal, line_no)
-    key = str(ctx.deal_id)
-    saved = ctx.log.order_changes.get(key)
-    so_far = (
-        OrderChange(first_mention=not read_back_heard(deal.pending_change, before))
-        if saved is None
-        else OrderChange.model_validate_json(saved)
-    )
-    change = _added(so_far, line_no if len(deal.requirements) > 1 else None, quantity, patch)
-    if saved == change.model_dump_json():  # saved twice in one turn
-        return ctx.log.order_change_told.get(key) or "the same change is being saved: follow that answer"
-    ctx.log.order_changes[key] = change.model_dump_json()
+    change = _change(deal, patch, line_no, quantity, sure=sure)
+    if change == OrderChange(confirmed=sure):
+        return None
+    await _save_the_rest(ctx, patch)
+    return _next_step(ctx, await _save(ctx, change, words))
+
+
+async def _save(ctx: AgentContext, change: OrderChange, words: str) -> OrderChangeResult:
     result = await ctx.gateway.change_order(ctx.deal_id, change, words, ctx.spec.role)
-    rest = patch.model_copy(update=_MOVED)
-    if rest.model_dump(exclude_none=True, exclude={"requirement_id", "product_sku", "product_text"}):
-        await ctx.gateway.update_requirement(ctx.deal_id, rest, ctx.spec.role)
+    ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
     log.info("tool.quotation_change", outcome=result.kind)
-    ctx.log.ask_again = result.kind in ("ask", "bad_date")  # its question needs an answer
-    ctx.log.read_back = result.text if result.kind == "ask" else None
-    ctx.log.order_change_told[key] = _next_step(ctx, result)
-    return ctx.log.order_change_told[key]
+    return result
+
+
+async def _save_the_rest(ctx: AgentContext, patch: RequirementPatch) -> None:
+    """What they told us beside it (what they pack in it ...)."""
+    rest = patch.model_copy(update=_OF_THE_ORDER | (_NOT_THE_PRODUCT if patch.corrects else {}))
+    if not rest.model_dump(exclude_none=True, exclude={"requirement_id", "product_sku", "product_text"}):
+        return
+    try:
+        await ctx.gateway.update_requirement(ctx.deal_id, rest, ctx.spec.role)
+    except RuleViolation as exc:  # the change itself is saved all the same
+        log.info("tool.detail_not_saved", reason=exc.extra.get("reason"))
+
+
+def _in_this_turn(ctx: AgentContext, changed: Sequence[Changed]) -> tuple[Changed, ...]:
+    """Everything the buyer's message changed on this order so far: the AI saves one line per call (live
+    check, 27 Dec: of "15 units for both" only the line saved last was said)."""
+    key = str(ctx.deal_id)
+    saved = _CHANGES.validate_json(ctx.log.order_changes.get(key, "[]"))
+    by_field = {(c.field, c.line_no): c for c in saved}
+    for c in changed:
+        first = by_field.get((c.field, c.line_no))
+        by_field[c.field, c.line_no] = c if first is None else c.model_copy(update={"was": first.was})
+    ctx.log.order_changes[key] = _CHANGES.dump_json(tuple(by_field.values())).decode()
+    return tuple(by_field.values())
 
 
 def _next_step(ctx: AgentContext, result: OrderChangeResult) -> str:
-    name = team_member(ctx.deal.salesperson_name, ctx.language)
-    if result.kind == "revision":
-        fixed = ctx.prompts.phrase(Phrase.REVISED_QUOTE, ctx.language).format(name=name)
-        return f"noted on one revised quotation; tell the buyer exactly: {fixed} State no price."
-    if result.kind == "person":
-        fixed = ctx.prompts.phrase(Phrase.CHANGE_REQUEST, ctx.language).format(
-            name=name, hours=ctx.deal.change_request_hours
-        )
-        return f"passed to our salesperson; tell the buyer exactly: {fixed} Promise nothing else."
-    if result.kind == "bad_date":
-        return f"not saved: {result.text} has already passed. Ask the buyer once by which date they need it"
+    log_, key, order = ctx.log, str(ctx.deal_id), ctx.deal.order
+    if result.kind == "same" and key in log_.order_change_told:  # saved twice in one turn
+        return log_.order_change_told[key]
+    summary = Summary.of(ctx.prompts, ctx.language, ctx.deal, ctx.channel)
+    if result.kind in ("bad_date", "which_line", "locked"):
+        log_.ask_again = True  # its question needs an answer
+        return _ASKS[result.kind].format(text=result.text)
     if result.kind == "same":
-        return f"nothing to change: the quotation already says this ({result.text}). Tell the buyer so"
-    return (
-        f"not changed yet, the buyer has our quotation: read exactly this change back ({result.text}) and "
-        "ask one short yes / no question: whether we should revise the quotation with it. State no price and "
-        "promise no date; do not save it again until they answer"
-    )
+        return f"nothing to change: their order already says this ({result.text}). Tell the buyer so"
+    changes = _in_this_turn(ctx, result.changed)
+    log_.order_values = new_values(changes)
+    if result.kind == "summary" and order is not None and order.complete:
+        log_.show_order, log_.order_line = "confirm", summary.changed(changes, order)
+        told = _SUMMARY_BELOW.format(line=log_.order_line)
+    else:
+        log_.show_order = None
+        log_.order_line = summary.told(result.model_copy(update={"changed": changes}), ctx.deal)
+        told = f"saved; tell the buyer exactly: {log_.order_line} State no price and promise nothing else."
+    log_.order_change_told[key] = told
+    return told
+
+
+_SUMMARY_BELOW: Final = (
+    "saved. Our system shows the buyer the whole order under your reply and asks for their yes. After the "
+    "answer to anything else they asked, write ONE short line that names exactly what changed, with every "
+    "new "
+    'value as it is written here: "{line}" List nothing, state no price and no total, and ask nothing.'
+)
+_ASKS: Final[dict[str, str]] = {
+    "bad_date": "not saved: {text} has already passed. Ask the buyer once by which date they need it",
+    "which_line": "not saved: ask the buyer in one short question which product they mean: {text}. Then pass "
+    "its requirement_id",
+    "locked": "not changed: the buyer confirmed this order already ({text}) and our salesperson has it. Say "
+    "that it stands as they confirmed it, and ask ONE clear yes / no question: whether you should change it "
+    "to exactly what they mention. After their yes save it again with sure true. State no price",
+}

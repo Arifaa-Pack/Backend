@@ -21,9 +21,8 @@ does the work:
   switched off for everyone) gets none (#113 rule 4). Nudges are fixed texts (no model call, no price,
   nothing to guard); they exist in English and Arabic, the two site languages, and are skipped in the other
   chat languages.
-* **After the enquiry form** (#85): the assistant does not let the visitor walk away. With the chat open, the
-  form's answer carries one follow-up question for the most useful detail still missing (the salesperson
-  already has the enquiry).
+* **After the enquiry form** (#85): with the chat open, the form's answer carries the assistant's thank-you
+  and one question for what the enquiry still needs, if anything (28 Dec, fix.md 29).
 """
 
 from __future__ import annotations
@@ -43,6 +42,7 @@ from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Conversation, Visitor
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import ModelTier, Phrase
+from kx.agents.runtime.next_step import needed
 from kx.agents.runtime.service import AgentService, InboundTurn, TurnResult
 from kx.agents.site.actions import resolve_action, usable_manifest
 from kx.agents.site.models import SiteAction, SiteContext, visit_thread
@@ -72,19 +72,15 @@ MAX_ACTIONS: Final = 3
 MAX_NUDGES: Final = 3  # one of each kind (#86)
 QUIET: Final = timedelta(seconds=90)  # #86: after the latest visitor message or assistant reply
 ENQUIRY_TRIGGER: Final = "website.enquiry_sent"
-# #85: the first question after the enquiry form (the lead-qualification role writes it)
+# #85: the first words after the enquiry form (the lead-qualification role writes them)
 AFTER_ENQUIRY: Final = (
     "The visitor has just sent the enquiry form on the website and our sales team already has it. Thank "
-    "them in one short sentence, then ask ONE natural question for the most useful detail still missing: "
-    "{missing}. Keep it to two sentences, never mention a price, and do not repeat what they already told us."
+    "them in one short sentence, then {then} Never mention a price, and do not repeat what they already told "
+    "us."
 )
-_OPTIONAL: Final = (
-    "the quantity of each product",
-    "the size or capacity they need",
-    "the delivery country and city",
-    "their company",
-    "when they need it",
-)
+_ASK_FOR: Final = "ask ONE natural question, for this: {missing}. Keep it to two sentences."
+_ASK_NOTHING: Final = "say that our team is preparing the quotation. Ask nothing."
+_WHICH_ITEM: Final = "which size, shape or capacity of the product they need"
 PRODUCT_DWELL_SECONDS: Final = 20.0
 CONTACT_IDLE_SECONDS: Final = 45.0
 HANDED_OVER: Final = frozenset({"handoff", "acknowledged", "silent"})
@@ -538,10 +534,10 @@ class WebsiteTurns:
     async def after_enquiry(
         self, session_id: uuid.UUID, deal_id: uuid.UUID, pending: dict[str, Any] | None = None
     ) -> str | None:
-        """#85 (1 Dec): after the enquiry form the assistant keeps the visitor talking: one question for the
-        most useful detail still missing, written by the lead-qualification role, saved in the visit's thread
-        (the chat goes on from it). None after an opt-out. WP-H7: when the form's email looks mistyped, that
-        is the question (fixed text, no model call)."""
+        """#85 (1 Dec): after the enquiry form the assistant thanks the visitor and asks one question for what
+        the enquiry still needs (28 Dec: nothing when it is complete), written by the lead-qualification role,
+        saved in the visit's thread (the chat goes on from it). None after an opt-out. WP-H7: when the form's
+        email looks mistyped, that is the question (fixed text, no model call)."""
         deal = await self.gateway.for_visit(session_id).deal_context(deal_id)
         if not deal.ai_enabled:  # an opt-out: nothing from the assistant (WP-H7 review)
             return None
@@ -553,10 +549,13 @@ class WebsiteTurns:
             await set_pending(self.databases, session_id, pending)  # it is shown now: answered next
             await self._save_ai_line(session_id, deal_id, question, language, "confirm_contact")
             return question
-        missing = ", ".join([*(f.replace("_", " ") for f in deal.missing_fields), *_OPTIONAL])
+        open_ = [n.words for n in needed(deal, "web_chat", self.service.prompts, deal.contact.language)]
+        if "product_details" in deal.missing_fields:
+            open_.insert(0, _WHICH_ITEM)
+        then = _ASK_FOR.format(missing=open_[0]) if open_ else _ASK_NOTHING
         reply = await self.service.for_visit(session_id).tell_buyer(
             deal_id,
-            AFTER_ENQUIRY.format(missing=missing),
+            AFTER_ENQUIRY.format(then=then),
             channel="web_chat",
             trigger_event=ENQUIRY_TRIGGER,
             trigger_event_id=uuid.uuid7(),

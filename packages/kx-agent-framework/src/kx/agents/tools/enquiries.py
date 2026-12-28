@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import date
 from decimal import Decimal
 from functools import partial
 from typing import Final
@@ -21,6 +22,7 @@ from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import line_figures, line_name
 from kx.agents.tools.site import num
 from kx.core.contracts import DealContext, DealStage, RequirementPatch, RequirementView
+from kx.core.dates import full_date
 from kx.core.errors import DomainError, RuleViolation
 from kx.core.logging import get_logger
 
@@ -181,9 +183,9 @@ def _on_file(before: DealContext, after: DealContext, patch: RequirementPatch) -
         or (old.product_sku, old.product_text, old.quantity, old.unit, old.units)
         != (r.product_sku, r.product_text, r.quantity, r.unit, r.units)
     ]
-    if not changed:
-        return "saved."
-    text = f"saved. On file now: {'; '.join(line_words(r) for r in changed)}."
+    text = "saved." if not changed else f"saved. On file now: {'; '.join(line_words(r) for r in changed)}."
+    if (day := _new_date(before, after)) is not None:  # 28 Dec (fix.md 31): 9 January was "next Saturday"
+        text += f' Needed by {full_date(day)}: say the date in full, never "next Saturday".'
     if any((r.unit or "").casefold() in _ROLLS for r in changed):
         text += _FOIL_IN_KG
     elif any(r.quantity is not None for r in changed):
@@ -191,6 +193,11 @@ def _on_file(before: DealContext, after: DealContext, patch: RequirementPatch) -
     if len(changed) == 1 and _rounded_up(patch, changed[0]):
         text += " We sell whole units, so the part unit was rounded up: say so in a few words."
     return text
+
+
+def _new_date(before: DealContext, after: DealContext) -> date | None:
+    known = {r.needed_by for r in before.requirements}
+    return next((r.needed_by for r in after.requirements if r.needed_by not in known), None)
 
 
 def _rounded_up(patch: RequirementPatch, line: RequirementView) -> bool:

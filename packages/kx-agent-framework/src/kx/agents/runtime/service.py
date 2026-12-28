@@ -32,18 +32,21 @@ from kx.agents.graphs.conversation import build_conversation_agent, final_reply
 from kx.agents.graphs.deal import build_deal_graph
 from kx.agents.graphs.hold import holding_line
 from kx.agents.graphs.quotation import COVER_NOTE, build_quotation_graph, cover_line
+from kx.agents.graphs.reading import transcript
 from kx.agents.guard.promises import (
     not_known,
+    own_answer,
     promised_answer,
     with_passed_line,
     without_approval_claim,
+    without_sentence,
 )
 from kx.agents.guard.service import PriceSecondOpinion, clip_for_channel, looks_like_injection
 from kx.agents.guard.text import (
+    before_the_question,
     enquiry_reference,
     few_emojis,
     foil_in_kg,
-    pieces,
     without_inner_notes,
 )
 from kx.agents.knowledge.service import KnowledgeSearch
@@ -63,9 +66,10 @@ from kx.agents.router.service import Route, route
 from kx.agents.runtime import staff_english
 from kx.agents.runtime.contact_check import (
     CHECK_CHANNELS,
-    CHECK_READ,
     CheckAnswer,
     check_message,
+    check_reading,
+    check_rows,
     history_line,
     shown_in,
 )
@@ -76,7 +80,6 @@ from kx.agents.runtime.context import (
     PriceCheck,
     RunLog,
     numbers_told,
-    read_back_line,
 )
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.next_step import (
@@ -85,19 +88,31 @@ from kx.agents.runtime.next_step import (
     QUESTION_MARKS,
     SENTENCE_END,
     WEBSITE_CHANNELS,
+    Needed,
     ask_before_link,
-    asked_details,
     asks_to_confirm,
     channel_asked,
     channel_chosen,
     lately_asked,
-    new_question,
-    open_questions,
+    once_asked,
+    questions_in,
+    still_open,
     topic_of,
+    twice_running,
     with_next_question,
 )
+from kx.agents.runtime.order_summary import (
+    Summary,
+    above,
+    asked_for_yes,
+    first_name,
+    in_words,
+    names_all,
+    with_line,
+)
 from kx.agents.runtime.questions import (
-    with_fresh_question,
+    buyer_asked,
+    right_question,
     without_closing_question,
     without_questions,
 )
@@ -110,16 +125,19 @@ from kx.core.contracts import (
     AiRole,
     ChangeField,
     Channel,
+    CheckKind,
     ContactView,
     CrmGateway,
     DealContext,
+    DealStage,
     KnownAnswer,
     OptOutScope,
+    OrderView,
     SiteManifest,
     SiteManifestSource,
 )
 from kx.core.db import Databases
-from kx.core.errors import DomainError
+from kx.core.errors import DomainError, RuleViolation
 from kx.core.event_payloads import WinbackDue
 from kx.core.fallback import CircuitBreaker
 from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
@@ -128,7 +146,7 @@ from kx.core.optout import CHANNEL_SCOPE, StopMatch, where_said
 from kx.core.price_guard import check_prices
 from kx.core.settings import LogicalDb
 from kx.core.texts import ASSISTANT_NAME
-from kx.core.visible_text import visible_text
+from kx.core.visible_text import pieces, visible_text
 
 log = get_logger(__name__)
 
@@ -187,14 +205,10 @@ _HANDOVER_CAUSES: Final = {
     "price_guard": "ai_price_guard",
     "GraphRecursionError": "ai_step_limit",
 }
-# #309 (16 Dec, Hamthan): no word list decides that the buyer is closing; when a reply asks nothing, one FAST
-# reading of the buyer's message and our reply does
-CLOSING_READ: Final = (
-    "You read the buyer's last message and our reply to it. Decide whether the buyer is ending the "
-    "conversation for now (thanking us, saying goodbye, needing nothing more at the moment), so that our "
-    "reply should ask nothing more. closing=true only then; false when the buyer still wants something, "
-    "asked something, or the conversation goes on."
-)
+# 28 Dec (fix.md 28, decision 12): the buyer did not answer the summary of their order: asked again with a
+# later reply, three times in all and never in one of our next two replies ("more than once, but not keep on
+# repeating, which irritates them")
+MOST_ASKS: Final = 3
 # #229 (16 Dec): the first reply of a conversation says it is the company's AI assistant; a reply that says it
 # already (in any of the six languages) gets no second line. A check on the AI's own reply (#304). 27 Dec: her
 # name too; a short sentence that says "AI assistant" without it gives way to the full line
@@ -266,17 +280,12 @@ def _records(buyer: ContactView) -> frozenset[uuid.UUID]:
     return frozenset((buyer.contact_id, *buyer.records))
 
 
-class ClosingRead(BaseModel):
-    """#309: the one reading of whether the buyer is closing the conversation."""
-
-    closing: bool
-
-
 # WP-H3: the one plain retry when the agent ended without a reply
 PLAIN_ANSWER: Final = (
     "Answer the buyer's last message helpfully in at most three sentences, using only the facts above and "
-    "the conversation so far, then ask ONE short follow-up question that fits this conversation. Never "
-    "promise that anyone will contact, call, email or message the buyer."
+    "the conversation so far. Ask something only when it is STILL OPEN in the facts, one short question, "
+    "else ask nothing. Never promise that anyone will confirm something, or contact, call, email or message "
+    "the buyer."
 )
 
 
@@ -329,6 +338,15 @@ class InboundTurn:
     ask_known: bool = False  # 28 Dec (fix.md 1): a saved buyer's Telegram account opened a new visitor's link
 
 
+@dataclass(frozen=True, slots=True)
+class _End:
+    """What goes under the AI's words: the summary of the order (`confirm` asks for their yes), and the one
+    question the system asks."""
+
+    show: Literal["confirm", "overview"] | None = None
+    question: str | None = None
+
+
 def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None:
     """The AI's stop reading on the channel the buyer is in (decided 3 Dec): a stop counts only where it is
     said, so the reading's scope becomes this channel, or None (nothing to stop here: the website chat, or
@@ -364,10 +382,30 @@ def _follow_moves(
 
 
 _ALSO_ASKED: Final = (
-    "The buyer's message also changes their quotation. That part is done, and our message about it goes out "
-    'together with your answer: "{done}" Do not save, repeat, confirm or question the change. Answer ONLY '
-    'this question of theirs, in one to three sentences: "{question}"'
+    "The buyer's message is about their quotation and asks something else as well. The part about the "
+    'quotation is done, and our message about it goes out together with your answer: "{done}" Do not save, '
+    "repeat, confirm or question that part. Answer ONLY this question of theirs, in one to three sentences, "
+    'and ask nothing yourself: "{question}"'
 )
+
+
+def _with_ours(ctx: AgentContext, line: str, deal: DealContext) -> str:
+    """A fixed line of ours, then our own question for what the order still needs, if anything: no model
+    reads it (they may all be down)."""
+    ctx.log.no_question = True
+    if ctx.log.show_order is not None:  # the summary goes under it
+        return line
+    return with_next_question(
+        line,
+        deal,
+        ctx.channel,
+        ctx.prompts,
+        ctx.language,
+        topic=topic_of(ctx.manifest, ctx.site, ctx.log.site_actions),
+        asked_once=ctx.asked_once,
+        lately=ctx.asked_lately,
+        twice=ctx.asked_twice,
+    )
 
 
 class GraphRunner:
@@ -417,19 +455,12 @@ class GraphRunner:
             out = {"messages": []}
         reply = final_reply(out["messages"])
         if reply is None:  # call limit hit or empty answer
-            reply = await self._plain_answer(ctx, text, config)
+            reply = await self.plain_answer(ctx, text, config)
         if reply is None:  # still nothing: never go quiet
             if ctx.channel in WEBSITE_CHANNELS:
                 # WP-H3: the website is never handed over (§18), and "a member of our team will reply" there
                 # promised contact before the visitor had said how to reach them
-                return with_next_question(
-                    ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language),
-                    ctx.deal,
-                    ctx.channel,
-                    ctx.prompts,
-                    ctx.language,
-                    lately=ctx.asked_lately,
-                ), "ok"
+                return _with_ours(ctx, ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language), ctx.deal), "ok"
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
         return reply, "ok"
@@ -444,8 +475,9 @@ class GraphRunner:
     ) -> str:
         """27 Dec (live check): the buyer changed their quotation and asked about something else in the same
         message. The change is done; the conversation agent answers the question with its tools, and the buyer
-        reads both in one message, our yes / no question last. When it cannot answer, the salesperson gets the
-        question (#376): it never disappears."""
+        reads both in one message: the answer first when the summary of the order follows (28 Dec), or when
+        our own part asks something. When it cannot answer, our team gets the question (#376): it never
+        disappears."""
         done = str(change.get("reply") or "")
         ctx.spec = self.registry.get(AiRole.COMMUNICATION)
         ctx.turn_notes = (*ctx.turn_notes, _ALSO_ASKED.format(done=done, question=question[:500]))
@@ -459,19 +491,29 @@ class GraphRunner:
                 raise
             log.warning("agent.question_with_change_failed", error=type(exc).__name__)
         if answer is None:
-            asked = ChangeField(field="question", requested=question[:500])
-            words = messages[-1].text
-            await ctx.gateway.raise_change_request(ctx.deal_id, "question", words, (asked,), ctx.spec.role)
+            said = [m.text for m in messages if isinstance(m, AIMessage)]
+            fields = (ChangeField(field="question", requested=question[:500]),)
+            await ctx.gateway.raise_change_request(
+                ctx.deal_id,
+                "question",
+                messages[-1].text,
+                fields,
+                ctx.spec.role,
+                chat_before=said[-1] if said else None,
+            )
             ctx.log.passed_on = True
             answer = ctx.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language).format(
                 name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
             )
-        parts = [done, answer]
-        if done.rstrip().endswith(QUESTION_MARKS):
+        if ctx.log.show_order is not None:
+            parts = [without_questions(answer), done]
+        elif done.rstrip().endswith(QUESTION_MARKS):
             parts = [without_closing_question(answer), done]
+        else:
+            parts = [done, answer]
         return " ".join(p for p in parts if p)
 
-    async def _plain_answer(self, ctx: AgentContext, text: str, config: RunnableConfig) -> str | None:
+    async def plain_answer(self, ctx: AgentContext, text: str, config: RunnableConfig) -> str | None:
         """WP-H3 (15 Dec): the agent ended without a reply (an empty answer, or the call limit after a tool
         loop). One plain answer without tools, price-guarded like any reply, before a fixed line."""
         allowed = ctx.deal.allowed_prices if ctx.spec.may_quote_prices else ()
@@ -795,7 +837,7 @@ class AgentService:
             await self._say(turn, held, language, rt.role, deliver)
             why = "takeover_fallback" if rt.reason == "takeover_fallback" else "open_request"
             try:
-                await self.gateway.realert(deal.deal_id, why, turn.channel, rt.role)
+                await self.gateway.realert(deal.deal_id, why, turn.channel, rt.role, words=turn.text)
             except Exception:  # the buyer has the holding line; a failed reminder must not fail the turn
                 log.warning("agents.realert_failed", deal_ref=str(deal.deal_id), exc_info=True)
             return TurnResult(held, rt, "held", language)
@@ -822,7 +864,10 @@ class AgentService:
             knowledge=self.knowledge,
             conversation_id=conv_id,
             asked_lately=lately_asked(said),  # #375
+            asked_twice=twice_running(said),
+            asked_once=once_asked(said, self.prompts, language),
             asked_channel=channel_asked(said),
+            chat_so_far=transcript(history.messages),
             summary=history.summary,
             other_channels=others,
             replied_before=bool(history.summary) or bool(said),
@@ -1285,6 +1330,8 @@ class AgentService:
         deliver: Deliver | None = None,
         role: AiRole = AiRole.COMMUNICATION,
         remember: bool = True,
+        safe: str | None = None,
+        asks: bool = False,
     ) -> str | None:
         """A message the AI starts itself (no buyer turn), e.g. a declined change request (#123) or the
         question after the website's enquiry form (#85, the lead-qualification role). Written by `role` and
@@ -1294,7 +1341,10 @@ class AgentService:
         nothing); refused for good, None: the salesperson hears it from the sender's own report.
         27 Dec (live check): it is written with the chat in view ("Shall I note the delivery to Ajman?" came
         with an answer, to a buyer who had said so) and is kept in the chat on that channel, so the next reply
-        knows it. `remember` False: the caller keeps it itself."""
+        knows it. `remember` False: the caller keeps it itself. 28 Dec (fix.md 15): `safe`, our own words for
+        the same message, goes out when the AI's were refused twice; its question is checked like any
+        reply's (14: the city was asked again beside the team's answer), unless it `asks` what the message
+        is about."""
         deal = await self.gateway.deal_context(deal_id)
         if not deal.ai_enabled:
             return None
@@ -1314,6 +1364,7 @@ class AgentService:
             )
         if claim is None:
             return None
+        said = await self._said_on(deal_id, channel)
         ctx = AgentContext(
             deal=deal,
             spec=spec,
@@ -1323,6 +1374,11 @@ class AgentService:
             prompts=self.prompts,
             price_check=self.price_check,
             chat_so_far=await self._transcript(deal) or "",
+            replied_before=bool(said),
+            asked_lately=lately_asked(said),
+            asked_twice=twice_running(said),
+            asked_once=once_asked(said, self.prompts, language),
+            asked_channel=channel_asked(said),
         )
         started = time.perf_counter()
         with self.tracer.turn(  # WP-G15: a message the AI starts itself is a trace of its own
@@ -1343,8 +1399,11 @@ class AgentService:
                     instruction,
                     deal.allowed_prices,
                     self._config(ctx, GraphName.CONVERSATION.value, claim.run_id),
+                    safe=safe,
                 )
-                reply = clip_for_channel(reply, channel)
+                if questions_in(reply) and not asks:
+                    reply = await self._with_right_question(ctx, deal, "", reply)
+                reply = clip_for_channel(few_emojis(reply, channel), channel)
                 told = deliver is None or await deliver(reply, language) is not False
             except Exception as exc:
                 async with self.db.transaction(LogicalDb.AGENTS) as s:
@@ -1488,88 +1547,96 @@ class AgentService:
         key = Phrase.KNOWN_BUYER if ctx.ask_known else LINK_QUESTIONS.get(ctx.log.link_held)
         return self.prompts.phrase(key, ctx.language) if key is not None else None
 
-    async def _with_follow_up(
-        self, ctx: AgentContext, buyer_text: str, reply: str, history: Sequence[BaseMessage] = ()
-    ) -> str:
-        """WP-H3 (live website test, 15 Dec, the owner: "there must always be a follow-up question, relevant
-        to the conversation"): a reply that asks nothing gets the next question from the deal, unless the
-        buyer is only thanking us or saying goodbye. The prompt asks for the question; weaker models
-        forget. #375 (26 Dec): never a question our last three replies asked: another one, else none."""
-        asks = any(mark in reply for mark in QUESTION_MARKS)
-        if asks and (ctx.log.ask_again or not ctx.asked_lately):
-            return reply
-        if not asks and await self._buyer_is_closing(ctx, buyer_text, reply):
-            return reply
-        deal = await self._deal_now(ctx)
-        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
-        said = [m.text for m in history if isinstance(m, AIMessage)]
-        asked = asked_details(said, self.prompts, ctx.language)  # #183: never the same detail twice
-        questions = open_questions(deal, ctx.channel, self.prompts, ctx.language, topic, asked=asked)
-        if asks:
-            return await with_fresh_question(self.runner.models, ctx, buyer_text, reply, questions)
-        question = new_question(questions, ctx.asked_lately)
-        if question is None:
-            log.info("turn.no_new_question", role=ctx.spec.role.value)
-            return reply
-        log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
-        return f"{reply.rstrip()} {question}"
+    def _open(self, ctx: AgentContext, deal: DealContext) -> list[Needed]:
+        """What the order still needs from the buyer now (28 Dec, fix.md 29)."""
+        return still_open(ctx, deal)
 
-    async def _ask_team(self, ctx: AgentContext, buyer_text: str, reply: str) -> bool:
-        """#376 (26 Dec, Hamthan: a promise only with a real task): our reply says the team will confirm or
-        come back to the buyer, and nobody was told this turn: the buyer's message becomes a question card
-        for the salesperson, who is alerted (the CRM keeps one open card per deal and adds to it). True when
-        this turn told them. The quotation the AI just asked for has its own approval."""
-        quote = ctx.log.quote_requested or any(c.tool == "request_quote" for c in ctx.log.tool_calls)
-        unknown = not_known(reply)  # 27 Dec: "our product information doesn't say ..." is theirs to answer
-        if ctx.log.passed_on or ctx.log.handoff or not buyer_text.strip() or (quote and unknown is None):
-            return False
-        promise = unknown or promised_answer(reply, before_quote=ctx.deal.stage in BEFORE_QUOTE)
-        if promise is None:
-            return False
-        log.info("turn.promise_needs_task", **content(promise=promise))
-        asked = ChangeField(field="question", requested=buyer_text.strip()[:500])
-        deal_id = ctx.log.moved_to or ctx.deal_id
+    async def _with_right_question(
+        self, ctx: AgentContext, deal: DealContext, buyer_text: str, reply: str
+    ) -> str:
+        head, question = await right_question(
+            self.runner.models, ctx, deal, buyer_text, reply, self._open(ctx, deal)
+        )
+        return head if question is None else f"{head} {question}".strip()
+
+    async def _said_on(self, deal_id: uuid.UUID, channel: Channel) -> list[str]:
+        """Our own messages in the buyer's chat on this channel, oldest first."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            conv = await TurnStore.conversation_on(s, deal_id, channel)
+            if conv is None:
+                return []
+            return [m.text for m in (await self.turns.history(s, conv)).messages if isinstance(m, AIMessage)]
+
+    async def _ask_team(
+        self, ctx: AgentContext, buyer_text: str, reply: str, before: str | None
+    ) -> tuple[str, bool]:
+        """#376 (26 Dec, Hamthan: a promise only with a real task) and decision 6 (28 Dec): what the AI passed
+        on, or left to our team in its reply, becomes a card for the salesperson and the manager with the
+        buyer's words, our message `before` it and the AI's answer, which they confirm or correct. 28 Dec
+        (fix.md 7: "per day 5kg ig" became a request): when the buyer only answered our own question, there is
+        nothing to confirm, so the promise goes and no card is opened. The quotation the AI just asked for has
+        its own approval. Returns the reply, and whether this turn told our team."""
+        passed = self.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language).format(
+            name=team_member(ctx.deal.salesperson_name, ctx.language), hours=ctx.deal.change_request_hours
+        )
+        asked = ctx.log.questions
+        if not asked:
+            if (promise := self._promise(ctx, buyer_text, reply)) is None:
+                return (with_passed_line(reply, passed) if ctx.log.passed_on else reply), False
+            if not await buyer_asked(self.runner.models, ctx, buyer_text, promise):
+                return await self._without_promise(ctx, buyer_text, reply, promise), False
+            log.info("turn.promise_needs_task", **content(promise=promise))
+            asked = [buyer_text.strip()]
+        fields = tuple(ChangeField(field="question", requested=q[:500]) for q in asked)
         try:
-            await self.gateway.raise_change_request(deal_id, "question", buyer_text, (asked,), ctx.spec.role)
+            await self.gateway.raise_change_request(
+                ctx.deal_id,
+                "question",
+                buyer_text,
+                fields,
+                ctx.spec.role,
+                ai_answer=own_answer(reply, passed),
+                chat_before=before,
+            )
         except Exception:  # the reply still goes; the log says that nobody was told
             log.exception("turn.promise_without_task", cause="team_not_told", fix=FIXES["team_not_told"])
-            return False
-        return True
+            return reply, False
+        ctx.log.passed_on = True
+        reply = with_passed_line(reply, passed)
+        who = first_name(ctx.deal.salesperson_name)
+        if not (who and who in reply) and promised_answer(reply) is None:  # they hear who confirms it
+            reply = before_the_question(reply, passed)
+        return reply, True
 
-    async def _where_to_answer(self, ctx: AgentContext) -> str | None:
+    @staticmethod
+    def _promise(ctx: AgentContext, buyer_text: str, reply: str) -> str | None:
+        """The sentence of our reply that leaves something to our team, which nobody was told in this turn."""
+        if ctx.log.passed_on or ctx.log.handoff or not buyer_text.strip():
+            return None
+        unknown = not_known(reply)  # 27 Dec: "our product information doesn't say ..." is theirs to answer
+        quote = ctx.log.quote_requested or any(c.tool == "request_quote" for c in ctx.log.tool_calls)
+        if unknown is not None or quote:
+            return unknown
+        return promised_answer(reply, before_quote=ctx.deal.stage in BEFORE_QUOTE)
+
+    async def _without_promise(self, ctx: AgentContext, text: str, reply: str, promise: str) -> str:
+        """The reply without a promise nobody asked for; when nothing else is left, one plain answer."""
+        log.info("turn.promise_dropped", **content(promise=promise))
+        left, more = reply, promise
+        while more:  # "Our team will check it. They will let you know."
+            left = without_sentence(left, more)
+            more = self._promise(ctx, text, left) or ""
+        if left:
+            return left
+        config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": "plain_answer"}
+        return await self.runner.plain_answer(ctx, text, config) or reply
+
+    def _where_to_answer(self, ctx: AgentContext, deal: DealContext) -> str | None:
         """#376: a website buyer's question went to our team and we have no way to reach them: that is the
         reply's one question, asked once in a conversation."""
-        if ctx.channel != "web_chat" or ctx.asked_channel:
-            return None
-        if channel_chosen(await self.gateway.deal_context(ctx.log.moved_to or ctx.deal_id)):
+        if ctx.channel != "web_chat" or ctx.asked_channel or channel_chosen(deal):
             return None
         return self.prompts.phrase(Phrase.NEXT_CHANNEL_ANSWER, ctx.language)
-
-    async def _buyer_is_closing(self, ctx: AgentContext, buyer_text: str, reply: str) -> bool:
-        """#309 (16 Dec): the AI, not a word list, decides that the buyer is closing (thanks, goodbye, nothing
-        more for now): then the reply stays a warm goodbye with no question. One FAST reading, only for a
-        reply that asks nothing; when it fails the buyer still gets the next question (WP-H3)."""
-        messages = [
-            SystemMessage(CLOSING_READ),
-            HumanMessage(f"Buyer: {buyer_text.strip()[:600]}\nOur reply: {reply.strip()[:600]}"),
-        ]
-        try:
-            read = (
-                await self.runner.models.for_tier(ModelTier.FAST)
-                .structured(ClosingRead)
-                .ainvoke(messages, {"callbacks": [UsageMeter(ctx.log)], "run_name": "closing_read"})
-            )
-            closing = bool(read.closing)  # in the try: an answer that is no ClosingRead is a failed read
-        except Exception as exc:
-            log.warning(
-                "turn.closing_read_failed",
-                error=type(exc).__name__,
-                cause="closing_read_failed",
-                fix=FIXES["closing_read_failed"],
-            )
-            return False
-        log.info("turn.closing_read", closing=closing)
-        return closing
 
     async def website_greeting(self, site: SiteContext, language: str) -> tuple[str | None, Decimal]:
         """#233 / #308 (16 Dec): the greeting a new website visitor gets before writing, written by the FAST
@@ -1635,28 +1702,23 @@ class AgentService:
         return self._fallback(ctx, ctx.deal)
 
     def _fallback(self, ctx: AgentContext, deal: DealContext) -> str:
-        """The fallback line and the next question; a change read back asks its own (#368)."""
+        """The fallback line and the next question for the order; an offer asks its own."""
         line = self._fallback_line(ctx)
-        if ctx.log.read_back is not None:
-            return line
-        topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
-        return with_next_question(
-            line, deal, ctx.channel, self.prompts, ctx.language, topic=topic, lately=ctx.asked_lately
-        )
+        if ctx.log.offer is not None and not ctx.log.blocked:
+            ctx.log.no_question = True
+            return f"{line} {self.prompts.phrase(Phrase.OFFER_QUESTION, ctx.language)}"
+        return _with_ours(ctx, line, deal)
 
     def _fallback_line(self, ctx: AgentContext) -> str:
         """The safe line; #243 (17 Dec live test): when the CRM made a counter-offer during this turn, the
         offer in fixed words instead, so the buyer never accepts "your last offer" without having read it.
         27 Dec (live check): the same for a quotation requested in this turn; the buyer had given everything
-        and read only the safe line. And for a change noted on their quotation: it waits for their yes, so
-        they must have read it."""
-        change = ctx.log.read_back
-        asked = read_back_line(self.prompts, ctx.language, change) if change is not None else None
+        and read only the safe line. And for a change saved on their order: our own line for it (the new
+        summary goes right below)."""
         if ctx.log.offer is not None and not ctx.log.blocked:
-            offer = ctx.log.offer.line(self.prompts, ctx.language)
-            return f"{offer} {asked}" if asked is not None else offer
-        if asked is not None:
-            return asked
+            return ctx.log.offer.line(self.prompts, ctx.language)
+        if ctx.log.order_line is not None:
+            return ctx.log.order_line
         if ctx.log.quote_requested:
             return self.prompts.phrase(Phrase.QUOTE_IN_PREPARATION, ctx.language)
         return self.prompts.phrase(Phrase.SAFE_REPLY, ctx.language)
@@ -1793,72 +1855,180 @@ class AgentService:
         """The graph's answer as the buyer reads it, and what the AI's history keeps (None: the same)."""
         if ctx.log.confirm is not None:  # #302 / #303: the AI read a stop or a deletion: the one question
             return self.prompts.phrase(CONFIRM_PHRASES[ctx.log.confirm], ctx.language), None
-        reply = without_inner_notes(reply)  # 27 Dec: never a note to itself, never "our team approved it"
-        reply = (without_approval_claim(reply) if text is not None else reply) or self._fallback_line(ctx)
-        reply = enquiry_reference(without_site_ids(reply, ctx.manifest))  # #374
+        reply = self._own_words(ctx, reply, to_a_message=text is not None)
+        if text is None:
+            reply = await self._with_promised_link(ctx, reply)
+            return clip_for_channel(few_emojis(reply, ctx.channel), ctx.channel), None
+        said = [m.text for m in history if isinstance(m, AIMessage)]
+        if ctx.log.show_order is None and not names_all(reply, ctx.log.order_values):
+            reply = f"{ctx.log.order_line} {reply}"  # 28 Dec (fix.md 29): always what was changed
+        # #376: before the closing question is written, on the AI's own words
+        reply, told = await self._ask_team(ctx, text, reply, said[-1] if said else None)
+        reply = await self._with_promised_link(ctx, reply)
+        ours, end = self._our_question(ctx), _End(ctx.log.show_order)
+        if ours is None:
+            reply, end = await self._how_it_ends(ctx, text, reply, said, told=told)
+        elif not ctx.confirm_question:
+            reply = without_questions(reply)  # ours is the reply's one question
+        reply = few_emojis(reply, ctx.channel)  # #295
+        reply = self._with_intro(ctx, reply, history)  # the first reply says it is the AI assistant (#229)
+        _log_long(reply, ctx.channel)
+        reply = clip_for_channel(reply, ctx.channel)  # what follows is never cut off (WP-H7 review)
+        if ours is not None:
+            reply, _ = await self._with_order(ctx, reply, _End("overview" if end.show else None))
+            log_ = ctx.log
+            log_.link_question_sent = bool(log_.link_held) and not (ctx.confirm_question or ctx.ask_known)
+            return with_confirm_question(reply, ours, ctx.confirm_value), None
+        return await self._with_order(ctx, reply, end)
+
+    def _own_words(self, ctx: AgentContext, reply: str, *, to_a_message: bool) -> str:
+        """The AI's words as a buyer may read them: no note to itself, no approval nobody gave (27 Dec), the
+        enquiry reference ID by its name (#374), foil in kg."""
+        reply = without_inner_notes(reply)
+        reply = (without_approval_claim(reply) if to_a_message else reply) or self._fallback_line(ctx)
+        reply = enquiry_reference(without_site_ids(reply, ctx.manifest))
         foil = {
             r.units: r.quantity for r in ctx.deal.requirements if r.unit == "kg" and r.units and r.quantity
         }
-        reply = foil_in_kg(reply, foil)
-        # #376: before the closing question is written, on the AI's own words
-        told = text is not None and await self._ask_team(ctx, text, reply)
-        if told or ctx.log.passed_on:
-            passed = self.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language)
-            name = team_member(ctx.deal.salesperson_name, ctx.language)
-            reply = with_passed_line(reply, passed.format(name=name, hours=ctx.deal.change_request_hours))
-        reply = await self._with_promised_link(ctx, reply)
-        question = self._our_question(ctx)
-        if question is not None and not ctx.confirm_question:
-            reply = without_questions(reply)  # ours is the reply's one question
-        if told and question is None and (where := await self._where_to_answer(ctx)) is not None:
-            reply = f"{without_closing_question(reply)} {where}"
-        elif text is not None and rt.graph is GraphName.CONVERSATION and question is None:
-            reply = await self._with_follow_up(ctx, text, reply, history)
-        reply = few_emojis(reply, ctx.channel)  # #295
-        if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
-            reply = self._with_intro(ctx, reply, history)
-        _log_long(reply, ctx.channel)
-        reply = clip_for_channel(reply, ctx.channel)
-        # after the cut for voice, so the question is never cut off (WP-H7 review)
-        reply = with_confirm_question(reply, question, ctx.confirm_value)
-        if text is None:
-            return reply, None
-        if question is not None:
-            ctx.log.link_question_sent = bool(ctx.log.link_held) and not (
-                ctx.confirm_question or ctx.ask_known
-            )
-            return reply, None
-        return await self._with_contact_check(ctx, reply)
+        return foil_in_kg(reply, foil)
 
-    async def _with_contact_check(self, ctx: AgentContext, reply: str) -> tuple[str, str | None]:
-        """#179 / #187 (15-16 Dec): when the CRM has details for the buyer to confirm, the backend's check
-        goes after the reply as its one question (the quotation never waits for it). Returns the reply the
-        buyer reads and what the AI's history keeps (the details' names, never their values; None: the reply
-        itself). Never on a call, a stop, a hand-over or in a turn with another question of ours."""
+    async def _how_it_ends(
+        self, ctx: AgentContext, text: str, reply: str, said: Sequence[str], *, told: bool
+    ) -> tuple[str, _End]:
+        """28 Dec (Hamthan, fix.md 28, 29): the summary of the order when it is due, else the one question
+        that is really needed, else nothing."""
+        deal = await self._deal_now(ctx)
+        show = ctx.log.show_order
+        if show == "confirm" or self._first_summary_due(ctx, deal):
+            return reply, _End("confirm")
+        if told and (where := self._where_to_answer(ctx, deal)) is not None:
+            return without_closing_question(reply), _End(show, where)
+        if ctx.log.no_question or ctx.log.ask_again:
+            return reply, _End(show)
+        waits = self._yes_still_open(ctx, deal, said) if show is None else None
+        reply, question = await right_question(
+            self.runner.models, ctx, deal, text, reply, self._open(ctx, deal), summary=waits
+        )
+        if question is None:
+            return reply, _End(show)
+        if question == waits:
+            return reply, _End("confirm")
+        log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
+        return reply, _End(show, question)
+
+    def _first_summary_due(self, ctx: AgentContext, deal: DealContext) -> bool:
+        """Before the first quotation, once the order is complete: the buyer reads it back once, without a
+        price, and again after every change. The quotation never waits for their yes (decision 12)."""
+        order = deal.order
+        if order is None or order.kind != "first" or order.state != "open" or not order.complete:
+            return False
+        if ctx.log.handoff or ctx.log.no_question or ctx.log.ask_again:
+            return False
+        if deal.stage is DealStage.QUALIFIED:  # the quotation is being prepared from exactly this
+            return True
+        return not deal.missing_fields and not self._open(ctx, deal)
+
+    def _yes_still_open(self, ctx: AgentContext, deal: DealContext, said: Sequence[str]) -> str | None:
+        """The question of a summary the buyer read and did not answer, when it may be asked again."""
+        order = deal.order
+        if order is None or order.state != "shown" or not order.complete or order.asks >= MOST_ASKS:
+            return None
+        first = order.kind == "first"
+        if ctx.log.handoff or not (first or deal.agreement == "to_confirm"):
+            return None
+        if any(asked_for_yes(t, self.prompts, first=first) for t in said[-2:]):
+            return None
+        return Summary.of(self.prompts, ctx.language, deal, ctx.channel).question(order)
+
+    async def _with_order(self, ctx: AgentContext, reply: str, end: _End) -> tuple[str, str | None]:
+        """What goes under the AI's words: the summary of the order in its fixed layout, a question of ours,
+        the contact check (#179 / #187) as the reply's one question or inside the summary. Returns the reply
+        the buyer reads, and what the AI's history keeps (the details' names, never their values; None: the
+        reply itself)."""
+        order, asks = await self._order_to_show(ctx, end.show) if end.show is not None else (None, False)
+        if order is None:
+            if end.question is not None:
+                return f"{reply} {end.question}".strip(), None
+            return await self._with_contact_check(ctx, reply)
+        deal = await self._deal_now(ctx)
+        summary = Summary.of(self.prompts, ctx.language, deal, ctx.channel)
+        if ctx.log.order_line is not None:
+            head = above(reply, ctx.log.order_line, ctx.log.order_values)
+        else:
+            head = with_line(reply, summary.first() if order.kind == "first" and asks else summary.now())
+        details = await self._to_check(ctx) if asks else ()
+        named = bool(summary.place(order)) and order.country is not None and not order.collect
+        rows = check_rows(details, self.prompts, ctx.language, country=not named)
+        log.info("turn.order_shown", kind=order.kind, asks=order.asks if asks else 0, contact=len(details))
+        shown = [head, summary.block(order, ask=asks, beside=rows), end.question]
+        said = summary.sep.join(p for p in shown if p)
+        if not details:
+            return said, None
+        kept = [head, summary.block(order, ask=asks, beside=(history_line(details),))]
+        return said, summary.sep.join(kept)
+
+    async def _order_to_show(
+        self, ctx: AgentContext, show: Literal["confirm", "overview"]
+    ) -> tuple[OrderView | None, bool]:
+        """The order as the CRM has it at this moment, and whether we ask for their yes: the CRM keeps what
+        exactly we show, so only a yes to this one counts. Something that waits for our team first: shown
+        without the question."""
+        if show == "confirm":
+            try:
+                return await self.gateway.read_back_terms(ctx.deal_id, ctx.spec.role), True
+            except RuleViolation as exc:
+                reason = exc.extra.get("reason")
+                log.info(
+                    "turn.order_not_confirmed", reason=reason, cause=reason, fix=FIXES["order_not_shown"]
+                )
+                if reason != "order_not_ready":  # locked meanwhile: nothing to confirm
+                    return None, False
+            except Exception:
+                log.exception("turn.order_not_shown", cause="order_not_shown", fix=FIXES["order_not_shown"])
+                return None, False
+        return (await self._deal_now(ctx)).order, False
+
+    async def _to_check(self, ctx: AgentContext) -> tuple[tuple[CheckKind, str], ...]:
+        """#179 / #187 (15-16 Dec): the details the CRM has for the buyer to confirm now; they count as shown
+        from here. Never on a call, a stop or a hand-over, nor over a question that needs its answer now."""
         if ctx.channel not in CHECK_CHANNELS or ctx.deal.contact.confirmed or ctx.log.handoff:
-            return reply, None
+            return ()
+        if ctx.log.ask_again or self._our_question(ctx) is not None:  # one question a reply
+            return ()
         try:
-            view = await self.gateway.contact_check(ctx.log.moved_to or ctx.deal_id, ctx.spec.role)
+            return (await self.gateway.contact_check(ctx.deal_id, ctx.spec.role)).details
         except Exception:  # the check is a courtesy: never fail the buyer's turn for it
             log.warning("turn.contact_check_failed", deal_ref=str(ctx.deal_id), exc_info=True)
-            return reply, None
-        if not view.details:
+            return ()
+
+    async def _with_contact_check(self, ctx: AgentContext, reply: str) -> tuple[str, str | None]:
+        """The contact check on its own, as the reply's one question (the quotation never waits for it)."""
+        details = await self._to_check(ctx)
+        if not details:
             return reply, None
         head = without_closing_question(reply)
-        log.info("turn.contact_check_added", kinds=",".join(kind for kind, _ in view.details))
-        message = check_message(view.details, self.prompts, ctx.language)
-        return f"{head}\n\n{message}", f"{head}\n\n{history_line(view.details)}"
+        log.info("turn.contact_check_added", kinds=",".join(kind for kind, _ in details))
+        message = check_message(details, self.prompts, ctx.language)
+        return f"{head}\n\n{message}", f"{head}\n\n{history_line(details)}"
 
     async def _read_check_answer(self, ctx: AgentContext, text: str, history: Sequence[BaseMessage]) -> None:
         """#179 (#301: the AI reads it, no word list): the buyer's answer to the check our last reply
-        showed. Every detail shown is confirmed except those they say are wrong; a correction itself is saved
-        by the conversation (set_contact) and shown again on its own. One FAST reading, only right after a
-        check; when it fails nothing is confirmed (the salesperson sees no double tick)."""
-        last = next((m for m in reversed(history) if isinstance(m, AIMessage)), None)
-        kinds = shown_in(last.text) if last is not None else None
-        if kinds is None:
+        showed, and (28 Dec) their yes to the summary before the first quotation. Every detail shown is
+        confirmed except those they say are wrong; a correction itself is saved by the conversation
+        (set_contact, update_requirement) and shown again. One FAST reading; when it fails nothing is
+        confirmed (the salesperson sees no double tick, and "not confirmed by the buyer")."""
+        deal, role = ctx.deal, ctx.spec.role  # the turn's tools may move to another enquiry meanwhile
+        said = [m.text for m in history if isinstance(m, AIMessage)]
+        kinds = shown_in(said[-1]) if said else None
+        order = deal.order
+        if order is not None and not (order.kind == "first" and order.state == "shown"):
+            order = None
+        if order is not None and not any(asked_for_yes(t, self.prompts, first=True) for t in said[-3:]):
+            order = None
+        if kinds is None and order is None:
             return
-        messages = [SystemMessage(CHECK_READ.format(kinds=kinds)), HumanMessage(text.strip()[:600])]
+        ordered = None if order is None else in_words(order, prices=False)
+        messages = [SystemMessage(check_reading(kinds, ordered)), HumanMessage(text.strip()[:600])]
         try:
             read = await (
                 self.runner.models.for_tier(ModelTier.FAST)
@@ -1873,14 +2043,28 @@ class AgentService:
                 fix=FIXES["contact_check_read_failed"],
             )
             return
-        log.info("turn.contact_check_read", answered=read.answered, wrong=",".join(read.wrong) or None)
-        if not read.answered:
-            return
-        try:
-            # ctx.deal is not touched: the answer runs beside the turn, whose tools may refresh it
-            await self.gateway.confirm_contact(ctx.deal_id, tuple(read.wrong), ctx.spec.role)
-        except Exception:
-            log.warning("turn.contact_confirm_failed", deal_ref=str(ctx.deal_id), exc_info=True)
+        log.info(
+            "turn.contact_check_read",
+            answered=read.answered,
+            wrong=",".join(read.wrong) or None,
+            order_confirmed=read.order_confirmed,
+        )
+        # ctx.deal is not touched: the answer runs beside the turn, whose tools may refresh it
+        if kinds is not None and read.answered:
+            try:
+                await self.gateway.confirm_contact(deal.deal_id, tuple(read.wrong), role)
+            except Exception:
+                log.warning("turn.contact_confirm_failed", deal_ref=str(deal.deal_id), exc_info=True)
+        if order is not None and read.order_confirmed:
+            try:
+                await self.gateway.mark_agreed(deal.deal_id, role)
+            except RuleViolation as exc:  # the same message changed the order: the new summary is shown
+                reason = exc.extra.get("reason")
+                log.info(
+                    "turn.first_yes_not_taken", reason=reason, cause=reason, fix=FIXES["order_not_shown"]
+                )
+            except Exception:
+                log.warning("turn.first_yes_failed", deal_ref=str(deal.deal_id), exc_info=True)
 
     async def _timeline(
         self, deal_ref: uuid.UUID, direction: Literal["in", "out"], channel: Channel, text: str, role: AiRole

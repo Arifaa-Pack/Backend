@@ -118,6 +118,8 @@ async def salesperson_board(
                 select(func.count()).where(
                     ChangeRequest.assigned_to == user.id,
                     ChangeRequest.status.in_(("open", "in_progress")),
+                    ChangeRequest.waits_for
+                    == "team",  # 28 Dec: not one that waits for the buyer or an approval
                     ChangeRequest.deal_id.in_(live_deals),
                 )
             )
@@ -198,6 +200,18 @@ async def minimum_reach(s: AsyncSession, since: datetime, until: datetime) -> Mi
     )
 
 
+async def _price_requests(s: AsyncSession, since: datetime, until: datetime) -> int:
+    """§21: how often a buyer asked for a price below the minimum. Until 28 Dec that was a task; one that was
+    open then is a request with the same id now, counted once."""
+    asked = select(ChangeRequest.id).where(
+        ChangeRequest.type == "price", ChangeRequest.created_at >= since, ChangeRequest.created_at < until
+    )
+    earlier = select(Task.id).where(
+        Task.kind == "below_range_review", Task.created_at >= since, Task.created_at < until
+    )
+    return int(await s.scalar(select(func.count()).select_from(asked.union(earlier).subquery())) or 0)
+
+
 async def manager_board(
     s: AsyncSession, start: date, end: date, since: datetime, until: datetime
 ) -> ManagerBoard:
@@ -211,6 +225,7 @@ async def manager_board(
     late_cr = await s.scalar(
         select(func.count()).where(
             *in_period,
+            ChangeRequest.waits_for == "team",  # an approval that is late counts below
             func.coalesce(ChangeRequest.closed_at, func.now()) > ChangeRequest.sla_due_at,
         )
     )
@@ -222,14 +237,12 @@ async def manager_board(
         period_from=start,
         period_to=end,
         salespeople=boards,
-        below_minimum_requests=await s.scalar(
-            select(func.count()).where(
-                Task.kind == "below_range_review", Task.created_at >= since, Task.created_at < until
-            )
-        )
-        or 0,
+        below_minimum_requests=await _price_requests(s, since, until),
         change_requests_by_type=await counts(
-            s, select(ChangeRequest.type, func.count()).where(*in_period).group_by(ChangeRequest.type)
+            s,
+            select(ChangeRequest.type, func.count())
+            .where(*in_period, ChangeRequest.type != "price")
+            .group_by(ChangeRequest.type),
         ),
         sla_breaches=(late_cr or 0) + (escalated or 0),
         price_list_changes=await s.scalar(

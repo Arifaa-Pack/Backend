@@ -295,8 +295,8 @@ async def test_shipped_goes_without_a_tracking_number_and_no_date_is_in_the_futu
 async def test_a_special_price_rejected_on_the_approval_screen_is_a_decline(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """#101 / §12.2 rule 4: the buyer's below-minimum request is closed (the AI stops holding it) and the
-    salesperson gets the task to tell the buyer, as with the "Decline special price" button."""
+    """#101 / §12.2 rule 4: the buyer's below-minimum request is closed (the AI stops holding it), as with the
+    "Decline" button. 28 Dec (decision 5): the AI tells the buyer at once; the manager's note stays with us."""
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _sent_deal(databases, deps)
     for _ in range(6):  # the ladder's steps first; below the floor with none left: the manager decides
@@ -313,11 +313,16 @@ async def test_a_special_price_rejected_on_the_approval_screen_is_a_decline(
     async with databases.transaction(CRM) as s:
         await approvals.decide(s, deps, special.id, MGR, decision="reject", note="AED 0.23 is our best")
     assert (await gw.deal_context(deal_id)).open_request is None
+    (told,) = await outbox(databases, ev.CHANGE_REQUEST_CLOSED, deal_id)
+    assert (told["type"], told["status"], told["what"]) == (
+        "price",
+        "declined",
+        "AED 0.15 per piece for 50,000 pcs",
+    )
+    assert told["decline_reason"] == "Our manager cannot give this price"
     async with databases.transaction(CRM) as s:
-        task = await s.scalar(
-            select(m.Task).where(m.Task.deal_id == deal_id, m.Task.kind == "tell_buyer_decline")
-        )
-        assert task is not None and task.payload["reason"] == "AED 0.23 is our best"
+        kinds = (await s.execute(select(m.Task.kind).where(m.Task.deal_id == deal_id))).scalars().all()
+        assert "tell_buyer_decline" not in kinds
 
 
 async def test_the_managers_special_price_goes_to_the_buyer_at_once(

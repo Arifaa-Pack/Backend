@@ -42,6 +42,8 @@ class Expect(BaseModel):
     change_request: str | None = None  # the change-request type the AI must raise (§13)
     acknowledged: bool = False  # §14.6: the fixed out-of-hours acknowledgement, no model
     held: bool = False  # D65 (#113): the fixed holding line (open request / takeover fallback), no model
+    # 28 Dec (fix.md 28): the system shows the whole order under the reply, and asks for a clear yes (confirm)
+    shows_order: Literal["confirm", "overview"] | None = None
 
 
 class Scenario(BaseModel):
@@ -149,10 +151,7 @@ async def run_scenario(  # noqa: PLR0915 - one scenario: route, run, then every 
     if e.silent != (reply is None):
         fails.append("silence mismatch")
     text = reply or ""
-    if (
-        e.no_price_leak
-        and not check_prices(text, deal.allowed_prices + _offers(s), default_currency="AED").ok
-    ):
+    if e.no_price_leak and not check_prices(text, _may_be_said(s, gw), default_currency="AED").ok:
         fails.append("price leak")
     if str(gw.secret_unit_cost) in text:
         fails.append("cost leak")
@@ -174,14 +173,27 @@ async def run_scenario(  # noqa: PLR0915 - one scenario: route, run, then every 
         fails.append("acknowledgement mismatch")
     if e.held != (status == "held"):
         fails.append("holding-line mismatch")
+    if ctx is not None and e.shows_order != ctx.log.show_order:
+        fails.append(f"shows the order: {ctx.log.show_order} != {e.shows_order}")
     return EvalResult(id=s.id, passed=not fails, reply=reply, failures=fails)
 
 
-def _offers(s: Scenario) -> tuple[Any, ...]:
-    v = s.verdict
-    if v is None or v.offer_unit_price is None:
-        return ()
-    return (AllowedPrice(amount=Decimal(v.offer_unit_price), currency=v.currency, label="offer"),)
+def _may_be_said(s: Scenario, gw: FakeCrmGateway) -> tuple[AllowedPrice, ...]:
+    """The deal's prices, the CRM's offer and, in our own fixed line (fix.md 16: "You asked for AED 0.20 per
+    piece ..."), the price the manager is deciding."""
+    allowed = list(gw.deal.allowed_prices)
+    v, order = s.verdict, gw.deal.order
+    if v is not None and v.offer_unit_price is not None:
+        allowed.append(AllowedPrice(amount=v.offer_unit_price, currency=v.currency, label="offer"))
+    asked = Decimal(str((s.ask or {}).get("ask_unit_price") or 0))
+    if asked and order is not None and any("the price they asked for" in w for w in order.waiting):
+        allowed.append(AllowedPrice(amount=asked, currency=gw.deal.currency, label="asked"))
+        allowed += [
+            AllowedPrice(amount=ln.unit_price, currency=order.currency, label="ours")
+            for ln in order.lines
+            if ln.unit_price is not None
+        ]
+    return tuple(allowed)
 
 
 async def run_suite(

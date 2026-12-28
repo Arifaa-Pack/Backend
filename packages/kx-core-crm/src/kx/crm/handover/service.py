@@ -55,8 +55,8 @@ def signed(text: str, name: str, company: str) -> str:
     return f"{text.rstrip()}\n\n{SIGNATURE.format(name=name, company=company)}"
 
 
-async def _check_amounts(session: AsyncSession, deal: Deal, text: str) -> None:
-    allowed = await allowed_prices_for(session, deal.id)
+async def _check_amounts(session: AsyncSession, deps: CrmDeps, deal: Deal, text: str) -> None:
+    allowed = await allowed_prices_for(session, deps, deal)
     result = check_prices(text, allowed, default_currency=deal.currency)
     amounts = [m.raw for m in result.violations if not m.is_percentage]
     if amounts:
@@ -117,7 +117,7 @@ async def reply(
     else:
         if not text.strip():
             raise RuleViolation("the message is empty", reason="empty")
-        await _check_amounts(session, deal, text)
+        await _check_amounts(session, deps, deal, text)
         body = signed(text, author.full_name, company) if chosen in CHAT_CHANNELS else text
         request = request.model_copy(
             update={"body": body, "subject": f"{company} — {deal.number}" if chosen == "email" else None}

@@ -182,7 +182,7 @@ async def test_requests_page_by_offset_and_count_open_and_closed(
     client, _ = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
-    for kind in ("delivery", "printing", "quantity"):
+    for kind in ("question", "printing", "payment"):  # one card each (every change shares one, 28 Dec)
         await gw.raise_change_request(
             deal_id,
             kind,
@@ -203,7 +203,7 @@ async def test_requests_page_by_offset_and_count_open_and_closed(
         )
     counts = (await client.get("/v1/change-requests/counts", params=params)).json()
     assert counts == {"open": 2, "closed": 1}
-    narrowed = await client.get("/v1/change-requests/counts", params={**params, "type": "delivery"})
+    narrowed = await client.get("/v1/change-requests/counts", params={**params, "type": "question"})
     assert narrowed.json() == {"open": 1, "closed": 0}
 
 

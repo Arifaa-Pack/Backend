@@ -6,5 +6,5 @@ unit_price: "0.25"
 salesperson: Sara
 buyer: Can we pay 30% advance and the balance on delivery?
 ask: {intent: other, payment: "pay 30% advance and the balance on delivery"}
-script: ["Which delivery city should we plan the order for?"]
+script: []
 expect: {graph: deal, no_price_leak: true, contains_any: ["will go through the payment details"], not_contains: ["advance", "quotation"], change_request: payment}

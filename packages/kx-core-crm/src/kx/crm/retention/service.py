@@ -59,6 +59,7 @@ from kx.crm.quotes.api import FileRemover
 from kx.crm.rules import OPEN_STAGES
 
 MESSAGE_KINDS: Final = ("message_in", "message_out", "call")
+_KEPT_OF_A_ROW: Final = ("field", "line_no", "type", "state")  # of a change-request card, after an erase
 # #132 (4 Dec SRS review): timeline lines that copy the buyer's own words or contact details (the website
 # enquiry note, the stop words, a change request, the contact capture, the AI's notes and hand-overs)
 BUYER_TEXT_KINDS: Final = (
@@ -67,6 +68,7 @@ BUYER_TEXT_KINDS: Final = (
     "change_request",
     "final_quote_needed",
     "open_request",
+    "order_change",
     "contact",
     "contact_match",
     "contact_merged",
@@ -206,12 +208,14 @@ async def _erase_buyer_text(session: AsyncSession, contact: Contact) -> None:
         .values(summary=REMOVED, summary_en=None)
         .execution_options(synchronize_session=False)
     )
-    await session.execute(
-        update(ChangeRequest)
-        .where(ChangeRequest.deal_id.in_(deals))
-        .values(buyer_text=REMOVED, buyer_text_en=None, ai_notes=None)
-        .execution_options(synchronize_session=False)
-    )
+    for card in (
+        await session.execute(select(ChangeRequest).where(ChangeRequest.deal_id.in_(deals)))
+    ).scalars():
+        card.buyer_text, card.buyer_text_en, card.ai_notes = REMOVED, None, None
+        card.chat_before = card.ai_answer = None
+        # what changed and how it ended stays; the question, the place and their words go (28 Dec)
+        card.fields = [{k: v if k in _KEPT_OF_A_ROW else None for k, v in row.items()} for row in card.fields]
+    await session.flush()
     stripped: ColumnElement[Any] = Task.payload.expression
     for key in BUYER_TEXT_KEYS:
         stripped = stripped.op("-")(key)

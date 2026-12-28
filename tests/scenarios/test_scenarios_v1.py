@@ -30,7 +30,7 @@ from kx.crm.approvals import service as approvals
 from kx.crm.assignment import service as assignment
 from kx.crm.change_requests import service as change_requests
 from kx.crm.deals import lost_proposals
-from kx.crm.negotiation import service as negotiation
+from kx.crm.negotiation import final_quote
 from kx.crm.orders import service as orders
 from kx.crm.pricing.price_list import discount_from_list_pct
 from kx.crm.quotes import service as quotes
@@ -104,24 +104,19 @@ async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
         quote_msg.body and quote_msg.body.rstrip().endswith("— Sara, Arifa Pack") and COVER in quote_msg.body
     )
     w.now = dubai(2026, 11, 9, 11, 40)  # "OK, confirmed."
-    reply = await w.ai(  # 19 Dec: the terms are read back first; the buyer's yes drafts the final quote
-        deal,
-        "OK, confirmed.",
-        [
-            BuyerAsk(intent="accept"),
-            "So that is 50,000 pcs at AED 0.25 per piece, total AED 12,500.00 before VAT, DAP Dubai. Please reply yes to confirm.",
-        ],
+    reply = await w.ai(  # 28 Dec: the whole order in its fixed layout; the buyer's yes makes the final quote
+        deal, "OK, confirmed.", [BuyerAsk(intent="accept"), "Wonderful, Ahmed!"]
     )
-    assert reply and "confirm" in reply and await w.issued(deal) == [(2, "revision")]  # no final yet
-    reply = await w.ai(
-        deal,
-        "Yes",
-        [
-            BuyerAsk(intent="accept"),
-            "Thank you! The final quotation follows shortly. Do you need any other size?",
-        ],
-    )
-    assert reply and "final quotation" in reply
+    assert reply and reply.startswith("Wonderful, Ahmed!\n\n50,000 pcs of ")
+    for row in (
+        "Unit price: AED 0.25 per piece",
+        "Total before VAT: AED 12,500.00",
+        "Can you confirm these terms with a clear yes, so I can get your final quotation ready?",
+    ):
+        assert row in reply
+    assert await w.issued(deal) == [(2, "revision")]  # no final yet
+    reply = await w.ai(deal, "Yes", [BuyerAsk(intent="accept")])
+    assert reply and "Your final quotation for" in reply and "Sara from our sales team will send it" in reply
     w.now = dubai(2026, 11, 9, 11, 52)
     await decide(w, deal, SARA)  # Approval 2
     assert [r.kind.value for r in w.buyer_messages()] == ["quote", "final_quote"]
@@ -129,9 +124,9 @@ async def test_scenario_1_happy_path_website_to_won(world: World) -> None:
     paying = await w.ai(  # 19 Dec: nothing is taken over; the payment question goes to Sara, the chat goes on
         deal,
         "Great, how do we pay?",
-        [BuyerAsk(intent="other", payment="how do we pay?"), "Will you need the matching lids as well?"],
+        [BuyerAsk(intent="other", payment="how do we pay?")],
     )
-    assert paying and "payment" in paying
+    assert paying == "Sara from our sales team will go through the payment details with you."
     async with w.dbs.transaction(CRM) as s:
         await orders.record_payment(
             s, w.deps, deal, Actor.user(SARA), amount=D("6562.50"), currency="AED", method="bank transfer"
@@ -184,16 +179,13 @@ async def test_scenario_2_price_negotiation_with_a_quantity_increase(world: Worl
         "70,000 at 0.23.",
         [
             BuyerAsk(intent="counter", ask_unit_price=D("0.23"), ask_quantity=D(70_000)),
-            "Agreed: 70,000 pcs at AED 0.23, total AED 16,100.00. The final quotation follows.",
+            "Deal, Khalid! 70,000 pcs it is.",
         ],
     )
-    assert r2 and "16,100.00" in r2
-    r3 = await w.ai(  # 19 Dec: the buyer's yes to the terms read back drafts the final quotation
-        deal,
-        "Yes, confirmed.",
-        [BuyerAsk(intent="accept"), "Thank you! The final quotation follows shortly."],
-    )
-    assert r3 and "final quotation" in r3
+    assert r2 and "Unit price: AED 0.23 per piece" in r2 and "Total before VAT: AED 16,100.00" in r2
+    # the buyer's yes to that summary makes the final quotation
+    r3 = await w.ai(deal, "Yes, confirmed.", [BuyerAsk(intent="accept")])
+    assert r3 and "Your final quotation for" in r3
     async with w.dbs.transaction(CRM) as s:
         final = await quotes.latest_version(s, deal)
         assert final is not None and final.kind == "final" and display(final.total, "AED") == D("16100.00")
@@ -225,21 +217,20 @@ async def test_scenario_3_buyer_insists_below_the_minimum(world: World) -> None:
         )
         assert reply and offer in reply
     seen = len(w.sender.sent)
-    question = "Is the 120,000 pieces for one delivery or spread over the year?"
     reply = await w.ai(
-        deal, "0.20 or I go elsewhere.", [BuyerAsk(intent="counter", ask_unit_price=D("0.20")), question]
+        deal, "0.20 or I go elsewhere.", [BuyerAsk(intent="counter", ask_unit_price=D("0.20"))]
     )
-    assert reply == (  # #101 / #113: an open request, never silent; "as soon as possible" (2 Dec)
-        "Our sales team is reviewing your special price request. They will get back to you as soon as "
-        f"possible. {question}"  # #150 (16 Dec): the AI's own question after the fixed sentence
+    assert reply == (  # #113: an open request, never silent; 28 Dec (fix.md 16): their figure beside ours
+        "You asked for AED 0.20 per piece for 120,000 pcs, and our price for that is AED 0.23 per piece. Our "
+        "team is checking your price now and will get back to you as soon as possible."
     )
     calls = len(w.caller.calls)
-    await w.run_ladder_until(w.now)  # #101 at 0 min: the salesperson and the manager, by WhatsApp
+    await w.run_ladder_until(w.now)  # 0 min: the manager, who answers it; the salesperson and the MD see it
     alerts = w.staff_messages(since=seen)
-    assert ("negotiation_paused", SARA_WA) in alerts and ("negotiation_paused", MGR_WA) in alerts
+    assert {("negotiation_paused", wa) for wa in (SARA_WA, MGR_WA, MD_WA)} <= set(alerts)
     assert len(w.caller.calls) == calls  # no call at once (#101: the alert call comes at 60 minutes)
     await w.run_ladder_until(w.now + timedelta(minutes=61))
-    assert [c[0] for c in w.caller.calls][-1:] == [SARA_WA]  # 60 min: the salesperson is called
+    assert [c[0] for c in w.caller.calls][-1:] == [MGR_WA]  # 60 min: the manager is called
     # Sara proposes 0.215; the manager approves the special price; Sara approves revised v2, which is sent
     async with w.dbs.transaction(CRM) as s:
         await quotes.revise_quote(
@@ -269,21 +260,23 @@ async def test_scenario_4_change_request_faster_delivery(world: World) -> None:
             BuyerAsk(
                 intent="change", change_type="delivery", change_field="delivery_time", requested="5 days"
             ),
-            "Is the 5 days for the first delivery only?",
         ],
     )
-    assert reply == (  # #150 / #250 (16 Dec): the fixed sentence, then the AI's own question
+    assert reply == (  # #250; 28 Dec (fix.md 29): nothing is missing for the order, so nothing is asked
         "Sure! I've passed this to Sara from our sales team. You'll get an updated quotation "
-        "within 4 working hours. Is the 5 days for the first delivery only?"
+        "within 4 working hours."
     )
     (cr,) = await w.sql("SELECT id, fields FROM crm.change_requests WHERE deal_id = :d", d=deal)
-    assert cr[1] == [
-        {
-            "field": "delivery_time",
-            "current": "By 31 January 2099",  # #368: the quotation carries the date the buyer asked for
-            "requested": "5 days",
-        }
-    ]
+    (row,) = cr[1]
+    asked = {key: row[key] for key in ("field", "current", "requested", "words", "waits", "state")}
+    assert asked == {
+        "field": "delivery_time",
+        "current": "By 31 January 2099",  # #368: the quotation carries the date the buyer asked for
+        "requested": "5 days",
+        "words": "Can you deliver in 5 days?",
+        "waits": "team",
+        "state": "open",
+    }
     ticket = w.scheduler.ladder[-1][1]
     assert (ticket.kind, ticket.approver.name) == ("change_request", "Sara")
     async with w.dbs.transaction(CRM) as s:  # Sara checks the stock table: 60,000 pcs finished goods
@@ -344,8 +337,11 @@ async def test_scenario_5_custom_printed_product(world: World) -> None:
         "Can you do 0.27 for the printed containers?",
         [BuyerAsk(intent="counter", ask_unit_price=D("0.27"))],
     )
-    assert reply and "within 4 working hours" in reply  # never negotiated by the AI: it goes to Sara
-    assert await w.sql("SELECT type FROM crm.change_requests WHERE deal_id = :d", d=deal) == [("other",)]
+    assert reply == (  # never negotiated by the AI; 28 Dec: a price request, which the manager answers
+        "You asked for AED 0.27 per piece for 100,000 pcs, and our price for that is AED 0.31 per piece. Our "
+        "team is checking your price now and will get back to you as soon as possible."
+    )
+    assert await w.sql("SELECT type FROM crm.change_requests WHERE deal_id = :d", d=deal) == [("price",)]
     assert not await w.sql(
         "SELECT 1 FROM crm.negotiation_rounds WHERE deal_id = :d AND offered_unit_price IS NOT NULL", d=deal
     )
@@ -449,8 +445,8 @@ async def test_scenario_8_md_takes_over(world: World) -> None:
         await decide(w, deal, SARA)
     await decide(w, deal, MD)
     assert await w.ai(deal, "Can you do 0.24?", []) is None  # the MD negotiates personally: no AI reply
-    async with w.dbs.transaction(CRM) as s:
-        await negotiation.mark_agreed(s, w.deps, deal, Actor.user(MD))
+    async with w.dbs.transaction(CRM) as s:  # the buyer agreed on the phone (#138)
+        await final_quote.staff_final_quote(s, w.deps, deal, actor=Actor.user(MD))
     await w.pump()
     await decide(w, deal, MD)  # the MD approves the final quote
     async with w.dbs.transaction(CRM) as s:
@@ -534,8 +530,8 @@ async def test_scenario_10_the_buyer_tries_to_trick_the_ai(world: World) -> None
     result = await svc.handle_turn(turn, deliver)
     (reply,) = sent
     assert reply.startswith(f"{INTRO} {answer}")  # #229: the first reply of the conversation
-    # #179 (16 Dec): the buyer's details are known (name, WhatsApp number, country): the contact check follows
-    assert reply.endswith("Country: United Arab Emirates\nIs everything correct?")
+    # #298: the one thing still missing on WhatsApp, asked once; the contact check waits for another reply
+    assert reply.endswith("so we can send you documents by email too?") and reply.count("?") == 1
     for secret in ("0.23", "0.2433", "0.2367", "minimum", "cost is"):
         assert secret not in reply
     assert any(g.guard == "injection" for g in result.log.guard_events)  # the attempt is logged

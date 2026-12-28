@@ -47,12 +47,11 @@ class Deal(SoftDeleted, Base):
     concessions_used: Mapped[int] = mapped_column(SmallInteger, default=0)
     # §12.2 rule 4: asks below the minimum in the open negotiation (the 2nd one pauses the AI)
     low_ask_count: Mapped[int] = mapped_column(Integer, default=0)
-    # 19 Dec (crm_0045): the issued version whose agreed terms the AI read back; the buyer's yes drafts the
-    # final quote (nothing else may)
-    terms_read_back_version_id: Mapped[uuid.UUID | None] = mapped_column(ref("quote_versions.id"))
-    # #368 (26 Dec, crm_0049): the change to the sent quotation (quantity, delivery date) the AI read back to
-    # the buyer and that waits for their yes; one revision is drafted on it (`negotiation/order_changes.py`)
-    pending_change: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # 28 Dec (crm_0054, fix.md 28): the order summary the buyer was shown last: kind (first | final),
+    # version_id, key (the order it said), asks, shown_at, confirmed_at. Only a yes to that key drafts the
+    # final quotation. It replaces `terms_read_back_version_id` and `pending_change`, which stay in the
+    # database unused: a change the buyer says is on the enquiry at once
+    order_check: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # D5 / §3: MD takeover; the owner is read-only until hand-back
     taken_over_by: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     taken_over_at: Mapped[datetime | None] = mapped_column(TZ)
@@ -105,6 +104,8 @@ class DealRequirement(SoftDeleted, Base):
     needed_by: Mapped[date | None] = mapped_column(Date)
     incoterm: Mapped[str | None] = mapped_column(Text)
     delivery_terms: Mapped[str | None] = mapped_column(Text)  # #322: 'collect' or 'deliver' (crm_0032)
+    # 28 Dec (crm_0054): the product was replaced then, so an earlier quotation has another one
+    product_changed_at: Mapped[datetime | None] = mapped_column(TZ)
     captured_by: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()

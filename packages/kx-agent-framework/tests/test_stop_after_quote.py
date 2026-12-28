@@ -11,7 +11,8 @@ from __future__ import annotations
 import pytest
 from test_change_requests import ctx_for
 
-from kx.agents.graphs.deal import _READ, BuyerAsk, build_deal_graph
+from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
+from kx.agents.graphs.reading import READ
 from kx.agents.llm.service import ModelSet
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
 from kx.core.contracts import DealStage
@@ -43,5 +44,5 @@ async def test_a_stop_is_never_held_for_an_open_request() -> None:
 
 
 def test_the_reading_names_a_stop_and_keeps_it_apart_from_a_refusal() -> None:
-    assert "- stop: the buyer asks us to stop messaging them" in _READ
-    assert "never reject" in _READ
+    assert "- stop: the buyer asks us to stop messaging them" in READ
+    assert "never reject" in READ

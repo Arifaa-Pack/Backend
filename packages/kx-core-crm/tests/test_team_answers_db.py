@@ -89,9 +89,10 @@ async def test_a_question_is_one_card_and_never_holds_the_price_talk(
         assert [f["requested"] for f in card.fields] == [CAPACITY, "Do you have BRC?"]
         assert await takeover.open_request(s, await deals.get_deal(s, deal_id)) is None
     assert len(await outbox(databases, ev.CHANGE_REQUESTED, deal_id)) == 1
-    notices = await outbox(databases, ev.STAFF_NOTICE, deal_id)
-    assert "Do you have BRC?" in notices[0]["text"]
-    assert len({n["key"] for n in notices}) == 1  # the staff hear it at most once an hour
+    new, again = await outbox(databases, ev.STAFF_NOTICE, deal_id)
+    assert "the buyer asks too: Do you have BRC?" in new["text"]  # 28 Dec: at once, to both
+    assert {n["user_ref"] for n in new["notify"]} == {str(SALES_ID), str(MGR_ID)}
+    assert "asked again" in again["text"] and again["key"].startswith("again:")  # at most once an hour
     waiting = (await gw.deal_context(deal_id)).team_questions
     assert waiting == (TeamQuestion(asked=f"{CAPACITY}; Do you have BRC?"),)
 
@@ -177,15 +178,17 @@ async def test_an_answer_never_names_an_item_we_do_not_sell(databases: Databases
 
 
 # ---------------------------------------------------------------- 27 Dec: the salesperson first
-async def test_the_manager_hears_of_a_question_only_when_the_salesperson_asks(
+async def test_the_salesperson_can_ask_the_manager_for_help_on_a_request(
     api: tuple[httpx.AsyncClient, Auth], databases: Databases, deps: CrmDeps
 ) -> None:
+    """The manager hears of a question at once (28 Dec, decision 6), and again when the salesperson asks."""
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await sara_deal(databases, deps)
     ref = await _ask(gw, deal_id, CAPACITY)
     raised = (await outbox(databases, ev.CHANGE_REQUESTED, deal_id))[-1]
     assert raised["assigned_to"]["user_ref"] == str(SALES_ID)
+    assert [n["user_ref"] for n in raised["notify"]] == [str(MGR_ID)]
     assert raised["escalate_to"]["user_ref"] == str(MGR_ID)  # after 2 working hours without an answer
     assert await outbox(databases, ev.STAFF_NOTICE, deal_id) == []
     auth.as_(Role.SALES, SALES_ID)
@@ -210,10 +213,14 @@ async def test_the_manager_is_told_at_once_only_about_a_price_or_quantity_out_of
     review = (await outbox(databases, ev.NEGOTIATION_PAUSED, deal_id))[-1]
     assert [a["user_ref"] for a in review["alert"]] == [str(SALES_ID)] and review["notify"] == []
     assert review["escalate_to"]["user_ref"] == str(MGR_ID) and len(review["remind_at"]) == 1
+    printing = (ChangeField(field="printing", requested="our logo"),)
+    await gw.raise_change_request(deal_id, "printing", "with our logo", printing, AI)
+    assert (await outbox(databases, ev.CHANGE_REQUESTED, deal_id))[-1]["notify"] == []
+    other_deal = await sara_deal(databases, deps)
     too_many = (ChangeField(field="quantity", requested="9,000,000 pcs"),)
-    await gw.raise_change_request(deal_id, "quantity", "9 million pieces", too_many, AI)
-    (notice,) = await outbox(databases, ev.STAFF_NOTICE, deal_id)
-    assert [n["user_ref"] for n in notice["notify"]] == [str(MGR_ID)] and "9,000,000 pcs" in notice["text"]
+    await gw.raise_change_request(other_deal, "quantity", "9 million pieces", too_many, AI)
+    (raised,) = await outbox(databases, ev.CHANGE_REQUESTED, other_deal)
+    assert [n["user_ref"] for n in raised["notify"]] == [str(MGR_ID)] and "9,000,000 pcs" in raised["detail"]
 
 
 async def test_an_answer_the_salesperson_gave_already_is_not_sent_again(

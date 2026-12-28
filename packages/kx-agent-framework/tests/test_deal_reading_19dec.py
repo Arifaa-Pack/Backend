@@ -9,15 +9,17 @@
 
 from __future__ import annotations
 
-import uuid
 from decimal import Decimal
+from typing import Any
 
 from test_change_requests import ctx_for
 
 from kx.agents.graphs.deal import BuyerAsk, build_deal_graph
 from kx.agents.llm.service import ModelSet
+from kx.agents.roles.registry import DefaultPromptStore
+from kx.agents.runtime.order_summary import Summary
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal
-from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealContext, DealStage, RequirementView
+from kx.core.contracts import CounterVerdict, CounterVerdictKind, DealContext, DealStage
 
 STEP = Decimal("0.2367")
 
@@ -72,40 +74,24 @@ async def test_when_the_crm_asks_for_more_quantity_the_ai_names_no_quantity() ->
     assert "larger quantity" in instruction and "Name no quantity yourself" in instruction
 
 
-def wants_delivery(deal: DealContext, terms: str | None, city: str | None) -> DealContext:
-    assert deal.latest_quote is not None
-    line = RequirementView(
-        requirement_id=uuid.uuid4(),
-        product_sku=None,
-        product_text="PET bottle 500 ml",
-        spec={},
-        quantity=Decimal(50_000),
-        unit="pcs",
-        application=None,
-        delivery_country="IN" if city else None,
-        delivery_city=city,
-        needed_by=None,
-        delivery_terms=terms,  # type: ignore[arg-type]
+def _rows(**order: Any) -> str:
+    """The summary of the quotation with these delivery facts, as the buyer reads it."""
+    deal = quoted()
+    assert deal.order is not None
+    summary = Summary.of(DefaultPromptStore(), "en", deal, "whatsapp")
+    return "\n".join(summary.rows(deal.order.model_copy(update=order)))
+
+
+def test_an_ex_works_price_for_a_buyer_who_wants_delivery_is_said_plainly() -> None:
+    delivered = _rows(incoterm="EXW", city="Chennai", country="IN", collect=False)
+    assert (
+        "Price ex-works our Ajman factory (EXW). Delivery to Chennai, India is arranged and quoted separately "
+        "by our salesperson." in delivered
     )
-    quote = deal.latest_quote.model_copy(update={"incoterm": "EXW"})
-    return deal.model_copy(update={"requirements": (line,), "latest_quote": quote})
-
-
-async def _read_back(deal: DealContext) -> str:
-    accept = CounterVerdict(
-        kind=CounterVerdictKind.ACCEPT, offer_unit_price=Decimal("0.25"), currency="AED", concessions_left=2
+    collected = _rows(incoterm="EXW", collect=True)
+    assert (
+        "Price ex-works our Ajman factory (EXW). You collect the order from our Ajman factory." in collected
     )
-    gw = FakeCrmGateway(deal, [accept])
-    model = ScriptedChatModel(script=[BuyerAsk(intent="accept"), "Please confirm with a yes."])
-    await build_deal_graph(ModelSet(model)).ainvoke({"text": "ok"}, context=ctx_for(deal, gw))
-    return str(model.calls[-1][0].content)
-
-
-async def test_an_ex_works_price_for_a_buyer_who_wants_delivery_is_said_plainly() -> None:
-    told = await _read_back(wants_delivery(quoted(), "deliver", "Chennai"))
-    assert "ex-works our Ajman factory (EXW); the delivery to Chennai is arranged and quoted by our" in told
-    collected = await _read_back(wants_delivery(quoted(), "collect", None))
-    assert "ex-works our Ajman factory (EXW), collected by the buyer" in collected
 
 
 def test_the_waiting_line_is_complete_and_names_the_channel_only_once_chosen() -> None:

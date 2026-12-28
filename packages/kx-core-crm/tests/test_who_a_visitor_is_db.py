@@ -250,7 +250,8 @@ async def test_the_team_reads_a_typed_visitor_under_the_saved_buyer(
     assert {d["id"] for d in of_buyer} == {str(theirs), str(web)}
 
     listed = (await _json(await client.get("/v1/contacts", params={"q": "Mallory", "limit": "100"})))["items"]
-    assert [c["id"] for c in listed] == [str(sophina.id)]  # found by what the visitor typed
+    found = {c["id"] for c in listed}  # found by what the visitor typed (other tests have a Mallory too)
+    assert str(sophina.id) in found and str(visitor.id) not in found
     page = await _json(await client.get(f"/v1/contacts/{sophina.id}"))
     assert [(v["full_name"], v["why"]) for v in page["visitors"]] == [("Mallory", "typed")]
     deal = await _json(await client.get(f"/v1/deals/{web}"))

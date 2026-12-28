@@ -140,6 +140,10 @@ class NegotiationPaused(EventPayload):
     remind_at: tuple[datetime, ...] = ()
     escalate_at: datetime | None = None
     escalate_to: StaffContact | None = None
+    # 28 Dec (fix.md 4, 8, 9): the price request to open from the notification, and who is reminded beside
+    # `alert[0]` (the manager answers; the salesperson hears the same reminder)
+    card_ref: uuid.UUID | None = None
+    also_remind: tuple[StaffContact, ...] = ()
     # 27 Dec: what the alert says: a headline, then the buyer, the product, the price and what to do
     headline: str = ""
     detail: str = ""
@@ -229,6 +233,8 @@ class ChangeRequested(EventPayload):
     remind_at: tuple[datetime, ...] = ()
     escalate_at: datetime | None = None
     alert_ref: uuid.UUID | None = None  # the reminder ladder's ref; a new one after a reassignment
+    # 28 Dec (fix.md, decision 6): told at once too, without the reminders: the manager on a buyer's question
+    notify: tuple[StaffContact, ...] = ()
     headline: str = ""  # 27 Dec: "Buyer's question on D-2026-00084", then the buyer's words and the facts
     detail: str = ""
 
@@ -281,6 +287,11 @@ class ChangeRequestClosed(EventPayload):
     # buyer already
     question: str | None = None
     answer: str | None = None
+    # 28 Dec (fix.md 6, 15; decision 6): what kind of request it was (`price` too), exactly what was asked, in
+    # words ("delivery to Murzuk, Qatar"), and whether `answer` only confirms what the AI had told the buyer
+    type: str = ""
+    what: str = ""
+    confirmed: bool = False
 
 
 class MessageReceived(EventPayload):
@@ -361,6 +372,7 @@ class StaffNotice(EventPayload):
     text: str
     key: str  # idempotency: one notice per key
     detail: str = ""  # 27 Dec: the facts under the headline (email, Telegram and the CRM)
+    card_ref: uuid.UUID | None = None  # 28 Dec (fix.md 9): the request the CRM notification opens
 
 
 class RequirementSummary(EventPayload):

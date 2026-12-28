@@ -9,7 +9,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from kx.core.contact_text import answer_to_check, check_email, distance, read_contact
+from kx.core.contact_text import answer_to_check, check_email, country_code, distance, read_contact
 
 
 @pytest.mark.parametrize(
@@ -313,3 +313,24 @@ def test_one_number_or_two_without_the_word_are_read_as_before() -> None:
     assert one.whatsapp is None and one.phone is not None and one.phone.sure
     two = read_contact("+971501111111 or +971552222222")
     assert two.whatsapp is None and two.phone is not None and two.phone.doubt == "several"
+
+
+@pytest.mark.parametrize(
+    ("written", "code"),
+    [
+        ("AE", "AE"),
+        ("qa", "QA"),
+        ("Qatar", "QA"),
+        ("united arab emirates", "AE"),
+        ("U.A.E.", "AE"),
+        ("UK", "GB"),
+        (" ksa ", "SA"),
+        ("Fezzan", None),
+        ("XX", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_a_country_is_kept_as_its_two_letters(written: str | None, code: str | None) -> None:
+    """28 Dec (fix.md 42): the AI is asked for the letters and sometimes gives the name; an unknown one is none."""
+    assert country_code(written) == code

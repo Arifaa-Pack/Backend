@@ -1,8 +1,8 @@
 """D65 / D66 (WP-D4; OPEN_QUESTIONS #113, #101, #102, #7, #117): the AI is never silent.
 
 An open request (below the minimum, a review) keeps the AI talking with a holding line; a channel a person took
-over is quiet there only, with a holding line after the fallback working hours; READY_TO_CLOSE takes over the
-final quote's channel; the reply clock counts working hours; only the manager or MD declines a special price.
+over is quiet there only, with a holding line after the fallback working hours; the reply clock counts working
+hours; only the manager or MD answers a price below the minimum, and the AI tells the buyer (28 Dec).
 CRM + automation + the real router on the real databases, with the scenario world's fake clock.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from datetime import timedelta
+from decimal import Decimal as D
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -18,7 +19,8 @@ from sqlalchemy import select
 
 from kx.agents.roles.registry import GraphName
 from kx.agents.router.service import route
-from kx.core.contracts import AiRole
+from kx.core import events as ev
+from kx.core.contracts import AiRole, CounterVerdictKind
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.followups import CADENCE_REASONS
@@ -26,6 +28,7 @@ from kx.crm import models as m
 from kx.crm._shared.journal import Actor
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals import takeover
+from kx.crm.negotiation import reviews
 from kx.crm.negotiation import service as negotiation
 
 from .test_scenarios_v1 import MGR, SARA, decide, request_quote
@@ -59,12 +62,22 @@ async def tasks(w: World, deal: uuid.UUID, kind: str) -> list[m.Task]:
         return list(rows.scalars())
 
 
+async def too_low(w: World, deal: uuid.UUID, *words: str) -> m.ChangeRequest:
+    """The buyer insists below the minimum: countered first, then the price is the manager's to answer."""
+    for said in words or ("0.20?", "0.20 is my final price"):
+        verdict = await w.gw.evaluate_counter(deal, D("0.20"), None, "whatsapp", words=said)
+    assert verdict.kind is CounterVerdictKind.NEEDS_MANAGER
+    await w.pump()
+    async with w.dbs.transaction(CRM) as s:
+        held = select(m.ChangeRequest).where(m.ChangeRequest.deal_id == deal, m.ChangeRequest.type == "price")
+        return (await s.scalars(held)).one()
+
+
 async def test_below_minimum_is_an_open_request_and_the_ai_keeps_talking(world: World) -> None:
     w = world
     deal = await sent_deal(w)
-    await w.gw.pause_ai(deal, "below_range", AiRole.DEAL_CLOSER)
-    await w.gw.pause_ai(deal, "below_range", AiRole.DEAL_CLOSER)  # asked twice: still one request
-    await w.pump()
+    await too_low(w, deal)
+    card = await too_low(w, deal, "0.20!!")  # asked again: still one request
     ctx = await w.gw.deal_context(deal)
     assert ctx.ai_enabled and ctx.open_request == "special_price"  # never silent (#113)
     # #251 (16 Dec): every message after the quote goes to the deal graph, on every channel; its reading
@@ -72,10 +85,12 @@ async def test_below_minimum_is_an_open_request_and_the_ai_keeps_talking(world: 
     for channel in ("whatsapp", "web_chat"):
         rt = route(ctx, channel=channel)
         assert (rt.action, rt.graph) == ("reply", GraphName.DEAL)
-    (task,) = await tasks(w, deal, "below_range_review")
     assert pending(w, deal) == set()  # the scheduled follow-ups wait while the request is open
     (ticket,) = [t for _, t, _ in w.scheduler.ladder if t.deal_ref == deal and t.kind == "below_range"]
-    assert ticket.ref == task.id and len(ticket.remind_at) == 2  # 30 min reminder, 60 min call, 120 manager
+    # 30 min reminder, 60 min call: the manager's; at 120 min the MD
+    assert ticket.ref == card.alert_ref and len(ticket.remind_at) == 2
+    assert ticket.approver.user_ref == C.MGR_ID and ticket.escalate_to is not None
+    assert ticket.escalate_to.user_ref == C.MD_ID
 
 
 async def test_the_reply_clock_counts_working_hours_only(world: World) -> None:
@@ -83,23 +98,24 @@ async def test_the_reply_clock_counts_working_hours_only(world: World) -> None:
     w = world
     deal = await sent_deal(w)
     w.now = dubai(2026, 11, 10, 21, 40)
-    await w.gw.pause_ai(deal, "below_range", AiRole.DEAL_CLOSER)
-    (task,) = await tasks(w, deal, "below_range_review")
-    assert task.due_at is not None
-    assert task.due_at.astimezone(DUBAI).strftime("%d %H:%M") == "11 08:40"
+    card = await too_low(w, deal)
+    assert card.sla_due_at.astimezone(DUBAI).strftime("%d %H:%M") == "11 08:40"
 
 
-async def test_only_the_manager_declines_and_the_salesperson_tells_the_buyer(world: World) -> None:
+async def test_only_the_manager_declines_and_the_ai_tells_the_buyer(world: World) -> None:
+    """28 Dec (decision 5): at once; before, the salesperson got a task to do it."""
     w = world
     deal = await sent_deal(w)
-    await w.gw.pause_ai(deal, "below_range", AiRole.DEAL_CLOSER)
+    await too_low(w, deal)
+    seen = len(w.events)
     async with w.dbs.transaction(CRM) as s:
         await negotiation.decline_special_price(
             s, w.deps, deal, "Below our cost at this volume", actor=Actor.user(MGR)
         )
     await w.pump()
-    (tell,) = await tasks(w, deal, "tell_buyer_decline")
-    assert tell.assigned_user_id == C.SALES_ID and "cost" in tell.payload["reason"]
+    (told,) = [e.payload for e in w.events[seen:] if e.event_type == ev.CHANGE_REQUEST_CLOSED]
+    assert (told["type"], told["status"]) == ("price", "declined") and "cost" in told["decline_reason"]
+    assert await tasks(w, deal, "tell_buyer_decline") == []
     ctx = await w.gw.deal_context(deal)
     assert ctx.open_request is None and route(ctx, channel="whatsapp").action == "reply"
     assert pending(w, deal) == set(CADENCE_REASONS)  # the follow-ups start again
@@ -154,7 +170,7 @@ async def test_a_taken_over_channel_is_quiet_then_holds_after_12_working_hours(w
     assert (await w.gw.deal_context(deal)).quiet_channels == ("whatsapp",)
     async with w.dbs.transaction(CRM) as s:  # the salesperson resumes the AI: follow-ups start again
         d = await deal_svc.get_deal(s, deal, lock=True)
-        await negotiation.resume_ai(s, w.deps, d, Actor.user(SARA))
+        await reviews.resume_ai(s, w.deps, d, Actor.user(SARA))
     await w.pump()
     ctx = await w.gw.deal_context(deal)
     assert ctx.quiet_channels == () and pending(w, deal) == set(CADENCE_REASONS)

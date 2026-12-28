@@ -37,6 +37,9 @@ class LadderTicket(BaseModel):
     # 27 Dec: what the email and the Telegram notice say (the WhatsApp templates and the call keep `title`)
     headline: str = ""
     detail: str = ""
+    # 28 Dec (fix.md 8): who hears the reminder too: the salesperson, while the manager decides a price
+    also_remind: tuple[StaffContact, ...] = ()
+    question: bool = False  # a buyer's question: no new quotation was promised
 
     @classmethod
     def for_approval(cls, p: QuoteSubmitted) -> LadderTicket:
@@ -56,6 +59,12 @@ class LadderTicket(BaseModel):
 
     @classmethod
     def for_change(cls, p: ChangeRequested) -> LadderTicket:
+        question = p.type == "question"
+        title = (
+            TEXTS.get("staff.question_title", "en", deal=p.deal_number)
+            if question
+            else TEXTS.get("staff.change_request_title", "en", type=p.type, deal=p.deal_number)
+        )
         return cls(
             ref=p.alert_ref or p.change_request_ref,
             kind="change_request",
@@ -64,20 +73,20 @@ class LadderTicket(BaseModel):
             escalate_to=p.escalate_to,
             remind_at=p.remind_at,
             escalate_at=p.escalate_at or p.sla_due_at,
-            title=TEXTS.get("staff.change_request_title", "en", type=p.type, deal=p.deal_number).replace(
-                "  ", " "
-            ),
+            title=title.replace("  ", " "),
             headline=p.headline,
             detail=p.detail,
+            question=question,
         )
 
     @classmethod
     def for_pause(cls, p: NegotiationPaused) -> LadderTicket:
-        """D66 (#101): the buyer insists below the minimum: an open request the manager or MD decides. 27 Dec:
-        any other stop of the AI (`review`) is the salesperson's; the manager only at the last step."""
+        """D66 (#101): the buyer insists below the minimum: a price request the manager or the MD decides (28
+        Dec: the reminders go to them, and to the salesperson too). 27 Dec: any other stop of the AI
+        (`review`) is the salesperson's; the manager only at the last step."""
         assert p.request_ref is not None and p.alert
         price = p.reason in ("below_range", "concessions_exhausted")
-        what = "The below-minimum request" if price else "The buyer who waits for a colleague"
+        what = "The price request" if price else "The buyer who waits for a colleague"
         return cls(
             ref=p.request_ref,
             kind="below_range" if price else "review",
@@ -90,6 +99,7 @@ class LadderTicket(BaseModel):
             respond_by=p.respond_by,
             headline=p.headline,
             detail=p.detail,
+            also_remind=p.also_remind,
         )
 
     @property

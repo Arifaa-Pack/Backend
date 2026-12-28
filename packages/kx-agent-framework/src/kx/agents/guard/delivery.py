@@ -19,8 +19,9 @@ from typing import Final, Self
 
 from langchain_core.messages import BaseMessage, ToolMessage
 
-from kx.agents.guard.text import UNSEEN_DRAFT, drop_sentences, pieces
+from kx.agents.guard.text import UNSEEN_DRAFT, drop_sentences
 from kx.core.contracts import DealContext
+from kx.core.visible_text import pieces
 
 _MONTHS: Final = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _MONTHS_AR: Final = (

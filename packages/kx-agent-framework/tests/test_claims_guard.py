@@ -41,20 +41,26 @@ def test_one_confirm_line_whichever_guards_fire_and_lines_are_kept() -> None:
     assert twice.count("will confirm") == 1 and twice.endswith("Which one suits you?")
 
 
-def test_the_confirm_line_only_when_the_buyer_asked_about_it() -> None:
+def test_the_confirm_line_can_be_taken_out_when_the_buyer_did_not_ask_about_it() -> None:
     """WP-H3 (live website test, 15 Dec): "hi i need to know about foil 30cm" got "... Our team will confirm the
-    certificates and production details for you." because the model called the foil food-grade. The buyer
-    never asked about certificates: the sentence goes, and nothing about the team is added."""
+    certificates and production details for you." because the model called the foil food-grade. Whether the
+    buyer asked is read once at the end of the turn (28 Dec, fix.md 7: a word list on their message took "per
+    day 5kg" for a question), and then the line goes (`AgentService._ask_team`)."""
+    from kx.agents.guard.promises import promised_answer, without_sentence
     from kx.agents.guard.specs import without_specs
 
-    reply = "Our 30 cm foil is food-grade and ideal for takeaway. How many rolls do you need?"
-    quiet = without_claims(reply, "foil 30cm", "en", question="hi i need to know about foil 30cm")
-    assert quiet == "How many rolls do you need?"
-    asked = without_claims(reply, "", "en", question="is the foil food grade certified?")
-    assert "Our team will confirm the certificates" in asked
-    spec = "The 8325 holds 750 ml. Shall I add the lid?"
-    assert without_specs(spec, "", "en", question="I need the 8325") == "Shall I add the lid?"
-    assert "Our team will confirm." in without_specs(spec, "", "en", question="what size is the 8325?")
+    foil = "Our 30 cm foil is food-grade and ideal for takeaway. How many kg do you need?"
+    size = "The 8325 holds 750 ml. Shall I add the lid?"
+    for guarded, line, rest in (
+        (
+            without_claims(foil, "foil 30cm", "en"),
+            "Our team will confirm the certificates and production details for you.",
+            "How many kg do you need?",
+        ),
+        (without_specs(size, "", "en"), "Our team will confirm.", "Shall I add the lid?"),
+    ):
+        assert guarded == f"{line} {rest}" and promised_answer(guarded) == line
+        assert without_sentence(guarded, line) == rest
 
 
 def test_a_claim_the_tools_gave_stands() -> None:

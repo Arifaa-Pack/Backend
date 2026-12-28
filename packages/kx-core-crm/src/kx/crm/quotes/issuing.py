@@ -63,7 +63,8 @@ from kx.crm.rules import OPEN_STAGES
 
 _ISSUED: Final = ("approved", "sent")  # = quotes.ISSUED (quotes imports this module)
 # the open requests a new quotation answers (the buyer's own questions stay open until someone answers them)
-_ANSWERED: Final = ("below_range_review", "ai_review", "final_quote_needed")
+# 28 Dec (fix.md 12): "Pricing needed" too: the salesperson priced it, else there would be no quotation
+_ANSWERED: Final = ("ai_review", "final_quote_needed", "pricing_needed")
 _CHAT_NAMES: Final[dict[str, str]] = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
 
 

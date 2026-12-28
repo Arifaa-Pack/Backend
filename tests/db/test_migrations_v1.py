@@ -305,3 +305,55 @@ def test_agents_columns(upgraded: dict[str, str]) -> None:
         "where table_schema = 'agents' and column_name in ('run_id', 'summary_upto_turn')",
     )
     assert {"turns.run_id", "conversations.summary_upto_turn", "tool_calls.run_id"} <= set(cols)
+
+
+# ---------------------------------------------------------------- crm_0054 (28 Dec): one record per request
+def test_an_open_below_minimum_task_becomes_a_price_request(upgraded: dict[str, str]) -> None:
+    """The manager's open work must not disappear with the update, nor on the way back."""
+    crm = {m.revision: m for m in _revisions("crm")}
+    script = crm["crm_0054"]
+    later = [m for m in crm.values() if m.revision > "crm_0054"]
+    deal, task, done = (uuid.uuid4() for _ in range(3))
+    with psycopg.connect(upgraded["crm"]) as c:
+        for module in reversed(later):
+            c.execute(module.DOWN.encode())
+        c.execute(script.DOWN.encode())
+        c.execute("SET search_path = crm")
+        c.execute(
+            "INSERT INTO deals (id, number, primary_contact_id, stage, source, currency, pending_change) VALUES "
+            "(%s, 'D-MIG-54', '00000000-0000-7000-8000-000000000002', 'NEGOTIATION', 'whatsapp', 'AED', "
+            """'{"quantity": "60"}')""",
+            (deal,),
+        )
+        c.execute(
+            "INSERT INTO timeline_events (deal_id, kind, summary, direction, actor_type, at) VALUES "
+            "(%s, 'message_in', 'AED 300, final offer', 'in', 'buyer', now())",
+            (deal,),
+        )
+        payload = '{"pause_reason": "below_range", "ask_unit_price": "300", "ask_quantity": "60"}'
+        for ref, status in ((task, "open"), (done, "done")):
+            c.execute(
+                "INSERT INTO tasks (id, deal_id, kind, status, due_at, payload) VALUES "
+                "(%s, %s, 'below_range_review', %s, now() + interval '1 hour', %s)",
+                (ref, deal, status, payload),
+            )
+        for _ in range(2):  # a second run changes nothing
+            c.execute(script.SQL.encode())
+        rows = c.execute(
+            "SELECT id, type, status, waits_for, buyer_text, ask->>'unit_price', ask->>'quantity' "
+            "FROM change_requests WHERE deal_id = %s",
+            (deal,),
+        ).fetchall()
+        assert rows == [(task, "price", "open", "team", "AED 300, final offer", "300", "60")]
+        left = c.execute("SELECT status FROM tasks WHERE id = %s", (task,)).fetchone()
+        change = c.execute("SELECT pending_change FROM deals WHERE id = %s", (deal,)).fetchone()
+        assert (left, change) == (("done",), (None,))
+        c.execute(script.DOWN.encode())
+        back = c.execute(
+            "SELECT status, payload->>'ask_unit_price' FROM tasks WHERE id = %s", (task,)
+        ).fetchone()
+        assert back == ("open", "300")
+        assert c.execute("SELECT count(*) FROM change_requests WHERE deal_id = %s", (deal,)).fetchone() == (
+            0,
+        )
+        c.rollback()

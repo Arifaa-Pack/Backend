@@ -9,8 +9,10 @@ short title.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import Final
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,6 +86,13 @@ def _joined(parts: Sequence[str | None]) -> str:
 def price_words(amount: Decimal, currency: str, pieces_per_unit: int = 1, unit: str = "pcs") -> str:
     """ "AED 80.69 per unit" beside a quantity that says the pieces."""
     return f"{currency} {Decimal(plain(amount)):,} {per_words(pieces_per_unit, unit, short=True)}"
+
+
+def by_time(at: datetime, tz: str | None = None) -> str:
+    """ "28 Dec 15:26 (Dubai time)": an alert is read in every country (28 Dec, fix.md 10: "please answer by
+    13:56" reached a reader whose clock said 14:26)."""
+    zone = tz or "Asia/Dubai"
+    return f"{at.astimezone(ZoneInfo(zone)):%d %b %H:%M} ({zone.rpartition('/')[2].replace('_', ' ')} time)"
 
 
 def detail(facts: Sequence[str], *more: str | None) -> str:

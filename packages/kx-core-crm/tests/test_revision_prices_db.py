@@ -1,8 +1,9 @@
 """#362 / #368 (27 Dec) on real Postgres: the figures on a changed quotation, from the review of 27 Dec.
 
 The quotation can say another quantity than the enquiry (the salesperson edits it, the buyer trades a larger
-one for a price), so a revision is made from the quotation itself: its quantity, its price, its currency and
-its terms, and our newest offer only with the quantity it was made for. The §23 product of
+one for a price), so the changed order is worked out from the quotation itself: its quantity, its price, its
+currency and its terms, and our newest offer only with the quantity it was made for. 28 Dec (fix.md 28): the
+order is in the summary first, and the final quotation is made from exactly that. The §23 product of
 `test_price_list_db` (units of 500 pcs; 10-19 units AED 160.00, 20-99 AED 140.00, 100 and more AED 125.00;
 the range AED 125.00 to 115.00)."""
 
@@ -15,7 +16,17 @@ from decimal import Decimal as D
 import pytest
 from conftest import LIST_PRODUCT_ID
 from sqlalchemy import select, text, update
-from test_buyer_changes_db import CLOSER, _cards, _latest, _lines, _quoted, _sent, _with_lid
+from test_buyer_changes_db import (
+    CLOSER,
+    _agree,
+    _cards,
+    _latest,
+    _lines,
+    _ordered,
+    _quoted,
+    _sent,
+    _with_lid,
+)
 from test_flow_db import MGR, SARA, approve_and_send, open_approval
 from test_hand_priced_db import _hand_priced
 from test_price_list_db import AI, CRM, K, list_deal, units_of_500  # noqa: F401 - the units fixture
@@ -57,9 +68,11 @@ async def test_the_buyers_first_quantity_after_our_salesperson_changed_it(
     assert await _on_deal(gw, deal_id) == [(D(120), D(60_000))]  # the enquiry says what the quotation says
     await approve_and_send(databases, deps, deal_id, MGR)
     back = OrderChange(quantity=D(100), confirmed=True)
-    assert (await gw.change_order(deal_id, back, "make it 100 units", CLOSER)).kind == "revision"
-    assert await _quoted(databases, deal_id) == (3, [(D(100), D("125.00"))])
+    asked = await gw.change_order(deal_id, back, "make it 100 units", CLOSER)
+    assert asked.kind == "summary" and _ordered(asked) == [(D(100), D("125.00"))]
     assert await _on_deal(gw, deal_id) == [(D(100), D(50_000))]
+    await _agree(gw, deal_id)
+    assert await _quoted(databases, deal_id) == (3, [(D(100), D("125.00"))])
 
 
 async def test_the_same_while_the_salespersons_revision_still_waits(
@@ -84,7 +97,9 @@ async def test_a_change_of_one_line_leaves_the_other_as_our_salesperson_set_it(
     await _edit(databases, deps, deal_id, QuoteEdits(lines=(LineEdit(1, quantity=D(120)),)))
     await approve_and_send(databases, deps, deal_id, MGR)
     lids = OrderChange(lines=_lines(lid=15), confirmed=True)
-    assert (await gw.change_order(deal_id, lids, "15 lids", CLOSER)).kind == "revision"
+    asked = await gw.change_order(deal_id, lids, "15 lids", CLOSER)
+    assert _ordered(asked) == [(D(120), D("125.00")), (D(15), D("40.00"))]
+    await _agree(gw, deal_id)
     assert await _quoted(databases, deal_id) == (3, [(D(120), D("125.00")), (D(15), D("40.00"))])
 
 
@@ -105,20 +120,25 @@ async def test_a_yes_with_a_date_keeps_the_quantity_the_price_was_for(
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _accepted_140(gw, databases, deps)
-    await gw.read_back_terms(deal_id, CLOSER)  # "140 units at AED 121.67: shall I prepare it?"
+    assert await _on_deal(gw, deal_id) == [(D(140), D(70_000))]  # named with the price: on the enquiry
+    await gw.read_back_terms(deal_id, CLOSER)  # "140 units at AED 121.67: shall we go ahead?"
     dated = OrderChange(needed_by=BY, confirmed=True)
-    assert (await gw.change_order(deal_id, dated, "yes, but by 20 February", CLOSER)).kind == "revision"
+    asked = await gw.change_order(deal_id, dated, "yes, but by 20 February", CLOSER)
+    assert asked.kind == "summary" and _ordered(asked) == [(D(140), D("121.67"))]
+    with pytest.raises(RuleViolation) as refused:  # that yes was to another date
+        await gw.mark_agreed(deal_id, CLOSER)
+    assert refused.value.extra["reason"] == "terms_not_read_back"
+    await _agree(gw, deal_id)
     assert await _quoted(databases, deal_id) == (2, [(D(140), D("121.67"))])
     v, _ = await _latest(databases, deal_id)
     assert v.delivery_time_text == "By 20 February 2099"
-    assert await _on_deal(gw, deal_id) == [(D(140), D(70_000))]
 
 
-async def test_a_yes_with_the_first_quantity_is_our_salespersons_call(
+async def test_a_yes_with_the_first_quantity_has_the_price_of_that_quantity(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """27 Dec: "yes, but only 100 units" to 140 units at AED 121.67: no price of ours fits it, and a later
-    "yes" must not lock the 140."""
+    """27 Dec: "yes, but only 100 units" to 140 units at AED 121.67: a later "yes" must not lock the 140. 28
+    Dec: our price for 100 units is on the quotation they have, so the summary says it at once."""
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _accepted_140(gw, databases, deps)
     ctx = await gw.deal_context(deal_id)
@@ -126,71 +146,65 @@ async def test_a_yes_with_the_first_quantity_is_our_salespersons_call(
     await gw.read_back_terms(deal_id, CLOSER)
     first = OrderChange(quantity=D(100), confirmed=True)
     told = await gw.change_order(deal_id, first, "yes, but only 100 units", CLOSER)
-    assert told.kind == "person"
-    assert told.text == "100 units (50,000 pcs), not the 140 units (70,000 pcs) of our last offer"
-    ((card, _),) = [(c, None) for c in await _cards(databases, deal_id)]
-    assert card is not None and (await _quoted(databases, deal_id))[0] == 1
+    assert told.kind == "summary" and _ordered(told) == [(D(100), D("125.00"))]
+    # what changed says the price too: nobody should find out on the quotation
+    assert [(c.field, c.now, c.was) for c in told.changed] == [
+        ("quantity", "100 units (50,000 pcs)", "140 units (70,000 pcs)"),
+        ("unit_price", "AED 125.00 per unit", "AED 121.67 per unit"),
+    ]
     assert (await gw.deal_context(deal_id)).agreement is None
     with pytest.raises(RuleViolation) as refused:
         await gw.mark_agreed(deal_id, CLOSER)
     assert refused.value.extra["reason"] == "terms_not_read_back"
-
-
-async def test_a_quantity_they_did_not_repeat_is_read_back_first(databases: Databases, deps: CrmDeps) -> None:
-    gw = CrmGatewayImpl(databases, deps)
-    deal_id = await _accepted_140(gw, databases, deps)  # the terms were not read back yet
-    dated = OrderChange(needed_by=BY, confirmed=True)
-    asked = await gw.change_order(deal_id, dated, "deliver by 20 February", CLOSER)
-    assert asked.kind == "ask"
-    assert (
-        asked.text.startswith("140 units (70,000 pcs) instead of 100 units") and "20 February" in asked.text
-    )
-    assert (await _quoted(databases, deal_id))[0] == 1
-    assert (await gw.change_order(deal_id, OrderChange(confirmed=True), "yes", CLOSER)).kind == "revision"
-    assert await _quoted(databases, deal_id) == (2, [(D(140), D("121.67"))])
-
-
-@pytest.mark.parametrize(
-    "no",
-    [
-        OrderChange(quantity=D(100), needed_by=BY, instead=True, confirmed=True),  # "no, 100, only the date"
-        OrderChange(needed_by=BY, instead=True, confirmed=True),  # "no, only the date"
-    ],
-)
-async def test_fewer_units_than_our_offer_was_for_keep_the_quotations_price(
-    databases: Databases, deps: CrmDeps, no: OrderChange
-) -> None:
-    gw = CrmGatewayImpl(databases, deps)
-    deal_id = await _accepted_140(gw, databases, deps)
-    asked = await gw.change_order(deal_id, OrderChange(needed_by=BY), "and by 20 February?", CLOSER)
-    assert asked.kind == "ask" and "140 units" in asked.text
-    assert (await gw.change_order(deal_id, no, "no, only the date", CLOSER)).kind == "revision"
+    (card,) = await _cards(databases, deal_id)
+    assert card.status == "withdrawn"  # back to the quantity on the quotation: nothing is left to change
+    await _agree(gw, deal_id)
     assert await _quoted(databases, deal_id) == (2, [(D(100), D("125.00"))])
 
 
 # ---------------------------------------------------------------- the quotation's currency, terms and price
-async def test_a_revision_keeps_the_currency_the_terms_and_the_price(
+async def test_a_changed_order_keeps_the_currency_the_terms_and_the_price(
     databases: Databases, deps: CrmDeps
 ) -> None:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _sent(gw, databases, deps)
-    await _edit(
-        databases,
-        deps,
-        deal_id,
-        QuoteEdits(
-            currency="USD", incoterm="CFR", freight=D(150), lines=(LineEdit(1, unit_price=D("33.50")),)
-        ),
+    edits = QuoteEdits(
+        currency="USD", incoterm="CFR", freight=D(150), lines=(LineEdit(1, unit_price=D("33.50")),)
     )
+    await _edit(databases, deps, deal_id, edits)
     await approve_and_send(databases, deps, deal_id, MGR)
-    more = OrderChange(quantity=D(120), confirmed=True)
-    assert (await gw.change_order(deal_id, more, "make it 120 units", CLOSER)).kind == "revision"
+    asked = await gw.change_order(deal_id, OrderChange(needed_by=BY), "by 20 February", CLOSER)
+    assert asked.kind == "summary" and asked.order is not None
+    assert (asked.order.currency, asked.order.incoterm, asked.order.freight) == ("USD", "CFR", D(150))
+    assert (asked.order.subtotal, _ordered(asked)) == (D("3500.00"), [(D(100), D("33.50"))])
+    await _agree(gw, deal_id)
     v, line = await _latest(databases, deal_id)
     assert (v.version_no, v.currency, v.incoterm) == (3, "USD", "CFR")
-    assert (line.quantity, line.unit_price) == (D(120), D("33.50"))
+    assert (line.quantity, line.unit_price) == (D(100), D("33.50"))
     async with databases.transaction(CRM) as s:
         freight = [ln.line_total for ln in await quotes.lines_of(s, v.id) if ln.line_type == "freight"]
     assert freight == [D(150)]
+
+
+async def test_freight_for_another_quantity_or_place_is_our_salespersons(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """The freight was priced for 100 units to one place: nobody but a person prices it again."""
+    gw = CrmGatewayImpl(databases, deps)
+    for change, why in (
+        (OrderChange(quantity=D(120)), "the freight on the quotation has to be priced again"),
+        (
+            OrderChange(city="Sohar", country="OM"),
+            "the delivery on the quotation is priced for another place",
+        ),
+    ):
+        deal_id = await _sent(gw, databases, deps)
+        await _edit(databases, deps, deal_id, QuoteEdits(incoterm="CFR", freight=D(500)))
+        await approve_and_send(databases, deps, deal_id, MGR)
+        told = await gw.change_order(deal_id, change, "please change it", CLOSER)
+        assert (told.kind, told.reason) == ("person", why)
+        (card,) = await _cards(databases, deal_id)
+        assert (card.waits_for, card.fields[0]["why"]) == ("team", why)
 
 
 async def test_a_quantity_that_goes_back_has_the_price_on_the_buyers_quotation(
@@ -203,18 +217,19 @@ async def test_a_quantity_that_goes_back_has_the_price_on_the_buyers_quotation(
     await approve_and_send(databases, deps, deal_id, MGR)  # the buyer has 100 units at AED 120.00
     for quantity, price in ((D(50), D("140.00")), (D(100), D("120.00"))):  # another tier, and back
         change = OrderChange(quantity=quantity, needed_by=BY, confirmed=True)
-        assert (await gw.change_order(deal_id, change, f"{quantity} units", CLOSER)).kind == "revision"
-        _, line = await _latest(databases, deal_id)
-        assert (line.quantity, line.unit_price) == (quantity, price)
+        asked = await gw.change_order(deal_id, change, f"{quantity} units", CLOSER)
+        assert asked.kind == "summary" and _ordered(asked) == [(quantity, price)]
+    await _agree(gw, deal_id)
+    assert (await _quoted(databases, deal_id))[1] == [(D(100), D("120.00"))]
 
 
 async def test_two_changes_give_the_price_one_change_gives(databases: Databases, deps: CrmDeps) -> None:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await _accepted_140(gw, databases, deps)
-    for quantity, price in ((D(140), D("121.67")), (D(110), D("125.00"))):
+    for quantity, price in ((D(110), D("125.00")), (D(140), D("121.67"))):  # our offer was for 140
         change = OrderChange(quantity=quantity, needed_by=BY, confirmed=True)
-        assert (await gw.change_order(deal_id, change, f"{quantity} units", CLOSER)).kind == "revision"
-        assert await _quoted(databases, deal_id) == (2, [(quantity, price)])
+        asked = await gw.change_order(deal_id, change, f"{quantity} units", CLOSER)
+        assert asked.kind == "summary" and _ordered(asked) == [(quantity, price)]
 
 
 # ---------------------------------------------------------------- the item's pack was corrected (#362)
@@ -308,7 +323,11 @@ async def test_the_units_on_the_quotation_keep_their_pieces_after_the_pack_chang
     await _pack(databases, 1000)
     more = OrderChange(quantity=D(120), confirmed=True)
     done = await gw.change_order(deal_id, more, "make it 120 units", CLOSER)
-    assert (done.kind, done.text) == ("revision", "120 units (60,000 pcs) instead of 100 units (50,000 pcs)")
+    assert (done.kind, done.text) == (
+        "summary",
+        "quantity 120 units (60,000 pcs) instead of 100 units (50,000 pcs)",
+    )
+    await _agree(gw, deal_id)
     _, line = await _latest(databases, deal_id)
     assert line.quantity * line.pieces_per_unit == D(60_000)
     assert line.line_total == D("15000.00")  # 120 x AED 125.00

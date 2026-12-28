@@ -1,6 +1,6 @@
 """D71 (#2): staff-alert events become CRM notifications (in-app + browser). Automation handles the same
 events for WhatsApp, email and calls; here only the bell and the push. One notification per person and
-event."""
+event. 28 Dec (fix.md 5): one about a request opens that request."""
 
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
                 title=n.text,
                 body=n.detail or None,
                 deal_id=n.deal_ref,
+                request_id=n.card_ref,
                 dedup_key=n.key,
             )
         case ev.QUOTE_SUBMITTED:
@@ -75,6 +76,7 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
                 title=p.headline or title.replace("Deal :", "A deal:"),
                 body=p.detail or None,
                 deal_id=p.deal_ref,
+                request_id=p.card_ref,
                 dedup_key=key,
             )
         case ev.CHANGE_REQUESTED:
@@ -82,12 +84,13 @@ async def on_staff_alert(session: AsyncSession, deps: CrmDeps, event: Event) -> 
             await notify_staff(
                 session,
                 deps,
-                _ids(c.assigned_to),
+                _ids(c.assigned_to, c.notify),
                 kind="change_request",
                 title=c.headline
                 or f"Deal {c.deal_number}: a {c.type} change request".replace("Deal :", "A deal:"),
                 body=c.detail or None,
                 deal_id=c.deal_ref,
+                request_id=c.change_request_ref,
                 dedup_key=key,
             )
         case ev.DEAL_ASSIGNED:

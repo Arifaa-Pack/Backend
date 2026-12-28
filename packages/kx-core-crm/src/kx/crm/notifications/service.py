@@ -35,6 +35,7 @@ async def notify_staff(
     title: str,
     body: str | None = None,
     deal_id: uuid.UUID | None = None,
+    request_id: uuid.UUID | None = None,
     dedup_key: str,
 ) -> int:
     """Store the notification for each person (in-app is always on) and push their browsers when they have
@@ -52,6 +53,7 @@ async def notify_staff(
                 title=title[:300],
                 body=(body or "")[:2000] or None,
                 deal_id=deal_id,
+                request_id=request_id,
                 dedup_key=dedup_key[:300],
             )
             .on_conflict_do_nothing(index_elements=["user_id", "dedup_key"])

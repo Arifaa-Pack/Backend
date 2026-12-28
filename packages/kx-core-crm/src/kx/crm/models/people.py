@@ -155,6 +155,8 @@ class Notification(Base):
     title: Mapped[str] = mapped_column(Text)
     body: Mapped[str | None] = mapped_column(Text)
     deal_id: Mapped[uuid.UUID | None] = mapped_column(ref("deals.id", ondelete="CASCADE"))
+    # 28 Dec (fix.md 9): the request it is about, so a click opens the request and not only the deal
+    request_id: Mapped[uuid.UUID | None] = mapped_column(ref("change_requests.id", ondelete="SET NULL"))
     dedup_key: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TZ, server_default=DB_DEFAULT)
     read_at: Mapped[datetime | None] = mapped_column(TZ)

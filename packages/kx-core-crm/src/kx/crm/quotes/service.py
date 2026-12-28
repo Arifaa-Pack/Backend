@@ -9,11 +9,11 @@ the version moves to 'pending_approval'.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,7 +29,7 @@ from kx.core.money import MONEY_PLACES, UNIT_PRICE_PLACES, display, plain, q
 from kx.core.units import per_words
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
-from kx.crm._shared.quote_edits import CHECK_DATE, LineEdit, QuoteEdits
+from kx.crm._shared.quote_edits import BUYER_CHANGED, CHECK_DATE, LineEdit, QuoteEdits
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.approvals import api as approvals
 from kx.crm.catalogue import api as catalogue
@@ -47,6 +47,7 @@ from kx.crm.models import (
     QuoteLine,
     QuoteLineCost,
     QuoteLineTier,
+    QuoteSendGrant,
     QuoteVersion,
     Task,
 )
@@ -84,6 +85,9 @@ from kx.crm.quotes.issuing import lines_of, local_today
 from kx.crm.quotes.order_lines import save_on_deal
 from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import QUOTABLE_STAGES
+
+if TYPE_CHECKING:
+    from kx.crm.quotes.order import Order, OrderLine
 
 log = get_logger(__name__)
 
@@ -239,6 +243,19 @@ async def latest_version(
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+async def last_sent(session: AsyncSession, quote_id: uuid.UUID) -> QuoteVersion | None:
+    """The newest version the buyer received: its send grant was used."""
+    return (
+        await session.execute(
+            select(QuoteVersion)
+            .join(QuoteSendGrant, QuoteSendGrant.quote_version_id == QuoteVersion.id)
+            .where(QuoteVersion.quote_id == quote_id, QuoteSendGrant.consumed_at.is_not(None))
+            .order_by(QuoteVersion.version_no.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+
 async def costs_of(session: AsyncSession, version_id: uuid.UUID) -> list[tuple[QuoteLine, QuoteLineCost]]:
     """MD-only: lines with their cost snapshot."""
     stmt = (
@@ -359,6 +376,7 @@ async def _insert_version(
         "signed_by_user_id": terms.signed_by_user_id,
         "delivery_requested_date": terms.delivery_requested_date,
         "delivery_from_buyer": terms.delivery_from_buyer,
+        "buyer_confirmed_at": None,  # their yes was to what it said before
     }
     before: dict[str, Any] | None = None
     if (version := plan.into) is None:
@@ -450,7 +468,7 @@ def _for_approver(summary: str, plan: DraftPlan, terms: VersionTerms) -> str:
     the buyer's own date, the warning to verify it."""
     parts = [summary]
     if plan.change:
-        parts.append(f"The buyer changed: {plan.change}")
+        parts.append(f"{BUYER_CHANGED}{plan.change}")
     if terms.delivery_from_buyer:
         parts.append(f"Delivery '{terms.delivery_time_text}'. {CHECK_DATE}")
     return "\n".join(parts)
@@ -542,7 +560,7 @@ async def _price_held(
     one. None when no earlier price covers this quantity: the list price counts."""
     while kept is not None:
         band = await session.get(ProductPriceTier, kept.tier_id) if kept.tier_id is not None else None
-        if band is None or kept.currency != currency or not _in_band(band, quantity, pieces_per_unit):
+        if band is None or kept.currency != currency or not in_band(band, quantity, pieces_per_unit):
             kept = kept.before
             continue
         price = kept.unit_price
@@ -553,7 +571,7 @@ async def _price_held(
     return None
 
 
-def _in_band(band: ProductPriceTier, quantity: Decimal, pieces_per_unit: int) -> bool:
+def in_band(band: ProductPriceTier, quantity: Decimal, pieces_per_unit: int) -> bool:
     held = quantity_in_unit(quantity, pieces_per_unit, band.pieces_per_unit)
     return band.min_qty <= held and (band.max_qty is None or held <= band.max_qty)
 
@@ -806,77 +824,67 @@ async def _after_draft(
     return version
 
 
-def _agreed_summary(quantity: Decimal, unit_price: Decimal, line: QuoteLine, currency: str) -> str:
-    """The approver's line for an agreement (staff only). 19 Dec (#355): an item sold per unit of N pieces
+def _agreed_summary(order: Order, confirmed: bool) -> str:
+    """The approver's lines for an agreement (staff only). 19 Dec (#355): an item sold per unit of N pieces
     reads as the buyer heard it, "120 units (60,000 pcs) @ AED 56.35 per unit" (#151, #282; #362: the line
-    counts units and its price is per unit); foil "75 kg @ AED 12.50 per kg" (#363)."""
-    pieces = line.pieces_per_unit
-    price = display(unit_price, currency) if pieces > 1 else plain(unit_price)
-    return (
-        f"Agreed with buyer: {units_label(quantity, pieces, line.unit)} @ {currency} {price} "
-        f"{per_words(pieces, line.unit, short=True)}"
-    )
+    counts units and its price is per unit); foil "75 kg @ AED 12.50 per kg" (#363). 28 Dec (fix.md 28): every
+    line, the total and whether the buyer said yes to exactly this order."""
+    said = []
+    for ln in order.lines:
+        pieces = ln.pieces_per_unit
+        assert ln.unit_price is not None
+        price = display(ln.unit_price, order.currency) if pieces > 1 else plain(ln.unit_price)
+        of = f" of {ln.description}" if len(order.lines) > 1 else ""
+        said.append(f"{ln.amount}{of} @ {order.currency} {price} {per_words(pieces, ln.unit, short=True)}")
+    parts = [f"Agreed with buyer: {'; '.join(said)}"]
+    if confirmed:
+        parts.append("The buyer confirmed this order summary in the chat")
+    return "\n".join(parts)
 
 
 async def create_final_version(
     session: AsyncSession,
     deps: CrmDeps,
     deal: Deal,
-    issued: QuoteVersion,
+    order: Order,
     *,
-    unit_price: Decimal,
-    quantity: Decimal,
     actor: Actor,
+    change: str | None = None,
+    confirmed_at: datetime | None = None,
 ) -> QuoteVersion:
-    """§14.3: the buyer agreed: a 'final' version at the agreed price/quantity for the primary line (other
-    lines unchanged), sent to Approval 2 by the deal's salesperson (§14.4, D1)."""
+    """§14.3: the buyer agreed: a 'final' version of the order as it was discussed (28 Dec, `quotes/order.py`:
+    every line with its quantity and our price, the date they named), sent to Approval 2 by the deal's
+    salesperson (§14.4, D1). `change`: what differs from the quotation the buyer has, for the approver;
+    `confirmed_at`: the buyer's yes to the summary of exactly this order."""
     now = deps.now()
     s = await deps.settings.get(session)
+    issued = order.version
+    if issued is None:
+        raise RuleViolation("no approved quote to agree on")
+    if order.why is not None or not order.lines or any(ln.total is None for ln in order.lines):
+        raise RuleViolation(
+            "this order has no price yet: the salesperson prices it first", reason="order_not_priced"
+        )
     quote = await session.get(Quote, issued.quote_id)
     assert quote is not None
     costs = {line.id: cost for line, cost in await costs_of(session, issued.id)}
-    drafts: list[DraftLine] = []
-    priced = await tiers_of(session, issued.id)
-    first = priced[0][0]  # the primary line: the agreed price and quantity are its own (#362)
-    for idx, (line, tier) in enumerate(priced):
-        price, qty = (unit_price, quantity) if idx == 0 else (line.unit_price, line.quantity)
-        total = q(price * qty, MONEY_PLACES)
-        if (cost := costs.get(line.id)) is not None:  # v2 cost mode: MD cost snapshot at the agreed markup
-            markup = (
-                q((price / cost.unit_cost - 1) * 100, Decimal("0.01")) if cost.unit_cost else cost.markup_pct
-            )
-            pl = PricedLine(
-                line.description, qty, line.unit, cost.unit_cost, markup, price, total, line.product_id
-            )
-            snap = QuoteLineCost(**{c: getattr(cost, c) for c in _COST_COLS}, markup_pct=markup)
-            drafts.append(DraftLine(pl, cost=snap))
-            continue
-        tier_snap = None if tier is None else QuoteLineTier(**{c: getattr(tier, c) for c in _TIER_COLS})
-        if tier_snap is not None and qty != line.quantity and line.product_id is not None:
-            # 27 Dec: a larger quantity is agreed inside the range of its own price tier
-            own = await _tier_snapshot(
-                session, line.product_id, qty, line.pieces_per_unit, fx=issued.fx_rate_to_aed, s=s, now=now
-            )
-            tier_snap = own or tier_snap
+    drafts = [_agreed_line(ln, costs) for ln in order.lines]
+    if (freight := order.freight) is not None:
         drafts.append(
             DraftLine(
                 LineValues(
-                    line.description,
-                    qty,
-                    line.unit,
-                    price,
-                    total,
-                    line.product_id,
-                    line.line_type,
-                    line.pieces_per_unit,
-                ),
-                tier=tier_snap,
+                    freight.description,
+                    freight.quantity,
+                    freight.unit,
+                    freight.unit_price,
+                    freight.line_total,
+                    freight.product_id,
+                    freight.line_type,
+                    freight.pieces_per_unit,
+                )
             )
         )
     contact = await deal_svc.contact_of(session, deal)
-    if quantity != first.quantity:  # traded in the negotiation: the enquiry says the agreed quantity too
-        products = [ln for ln, _ in priced if ln.line_type == "product"]
-        await save_on_deal(session, deal, products, {first.line_no: quantity}, actor)
     await retire_live(session, quote, now)
     version = await _insert_version(
         session,
@@ -886,25 +894,28 @@ async def create_final_version(
         currency=issued.currency,
         fx=issued.fx_rate_to_aed,
         drafts=drafts,
-        vat=issued.vat_rate,
+        vat=issued.vat_rate if order.country is None else s.vat_for(order.country),
         incoterm=issued.incoterm,
         lane_id=issued.freight_lane_id,
         s=s,
         language=contact.language,
-        summary=_agreed_summary(quantity, unit_price, first, issued.currency),
+        summary=_agreed_summary(order, confirmed_at is not None),
         estimate_id=issued.delivery_estimate_id,
         actor=actor,
         correction_note=None,
         terms=VersionTerms(  # §14.3: the agreed price and the terms of the issued quote
-            delivery_time_text=issued.delivery_time_text,
+            delivery_time_text=order.delivery_time,
             delivery_place=issued.delivery_place,
             payment_terms_text=issued.payment_terms_text,
             fx_rate=issued.fx_rate,
             fx_rate_date=issued.fx_rate_date,
             signed_by_user_id=deal.owner_user_id or issued.signed_by_user_id,
-            delivery_requested_date=issued.delivery_requested_date,
+            delivery_requested_date=order.needed_by or issued.delivery_requested_date,
+            delivery_from_buyer=order.from_buyer,
         ),
+        plan=DraftPlan(change=change),
     )
+    version.buyer_confirmed_at = confirmed_at
     await approvals.open_approval(
         session,
         deps,
@@ -918,6 +929,63 @@ async def create_final_version(
         now=now,
     )
     return version
+
+
+def _agreed_line(ln: OrderLine, costs: Mapping[uuid.UUID, QuoteLineCost]) -> DraftLine:
+    assert ln.unit_price is not None and ln.quantity is not None and ln.total is not None
+    cost = costs.get(ln.quoted.id) if ln.quoted is not None else None
+    if cost is not None:  # v2 cost mode: MD cost snapshot at the agreed markup
+        price, unit_cost = ln.unit_price, cost.unit_cost
+        markup = q((price / unit_cost - 1) * 100, Decimal("0.01")) if unit_cost else cost.markup_pct
+        pl = PricedLine(
+            ln.description, ln.quantity, ln.unit, unit_cost, markup, price, ln.total, ln.product_id
+        )
+        snap = QuoteLineCost(**{c: getattr(cost, c) for c in _COST_COLS}, markup_pct=markup)
+        return DraftLine(pl, cost=snap)
+    return DraftLine(
+        LineValues(
+            ln.description,
+            ln.quantity,
+            ln.unit,
+            ln.unit_price,
+            ln.total,
+            ln.product_id,
+            pieces_per_unit=ln.pieces_per_unit,
+        ),
+        tier=None if ln.tier is None else QuoteLineTier(**{c: getattr(ln.tier, c) for c in _TIER_COLS}),
+    )
+
+
+async def take_back(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, version: QuoteVersion, *, actor: Actor, why: str
+) -> QuoteVersion | None:
+    """28 Dec (fix.md 28): the version that waits for approval is stopped (the buyer changed the order, or the
+    request it was made for was declined), and the quotation the buyer has counts again. Returns that one."""
+    quote = await session.get(Quote, version.quote_id)
+    assert quote is not None
+    await retire_live(session, quote, deps.now())
+    sent = await last_sent(session, quote.id)
+    if sent is not None and sent.status == "superseded":
+        sent.status, quote.current_version_id = "sent", sent.id
+    await session.flush()
+    back = f"; quotation v{sent.version_no} counts again" if sent is not None else ""
+    await record(
+        session,
+        actor,
+        "quote.version_stopped",
+        "quote_version",
+        version.id,
+        after={"status": version.status, "why": why},
+        timeline=Timeline(
+            "quote",
+            f"Quote {quote.number} v{version.version_no} stopped before approval: {why}{back}",
+            deal.id,
+            deal.primary_contact_id,
+            ref_type="quote_version",
+            ref_id=str(version.id),
+        ),
+    )
+    return sent if sent is not None and sent.status == "sent" else None
 
 
 # ---------------------------------------------------------------- §11.3 "Edit then approve"
@@ -1023,6 +1091,10 @@ async def manual_quote(
         ),
     )
     version.change_summary = buyer_note
+    # 28 Dec: the enquiry says what the salesperson typed, so the order and its changes are read from one
+    # place
+    typed = await lines_of(session, version.id)
+    await save_on_deal(session, deal, typed, {ln.line_no: ln.quantity for ln in typed}, actor)
     await session.execute(
         update(Task)
         .where(Task.deal_id == deal.id, Task.kind == "pricing_needed", Task.status == "open")
@@ -1058,7 +1130,7 @@ async def _below_minimum(
     #362: the quantity and price are in units of `per` pieces."""
     if line.product_id is None:
         return True
-    snap = await _tier_snapshot(session, line.product_id, line.quantity, per, fx=fx, s=s, now=now)
+    snap = await tier_snapshot(session, line.product_id, line.quantity, per, fx=fx, s=s, now=now)
     return snap is None or line.unit_price < snap.min_price
 
 
@@ -1150,8 +1222,11 @@ async def warn_catalogue_gap(
 async def _already_asked(session: AsyncSession, deal_id: uuid.UUID, why: str) -> bool:
     """One open card per reason, as for the "Pricing needed" task. Live check 27 Dec: the AI asked for the
     quotation, the step after "qualified" asked for it again two seconds later, and the salesperson got the
-    same card and the same alert twice. The deal lock serialises the two."""
+    same card and the same alert twice. The deal lock serialises the two. 28 Dec: the card may hold more than
+    this by now, so each of its rows says its own reason."""
     await deal_svc.get_deal(session, deal_id, lock=True)
+    if any(r.get("why") == why for r in await change_requests.open_changes(session, deal_id)):
+        return True
     same = select(ChangeRequest.id).where(
         ChangeRequest.deal_id == deal_id,
         ChangeRequest.type == "quantity",
@@ -1250,7 +1325,7 @@ async def _revised_line(
         raise RuleViolation(f"line {line.line_no}: price and quantity must be positive")
     if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
         # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
-        snap = await _tier_snapshot(session, line.product_id, qty, line.pieces_per_unit, fx=fx, s=s, now=now)
+        snap = await tier_snapshot(session, line.product_id, qty, line.pieces_per_unit, fx=fx, s=s, now=now)
     new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
     if buyers_change and qty != line.quantity and e.unit_price is None:
         if snap is None:
@@ -1310,7 +1385,7 @@ def _freight_line(
     return DraftLine(LineValues(text, Decimal(1), "lot", amount, amount, None, "freight"))
 
 
-async def _tier_snapshot(
+async def tier_snapshot(
     session: AsyncSession,
     product_id: uuid.UUID,
     qty: Decimal,

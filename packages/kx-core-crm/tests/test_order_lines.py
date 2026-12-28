@@ -33,8 +33,9 @@ def _lines(*products: uuid.UUID | None) -> list[QuoteLine]:
         ([A, None], [A, None], {1: 0, 2: 1}),
         ([None], [A], {1: 0}),  # priced by hand for a product the enquiry only has as text
         ([None, None], [None, None], {}),  # two custom items: not certain
-        ([A], [B], {}),  # another product: never
-        ([A, B], [A, C], {1: 0}),
+        ([A], [B], {1: 0}),  # the only line of both: the same item of another brand (#109, 28 Dec)
+        ([A, B], [A, C], {1: 0, 2: 1}),  # the only one left
+        ([A, B], [C, uuid.uuid4()], {}),  # two other products: which is which?
         ([], [A], {}),
     ],
 )

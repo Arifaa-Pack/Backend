@@ -1,11 +1,11 @@
 id: s05_custom_item_never_negotiated
-description: "§23 scenario 5: price talk on a custom printed item -> the AI does not negotiate; the salesperson gets it."
+description: "§23 scenario 5: price talk on a custom printed item -> the AI does not negotiate (there is no list price); 28 Dec: the price they named is a request for the manager, like any price only a person gives."
 stage: NEGOTIATION
 allowed: [["0.31", "line 1 unit price"]]
 unit_price: "0.31"
 salesperson: Sara
 buyer: Can you do 0.27 for the printed containers?
 ask: {intent: counter, ask_unit_price: "0.27"}
-verdict: {kind: change_request, offer_unit_price: null, currency: AED, concessions_left: 0, reason: custom_item}
-script: ["How many colours does your logo have?"]
-expect: {graph: deal, no_price_leak: true, contains_any: ["Sara"], change_request: other}
+verdict: {kind: needs_manager, offer_unit_price: null, currency: AED, concessions_left: 0, reason: custom_item}
+script: []
+expect: {graph: deal, no_price_leak: true, contains_any: ["You asked for AED 0.27 per piece for 50,000 pcs"], status: handoff}

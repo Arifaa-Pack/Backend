@@ -134,7 +134,7 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     app: tuple[AsyncClient, Any], launched: dict[str, str]
 ) -> None:
     from arifaa_pack.cli import main
-    from kx.agents.runtime.service import ClosingRead
+    from kx.agents.runtime.questions import QuestionRead
     from kx.agents.testing import tool_call
 
     http, container = app
@@ -166,10 +166,10 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
         container,
         [
             "Here is our 8357 container.",
-            ClosingRead(closing=False),  # #309: a reply that asks nothing gets the closing reading first
+            QuestionRead(verdict="needed"),  # 28 Dec: is what the order still needs worth asking here?
             tool_call("show_product", {"product_id": "ac-8325"}),
             "This is our 8325 container with its lid, 1000 pieces a carton.",
-            ClosingRead(closing=False),
+            QuestionRead(verdict="needed"),
             "Thank you, Omar. How many cartons a month do you need, and from when?",  # #85: after the form
         ],
     )
@@ -195,7 +195,8 @@ async def test_a_visitor_becomes_a_lead_across_every_package(
     ) as streamed:
         raw = "".join([chunk async for chunk in streamed.aiter_text()])
     events = [b.split("\n")[0].removeprefix("event: ") for b in raw.strip().split("\n\n")]
-    assert events[0] == "action" and events[-1] == "done" and "delta" in events, raw
+    assert events[0] == "status" and events[-1] == "done", raw  # #313: something shows at once
+    assert events.index("action") < events.index("delta"), raw  # the page moves before the words
     assert '"product_id":"ac-8325"' in raw and '"layer":"agent"' in raw
 
     # the contact card (D59) and the enquiry desk (CT-01) on the same visit

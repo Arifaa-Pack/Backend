@@ -27,7 +27,8 @@ from kx.agents.llm.service import ModelRouter
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
 from kx.agents.router.service import route
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.service import GraphRunner
+from kx.agents.runtime.order_summary import Summary
+from kx.agents.runtime.service import AgentService, GraphRunner, _End
 from kx.agents.testing import ScriptedChatModel
 from kx.automation._shared.ladder import LadderTicket
 from kx.automation._shared.settings import AutomationSettings
@@ -285,7 +286,8 @@ class World:
         return deal_id
 
     async def ai(self, deal_id: uuid.UUID, buyer: str, script: list[Any]) -> str | None:
-        """One buyer message through the real router + graph with the fake model; guard-checked."""
+        """One buyer message through the real router + graph with the fake model; guard-checked. 28 Dec: with
+        the summary of the order the system writes under it, so a yes in the next message counts."""
         deal = await self.gw.deal_context(deal_id)
         rt = route(deal, channel="whatsapp", disabled=REG.disabled())  # D65: a taken channel is quiet
         if rt.action != "reply":
@@ -301,14 +303,34 @@ class World:
         )
         runner = GraphRunner(ModelRouter.static(ScriptedChatModel(script=script)), REG, InMemorySaver())
         reply, _ = await runner.run(rt, ctx, buyer, (), {"recursion_limit": 30})
-        text_ = reply or ""
+        text_ = await self._with_summary(ctx, reply or "")
         fresh = await self.gw.deal_context(deal_id)
         allowed = (*deal.allowed_prices, *fresh.allowed_prices, *await self._accepted(deal_id, deal.currency))
+        if fresh.order is not None and fresh.open_request == "special_price":
+            ours = Summary.of(PROMPTS, fresh.contact.language, fresh, "whatsapp").price_asked(fresh.order)
+            if ours is not None and ours in text_:  # our fixed line names their figure beside our price
+                allowed += await self._their_figure(deal_id, deal.currency)
         result = check_prices(text_, allowed, default_currency=deal.currency)
         assert result.ok, f"price outside allowed_prices in {text_!r}: {result.violations}"
         self.replies.append(text_)
         await self.pump()
-        return reply
+        return text_ or None
+
+    async def _with_summary(self, ctx: AgentContext, reply: str) -> str:
+        """The whole order under the AI's words, exactly as `AgentService` puts it there."""
+        if ctx.log.show_order is None:
+            return reply
+        quiet = ModelRouter.static(ScriptedChatModel(script=[]))
+        svc = AgentService(databases=self.dbs, gateway=self.gw, models=quiet)
+        return (await svc._with_order(ctx, reply, _End(ctx.log.show_order)))[0]
+
+    async def _their_figure(self, deal_id: uuid.UUID, currency: str) -> tuple[AllowedPrice, ...]:
+        rows = await self.sql(
+            "SELECT ask->>'unit_price' FROM crm.change_requests WHERE deal_id = :d AND type = 'price' "
+            "AND status IN ('open', 'in_progress')",
+            d=deal_id,
+        )
+        return tuple(AllowedPrice(amount=D(r[0]), currency=currency, label="asked") for r in rows if r[0])
 
     async def _accepted(self, deal_id: uuid.UUID, currency: str) -> tuple[AllowedPrice, ...]:
         """A counter-offer the CRM accepted in this turn (#151: the buyer's own ask at a step, rule 2): the AI

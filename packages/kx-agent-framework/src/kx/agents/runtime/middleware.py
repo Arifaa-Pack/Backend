@@ -10,7 +10,7 @@ rule refusals into tool errors the model can explain, and records every call (PI
 from __future__ import annotations
 
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Sequence
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final, cast
@@ -25,13 +25,16 @@ from langgraph.types import Command
 from kx.agents.roles.language import language_name
 from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS, Phrase
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
-from kx.agents.runtime.next_step import BEFORE_QUOTE, channel_chosen
+from kx.agents.runtime.next_step import BEFORE_QUOTE, WEBSITE_CHANNELS, channel_chosen, still_open
+from kx.agents.runtime.order_summary import in_words
 from kx.core.causes import FIXES
-from kx.core.contracts import AllowedPrice, DealContext, RequirementView
+from kx.core.contracts import AllowedPrice, DealContext, DealStage, QuoteView, RequirementView
+from kx.core.dates import full_date
 from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
 from kx.core.money import plain
 from kx.core.price_guard import extract_prices
+from kx.core.units import per_words, quantity_words
 
 _CHANNEL_STYLE = {
     "web_voice": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
@@ -47,7 +50,6 @@ _CHANNEL_STYLE = {
 
 log = get_logger(__name__)
 
-WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 # 27 Dec (Hamthan: "add more emojis"): the rule in the long role prompt was followed in one reply of four; as
 # the last line the model reads, in most (live check)
 # 27 Dec (live check, on Telegram: "sent here in the chat, or by WhatsApp, email or Telegram?")
@@ -60,7 +62,7 @@ _CHANNEL_CHOICE: Final = {
 EMOJI_CHANNELS: Final = frozenset({"web_chat", "whatsapp", "telegram"})
 EMOJI_REMINDER: Final = (
     "Write this reply in your own cheerful voice with one or two fitting emojis inside its sentences, never "
-    "after the closing question; no emoji and no joke when the buyer is unhappy or complaining."
+    "after a question and never a calendar; no emoji and no joke when the buyer is unhappy or complaining."
 )
 # #313 (16 Dec): the live line the website chat shows while a tool works (fixed, editable texts; no price)
 STATUS_OF_TOOL: Final[dict[str, Phrase]] = {
@@ -99,15 +101,12 @@ WEBSITE_GUIDE: Final = (
     "set_contact / update_requirement and never send them to the contact card, the enquiry form or the "
     "Contact page to type them again (only when they ask to go there). "
     "For a question that needs product and factory knowledge, ask both specialists at once. Give real help "
-    "first; when the visitor wants a quotation, details or a call (or after two or three useful answers), "
+    "first, then ask for one missing detail at a time, in plain words and never as a list. We write on "
     # step 15 (17 Dec): this line still named the retired contact card tool and its ticks (#176)
-    "ask once, in plain words, for their name, then for a phone or an email. WhatsApp or email only with the "
-    "visitor's own typed yes. "
-    # live test 20 Nov: the model asked for quantity, country and contact in every reply, showed internal ids
-    # ("ac-83120") and repeated what a tool "came back" with
-    "Ask for missing details (quantity, country, name and phone or email) at most once every three replies, "
-    "one question at a time, never as a list. Call a product by its name and reference (the 8325 container), "
-    "never by its website id. Never mention tools, searches or what a lookup returned."
+    "WhatsApp or by email only with the visitor's own typed yes. "
+    # live test 20 Nov: the model showed internal ids ("ac-83120") and repeated what a tool "came back" with
+    "Call a product by its name and reference (the 8325 container), never by its website id. Never mention "
+    "tools, searches or what a lookup returned."
 )
 
 
@@ -130,10 +129,12 @@ def _reach_line(ctx: AgentContext) -> str:
     where = ctx.deal.contact.preferred_channel
     if channel_chosen(ctx.deal) and where is not None:
         return f"The visitor wants the quotation {_WHERE.get(where, 'on ' + where)}."
+    if ctx.deal.contact.guest:  # 28 Dec (fix.md 3): not a matter for this chat
+        return "Our sales team knows where this buyer's quotation goes: never ask, and never say where."
     return (
-        "The visitor has NOT yet said how they want to receive the quotation. Never say that our team will "
-        "contact, call, email or message them, or that anything will be sent to them, until they have. Once "
-        "the product and quantity are known, ask once: WhatsApp, email or Telegram?"
+        "The visitor has NOT yet said how they want to receive the quotation (WhatsApp, email or Telegram). "
+        "Never say that our team will contact, call, email or message them, or that anything will be sent to "
+        "them, until they have."
     )
 
 
@@ -214,7 +215,7 @@ def _line_fact(r: RequirementView) -> str:
     # #238 / #322 (16 Dec): the date the buyer needs it and how it reaches them, so neither is asked again;
     # #375 (live check, 27 Dec: "which city?" to a buyer who had said Sharjah): the city, what they use it
     # for and the details they gave are said here too
-    when = f" Needed by {r.needed_by.isoformat()}." if r.needed_by else ""
+    when = f" Needed by {full_date(r.needed_by)}." if r.needed_by else ""  # 28 Dec: the day in full (31)
     terms = _TERMS.get(r.delivery_terms or "", "")
     where = ", ".join(p for p in (r.delivery_city, r.delivery_country) if p) or "?"
     use = f" Used for: {r.application}." if r.application else ""
@@ -227,9 +228,12 @@ def _line_fact(r: RequirementView) -> str:
 
 
 def order_facts(d: DealContext) -> str:
-    """What the deal itself says and a reply may state: the buyer's products and quantities (the lines and
-    the quotation), and what our sales team answered."""
+    """What the deal itself says and a reply may state: the buyer's products and quantities (the lines, the
+    quotation and, 28 Dec, the order as it is discussed now: "60 kg" was refused, fix.md 7), and what our
+    sales team answered."""
     lines = [_line_fact(r) for r in d.requirements]
+    if d.order is not None:
+        lines.append(in_words(d.order, prices=False))
     if d.latest_quote is not None:
         lines += [f"{ln.description}: {_qty(ln.quantity)} {ln.unit}" for ln in d.latest_quote.lines]
     lines += [q.answer for q in d.team_questions if q.answer is not None]  # #376: our team's own words
@@ -272,7 +276,7 @@ def team_facts(d: DealContext) -> list[str]:
     lines = []
     for q in d.team_questions:
         if q.answer is not None:
-            lines.append(f'Our sales team answered the buyer\'s question "{q.asked}": {q.answer}')
+            lines.append(f'Our sales team answered the buyer about "{q.asked}": {q.answer}')
         else:
             lines.append(
                 f'With our sales team, not answered yet: "{q.asked}". Never raise it again; when the buyer '
@@ -341,35 +345,185 @@ def _salesperson_fact(d: DealContext) -> str:
     )
 
 
+def _quoted(quote: QuoteView, *, prices: bool) -> str:
+    """The quotation the buyer has, as they read it."""
+    said = []
+    for n, ln in enumerate(quote.lines, start=1):
+        per = per_words(ln.pieces_per_unit, ln.unit)
+        price = f" at {quote.currency} {plain(ln.unit_price)} {per}" if prices else ""
+        amount = quantity_words(ln.quantity, ln.pieces_per_unit, ln.unit)
+        said.append(f"{n}. {amount} of {ln.description}{price}")
+    if quote.delivery_time_text:
+        said.append(f"delivery time: {quote.delivery_time_text}")
+    if quote.valid_until is not None:
+        said.append(f"valid until {full_date(quote.valid_until)}")
+    return f"THE QUOTATION THE BUYER HAS ({quote.quote_number}): {'; '.join(said)}."
+
+
+def _final_quotation(d: DealContext, who: str) -> str:
+    """28 Dec (fix.md 35): "Yes, the quotation has been sent", about a final quotation nobody had made."""
+    if d.stage is DealStage.READY_TO_CLOSE:
+        if d.latest_quote is not None and d.latest_quote.status == "sent":
+            return "The FINAL quotation was sent to the buyer."
+        return "The FINAL quotation is approved and on its way to the buyer; they do not have it yet."
+    if d.agreement == "locked":
+        return (
+            f"The buyer said yes to this order: the FINAL quotation is with {who} for approval and is NOT "
+            "sent yet."
+        )
+    asked = "We showed the buyer the whole order and asked for a clear yes. " if d.agreement else ""
+    return (
+        f"{asked}There is NO final quotation yet: never say that it was sent or is being made. It is made "
+        "once the buyer says a clear yes to the summary of the order, which our system shows them."
+    )
+
+
+def _order_lines(d: DealContext, *, prices: bool) -> Iterator[str]:
+    """28 Dec (fix.md 13, 35, 37): one record of the order for every agent and every reply. The AI went back
+    from the 60 kg they were discussing to the quotation's 40."""
+    order, who = d.order, d.salesperson_name or "our salesperson"
+    if d.latest_quote is not None:
+        yield _quoted(d.latest_quote, prices=prices)
+    if order is None:
+        return
+    if order.kind == "first":
+        if d.stage is DealStage.QUALIFIED:
+            yield (
+                f"The quotation is requested and {who} is preparing it: never offer to request it, never say "
+                "that it was sent, and name no time for it."
+            )
+        if order.state == "shown":
+            yield (
+                "The buyer has the summary of this enquiry and we asked whether it is correct. When they say "
+                f"so, thank them in one short line ({who} is preparing the quotation) and ask nothing."
+            )
+        return
+    yield (
+        "THE ORDER AS IT IS DISCUSSED NOW (it counts wherever the quotation, a note or an earlier message "
+        f"says something else): {in_words(order, prices=prices)}."
+    )
+    if d.stage in (DealStage.QUOTATION, DealStage.NEGOTIATION, DealStage.READY_TO_CLOSE):
+        yield _final_quotation(d, who)
+
+
+def _request_lines(d: DealContext) -> Iterator[str]:
+    """What our team is deciding, and what they answered."""
+    if d.revision_waiting:
+        yield (
+            f"A REVISED QUOTATION is with {d.salesperson_name or 'our salesperson'} for approval "
+            f"({d.revision_waiting}); the buyer gets it shortly, with its price. Until then offer no new "
+            "price and promise no time; answer everything else as usual."
+        )
+    req = d.open_request
+    if req == "review" and d.stage in BEFORE_QUOTE:
+        req = None  # WP-H1: our own review (a failure, a guard), nothing the buyer waits on: never mentioned
+    if req is not None:
+        # 28 Dec (fix.md 34): a new quantity, date or place was held back with it, and lost
+        yield (
+            f"OPEN REQUEST ({req.replace('_', ' ')}): our team is deciding it. Never decide, state or "
+            "negotiate a price or a discount on it, never repeat a figure the buyer named, and never raise "
+            "it yourself. A new quantity, date or place is still saved with update_requirement; answer every "
+            "other question."
+        )
+    yield from team_facts(d)
+
+
+def _asking_lines(ctx: AgentContext, *, agent: bool) -> Iterator[str]:
+    """28 Dec (Hamthan, fix.md 29): "ask only for something still missing that the order needs, even if it was
+    asked before and not answered. If nothing is missing, ask nothing". `agent`: the AI ends its reply itself;
+    a reply written to an instruction asks only what that says."""
+    ours = bool(ctx.ask_known or ctx.confirm_question)  # this turn's one question is the system's
+    if agent and "product_details" in ctx.deal.missing_fields:
+        yield (
+            "A product on this enquiry is not matched to a catalogue item yet: find it (find_products) and "
+            "save its product_sku once it is clear which one they mean; ask only what decides it."
+        )
+    if agent and not ours:
+        open_ = still_open(ctx)
+        if open_:
+            yield (
+                f"STILL OPEN FOR THE ORDER, the most useful first: {'; '.join(n.words for n in open_)}. "
+                "After your answer, ask for ONE of these (none when the buyer is closing the conversation)."
+            )
+        else:
+            yield "STILL OPEN FOR THE ORDER: nothing. We have every detail we need: ask for none."
+    if ctx.asked_lately:  # #375 (26 Dec, Hamthan: "no repeated questions")
+        again = (
+            "it is STILL OPEN or a tool's answer tells you to" if agent else "the INSTRUCTION tells you to"
+        )
+        yield (
+            f"Your last messages asked these: {' | '.join(ctx.asked_lately)} Ask one of them again only when "
+            f"{again}, in fresh words, and never the same one in three replies in a row."
+        )
+    if ctx.confirm_question:
+        doubt = (
+            "Never save that email or number yourself until they say yes."
+            if ctx.confirm_value
+            else "The number was not saved: never say that we have it."  # #380: "+971 123"
+        )
+        yield (
+            "An email or number the visitor gave is in doubt. Make this your one question this turn, word "
+            f'for word: "{ctx.confirm_question}" {doubt}'
+        )
+
+
+def _memory_lines(ctx: AgentContext) -> Iterator[str]:
+    """What was said before. 28 Dec (fix.md 31): our own notes said "next Saturday (likely 2 Jan)" while the
+    deal had 9 January."""
+    if ctx.summary:
+        yield (
+            "Earlier in this conversation (notes; for every date, quantity, place and price only the order "
+            f"and the requirement lines above count): {ctx.summary}"
+        )
+    if ctx.other_channels:
+        yield (
+            "The same buyer on our other channels (use it when relevant; never ask again for what they "
+            f"already told us there): {ctx.other_channels}"
+        )
+
+
+def _range_line(ctx: AgentContext) -> str:
+    if ctx.manifest is None or not ctx.manifest.families:
+        return ""
+    # live Telegram test, 3 Dec: "list the products" got no list (the fast model searched nothing and
+    # knew nothing of the range); the range comes from the CMS site map, never invented
+    return (
+        "ARIFA'S PRODUCT RANGE (when the buyer asks what we make or for a product list, name these "
+        "plainly, then ask which one and how many): "
+        + ", ".join(f.name for f in ctx.manifest.families)
+        + ". These are families, not every product: before telling a buyer we do not make or sell "
+        "something, search for it first (live test 17 Dec: both models told a buyer asking for plastic "
+        "containers that we only make aluminium)."
+    )
+
+
 def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None) -> str:
-    """The per-turn, uncached part of the system prompt. `allowed` narrows the prices (deal graph)."""
+    """The per-turn, uncached part of the system prompt. `allowed` narrows the prices: a reply written to an
+    instruction (the deal graph, a message of ours); None: the conversation agent."""
     d = ctx.deal
     prices = (d.allowed_prices if ctx.spec.may_quote_prices else ()) if allowed is None else tuple(allowed)
     lines = [
         f"{_enquiry_fact(ctx)} Stage {d.stage.value}. Reply ONLY in {language_name(ctx.language)}.",
         _CHANNEL_STYLE.get(ctx.channel, ""),
         today_fact(d),
+        _salesperson_fact(d),
+        *_whose_chat(ctx),
     ]
-    if person := _salesperson_fact(d):
-        lines.append(person)
-    if d.missing_fields:
-        lines.append("Still missing for the quotation: " + ", ".join(d.missing_fields) + ".")
-    lines.extend(_whose_chat(ctx))
     if (known := _known_contact(d)) and not d.contact.guest:
         # WP-H2 (live website test, 15 Dec): the AI asked again for an email the visitor had given
         lines.append(f"We already have the buyer's {known}: never ask for it again.")
     # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had
     # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
     lines.extend(_line_fact(r) for r in d.requirements)
-    if ctx.channel not in WEBSITE_CHANNELS and not channel_chosen(d):
+    lines.extend(_order_lines(d, prices=bool(prices)))
+    if ctx.channel not in WEBSITE_CHANNELS and d.stage in BEFORE_QUOTE and not channel_chosen(d):
         # 19 Dec (Hamthan: "the user says Telegram; if he isn't saying anything we have to ask in the follow
         # up questions about preferred channels, clearly"): writing here or tapping a link chooses nothing
         lines.append(
-            "The buyer has NOT yet said where they want the quotation and our messages. Once the product and "
-            f"quantity are known, ask them clearly, once: {_CHANNEL_CHOICE.get(ctx.channel, _ANY_CHANNEL)}? "
-            "Save their answer with "
-            "set_contact preferred_channel. When they leave the choice to us, choose this chat's own "
-            "channel, save it and say so; do not ask again."
+            "The buyer has NOT yet said where they want the quotation and our messages. Ask it clearly: "
+            f"{_CHANNEL_CHOICE.get(ctx.channel, _ANY_CHANNEL)}? Save their answer with set_contact "
+            "preferred_channel. When they leave the choice to us, choose this chat's own channel, save it "
+            "and say so."
         )
     if d.other_open_deals:
         lines.append(
@@ -387,72 +541,20 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         lines.append("ALLOWED PRICES: none. Do not state any price or amount.")
     if d.estimated_delivery:
         lines.append(
-            f"Estimated delivery (always say 'estimated, confirmed by our team'): {d.estimated_delivery}."
+            "Estimated delivery (always say 'estimated, confirmed by our team'): "
+            f"{full_date(d.estimated_delivery)}."
         )
-    if ctx.summary:
-        lines.append(f"Earlier in this conversation: {ctx.summary}")
-    if ctx.other_channels:
-        lines.append(
-            "The same buyer on our other channels (use it when relevant; never ask again for what they "
-            f"already told us there): {ctx.other_channels}"
-        )
-    if d.pending_change:  # #368: asked once; the deal graph reads the buyer's yes or no
-        lines.append(
-            f"We asked the buyer to confirm a change to their quotation ({d.pending_change}) and wait for "
-            "their yes. Never ask it again unless they bring it up."
-        )
-    if d.revision_waiting:
-        lines.append(
-            f"A REVISED QUOTATION is with {d.salesperson_name or 'our salesperson'} for approval "
-            f"({d.revision_waiting}); the buyer gets it shortly, with its price. Until then state no price "
-            "and promise no time; answer everything else as usual."
-        )
-    req = ctx.deal.open_request
-    if req == "review" and d.stage in BEFORE_QUOTE:
-        req = None  # WP-H1: our own review (a failure, a guard), nothing the buyer waits on: never mentioned
-    if req is not None:
-        lines.append(
-            f"OPEN REQUEST ({req.replace('_', ' ')}): our sales team is deciding it. Never decide, state or "
-            "negotiate a price, discount, delivery date or quantity change on it; answer every other "
-            "question."
-        )
-    lines.extend(team_facts(d))
+    lines.extend(_memory_lines(ctx))
+    lines.extend(_request_lines(d))
     if ctx.replied_before:
         lines.append(
             "You have already greeted this buyer: begin straight with the answer (no Hello, no welcome, no "
             "thanks for your patience). Say only once in a conversation that prices come on the quotation."
         )
-    if ctx.manifest is not None and ctx.manifest.families:
-        # live Telegram test, 3 Dec: "list the products" got no list (the fast model searched nothing and
-        # knew nothing of the range); the range comes from the CMS site map, never invented
-        lines.append(
-            "ARIFA'S PRODUCT RANGE (when the buyer asks what we make or for a product list, name these "
-            "plainly, then ask which one and how many): "
-            + ", ".join(f.name for f in ctx.manifest.families)
-            + ". These are families, not every product: before telling a buyer we do not make or sell "
-            "something, search for it first (live test 17 Dec: both models told a buyer asking for plastic "
-            "containers that we only make aluminium)."
-        )
+    lines.append(_range_line(ctx))
     lines.extend(_site_lines(ctx))
     lines.extend(ctx.turn_notes)  # WP-H7: what the contact reader saved from the visitor's own words
-    if ctx.asked_lately:  # #375 (26 Dec, Hamthan: "no repeated questions")
-        lines.append(
-            "Your last messages asked these: "
-            + " | ".join(ctx.asked_lately)
-            + " Never ask any of them again now, also not in other words. If the buyer did not answer one, "
-            "help with what they said and ask something else that is useful to them. Only when a tool's "
-            "answer tells you to ask for it, ask it once more."
-        )
-    if ctx.confirm_question:
-        doubt = (
-            "Never save that email or number yourself until they say yes."
-            if ctx.confirm_value
-            else "The number was not saved: never say that we have it."  # #380: "+971 123"
-        )
-        lines.append(
-            "An email or number the visitor gave is in doubt. Make this your one question this turn, word "
-            f'for word: "{ctx.confirm_question}" {doubt}'
-        )
+    lines.extend(_asking_lines(ctx, agent=allowed is None))
     if ctx.channel in EMOJI_CHANNELS:
         lines.append(EMOJI_REMINDER)
     return "\n".join(x for x in lines if x)

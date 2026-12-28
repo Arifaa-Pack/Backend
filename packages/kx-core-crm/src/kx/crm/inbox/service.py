@@ -1,7 +1,8 @@
-"""§20.2 "My inbox": quotes to approve, change requests, below-minimum alerts, pricing-needed and
-LOST-proposal tasks, a buyer not reached (§8.2) and an unclear stop to review (§8.1 step 6), buyer messages on
-deals the AI is paused on, each with its SLA timer. A salesperson sees what is assigned to them (and what they
-cover for an away colleague); the manager and MD see everything."""
+"""§20.2 "My inbox": quotes to approve, the buyers' requests that wait for our team (28 Dec: a price below the
+minimum too), pricing-needed and LOST-proposal tasks, a buyer not reached (§8.2) and an unclear stop to review
+(§8.1 step 6), buyer messages on deals the AI is paused on, each with its SLA timer. A salesperson sees what
+is assigned to them (and what they cover for an away colleague), and the price requests and questions of their
+own deals; the manager and MD see everything."""
 
 from __future__ import annotations
 
@@ -32,9 +33,9 @@ ItemKind = Literal[
     "approval",
     "special_price",
     "change_request",
-    "below_minimum",
+    "price_request",  # 28 Dec (fix.md 4, 5): a price below the minimum, for the manager or the MD
     "ai_review",
-    "tell_buyer_decline",
+    "tell_buyer_decline",  # until 28 Dec: the AI tells the buyer now
     "pricing_needed",
     "lost_proposal",
     "phone_unreached",  # §8.2 step 4 / #46: the buyer could not be reached; the salesperson decides
@@ -53,7 +54,6 @@ _WINBACK_TITLES: Final = {
     "drafting": "Win-back message for a LOST deal: the AI is writing it",
 }
 _TASKS: Final[dict[str, ItemKind]] = {
-    "below_range_review": "below_minimum",
     "ai_review": "ai_review",  # D65: the AI hit a limit; it holds the buyer
     "tell_buyer_decline": "tell_buyer_decline",  # #101: the manager declined a special price
     "pricing_needed": "pricing_needed",
@@ -143,22 +143,28 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
             )
         )
 
+    # one that waits for the buyer's yes is on the Requests page only; one in a quotation is the approval
+    # above
     cr_stmt = (
         select(ChangeRequest, Deal.number)
         .join(Deal, Deal.id == ChangeRequest.deal_id)
-        .where(ChangeRequest.status.in_(change_requests.OPEN), Deal.deleted_at.is_(None))
+        .where(
+            ChangeRequest.status.in_(change_requests.OPEN),
+            ChangeRequest.waits_for == "team",
+            Deal.deleted_at.is_(None),
+        )
     )
-    if who is not None:
-        cr_stmt = cr_stmt.where(ChangeRequest.assigned_to.in_(who))
+    if who is not None:  # the manager answers a price, but the salesperson follows it on their deal
+        followed = and_(ChangeRequest.type == "price", Deal.owner_user_id.in_(who))
+        cr_stmt = cr_stmt.where(or_(ChangeRequest.assigned_to.in_(who), followed))
     for cr, number in (await session.execute(cr_stmt.limit(limit))).tuples():
         items.append(
             InboxItem(
-                "change_request",
+                "price_request" if cr.type == "price" else "change_request",
                 str(cr.id),
                 cr.deal_id,
                 number,
-                f"{'Question' if cr.type == 'question' else f'Change request ({cr.type})'}: "
-                f"{cr.buyer_text[:120]}",
+                change_requests.title(cr),
                 cr.sla_due_at,
                 cr.created_at,
                 cr.sla_due_at <= now,

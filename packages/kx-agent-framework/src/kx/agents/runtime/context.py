@@ -57,24 +57,7 @@ def numbers_told(said: Sequence[str]) -> frozenset[str]:
     return frozenset(n for text in said for n in _ENQUIRY_NUMBER.findall(text))
 
 
-_CHANGE_AR: Final = (  # the words the CRM puts a change in ("10 units (10,000 pcs) instead of 6 units ...")
-    (" instead of ", " بدلاً من "),
-    ("delivery by ", "التسليم بحلول "),
-    (" units", " وحدة"),
-    (" unit", " وحدة"),
-    (" pcs", " قطعة"),
-    (" kg", " كيلوغرام"),
-    (" of ", " من "),
-)
-_MEASURE_AR: Final = {"kg": "كيلوغرام", "roll": "رول", "carton": "كرتون", "packet": "عبوة"}
-
-
-def read_back_line(prompts: PromptStore, language: str, change: str) -> str:
-    """#368 (27 Dec): the change read back with its one yes / no question, in the fixed, editable words."""
-    if language.split("-", 1)[0].lower() == "ar":
-        for ours, theirs in _CHANGE_AR:
-            change = change.replace(ours, theirs)
-    return prompts.phrase(Phrase.CHANGE_READ_BACK, language).format(change=change)
+MEASURE_AR: Final = {"kg": "كيلوغرام", "roll": "رول", "carton": "كرتون", "packet": "عبوة"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +79,7 @@ class OfferMade:
         else:
             key = Phrase.OFFER_PER_PIECE if measure == "piece" else Phrase.OFFER_PER_MEASURE
         if language.split("-", 1)[0].lower() == "ar":
-            measure = _MEASURE_AR.get(measure, measure)
+            measure = MEASURE_AR.get(measure, measure)
         return prompts.phrase(key, language).format(
             currency=self.currency, amount=plain(self.amount), pieces=f"{self.pieces:,}", measure=measure
         )
@@ -126,16 +109,26 @@ class RunLog:
     link_held: tuple[LinkDetail, ...] = ()
     link_question_sent: bool = False  # that question went out with this reply
     passed_on: bool = False  # #376: a card for our team was opened this turn, so a promise is a real one
+    # 28 Dec (decision 6): a real question goes to the salesperson and the manager together with the AI's
+    # answer, so its card is opened when the reply is written (`AgentService._ask_team`)
+    questions: list[str] = field(default_factory=list)
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
     quote_requested: bool = False  # 27 Dec: the CRM has the quotation request of this turn
-    # #368 (26 Dec): by deal, everything the buyer's message changes on its quotation, added up (the AI saves
-    # one line per call), and what the AI was told last about it. Plain text: the tool layer dumps this log
-    # with every call
+    # by deal, everything the buyer's message changed on its order, added up (the AI saves one line per
+    # call), and what the AI was told last about it. Plain text: the tool layer dumps this log with every call
     order_changes: dict[str, str] = field(default_factory=dict)
     order_change_told: dict[str, str] = field(default_factory=dict)
-    read_back: str | None = None  # 27 Dec: the change of this turn that needs their yes, said in every case
-    # 27 Dec (live check): a tool could not use the buyer's answer (cartons we cannot count, a date that has
-    # passed) or needs their yes: this reply's question stands, also when a recent reply asked much the same
+    # 28 Dec (fix.md 28, 37): the order goes under this reply in its fixed layout, written by the system:
+    # `confirm` asks for their clear yes, `overview` only shows it. `order_line`: our own first line for it,
+    # said when the AI's does not name every one of `order_values` (what the message changed)
+    show_order: Literal["confirm", "overview"] | None = None
+    order_line: str | None = None
+    order_values: tuple[str, ...] = ()
+    # 28 Dec: the system asks nothing under this reply (a goodbye, the thank-you after their yes, a locked
+    # order, a hand-over)
+    no_question: bool = False
+    # 27 Dec (live check): this reply's own question stands, also when a recent reply asked much the same: a
+    # tool or the deal graph needs exactly that answer (cartons we cannot count, a date that has passed)
     ask_again: bool = False
     # 17 Dec live test: the models that actually answered (a standby too), not only the primary's name
     models: set[str] = field(default_factory=set)
@@ -180,16 +173,21 @@ class AgentContext:
     turn_notes: tuple[str, ...] = ()
     confirm_question: str | None = None
     confirm_value: str | None = None
-    # #375 (26 Dec): the questions of our last three replies, never asked again now, and whether we already
-    # asked how the buyer wants to be reached
+    # #375 (26 Dec): the questions of our last three replies, and whether we already asked how the buyer wants
+    # to be reached. 28 Dec (fix.md 29): one the order still needs may come again, but never a third time in a
+    # row (`asked_twice`); `asked_once`: what we ask only once in a conversation
     asked_lately: tuple[str, ...] = ()
+    asked_twice: tuple[str, ...] = ()
+    asked_once: frozenset[Phrase] = frozenset()
     asked_channel: bool = False
     # 28 Dec (fix.md 25): what was missing each time we asked before the Telegram link, as the system noted it
     link_asked: tuple[str, ...] = ()
     # 28 Dec (fix.md 1): the link was opened from a Telegram account that belongs to a saved buyer: our one
     # question is "Have you ordered with us before?"
     ask_known: bool = False
-    chat_so_far: str = ""  # 27 Dec: the last turns as plain lines, for the replies of the deal graph
+    chat_so_far: str = (
+        ""  # 27 Dec: the last turns as plain lines, for what is written or read outside an agent
+    )
 
     @property
     def told_reference(self) -> bool:

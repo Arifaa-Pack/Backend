@@ -33,7 +33,6 @@ from kx.core.contracts import (
     ContactPatch,
     ContactView,
     CounterVerdict,
-    CounterVerdictKind,
     DealContext,
     DealStage,
     DeliveryEstimateView,
@@ -44,6 +43,7 @@ from kx.core.contracts import (
     OptOutScope,
     OrderChange,
     OrderChangeResult,
+    OrderView,
     QualifyResult,
     QuoteEmailCopy,
     QuoteLineView,
@@ -57,9 +57,7 @@ from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.identity import phone_kind, recipient_hash
 from kx.core.logging import get_logger
-from kx.core.money import plain
 from kx.core.settings import LogicalDb
-from kx.core.units import per_words, quantity_words
 from kx.crm._shared import english as message_english
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor
@@ -67,6 +65,7 @@ from kx.crm.approvals import service as approvals
 from kx.crm.assignment import service as assignment
 from kx.crm.catalogue import variants
 from kx.crm.change_requests import service as change_requests
+from kx.crm.change_requests.cards import OPEN as OPEN_REQUESTS
 from kx.crm.contacts import consent
 from kx.crm.deals import (
     enquiries,
@@ -94,7 +93,7 @@ from kx.crm.models import (
     QuoteVersion,
     Task,
 )
-from kx.crm.negotiation import order_changes
+from kx.crm.negotiation import order_changes, reviews, summary
 from kx.crm.negotiation import service as negotiation
 from kx.crm.pricing.service import (
     best_lane,
@@ -105,7 +104,8 @@ from kx.crm.pricing.service import (
 from kx.crm.quotes import buyer_changes, grants, issuing
 from kx.crm.quotes import delivery as quote_delivery
 from kx.crm.quotes import service as quotes
-from kx.crm.quotes.allowed import issued_offer
+from kx.crm.quotes.allowed import issued_offer, with_order
+from kx.crm.quotes.order import order_now
 from kx.crm.rules import pause_reason
 
 
@@ -186,14 +186,6 @@ def _delivery_terms(value: str | None) -> DeliveryTerms | None:
 
 def _int(value: object) -> int | None:
     return int(str(value)) if value not in (None, "") else None
-
-
-def _requote_words(v: CounterVerdict, quantity: Decimal | None, price: Decimal | None) -> str:
-    """The buyer's counter-offer that needs a new quotation, as the salesperson's card says it."""
-    pieces = v.pieces_per_unit or 1
-    asked = quantity_words(quantity, pieces, v.unit) if quantity is not None else ""
-    named = "a better price" if price is None else f"{v.currency} {plain(price)} {per_words(pieces, v.unit)}"
-    return f"The buyer asks for {asked} at {named}" if asked else f"The buyer asks for {named}"
 
 
 def requirement_view(
@@ -514,33 +506,20 @@ class CrmGatewayImpl:
         channel: Channel,
         basis: str | None = None,
         *,
-        change_confirmed: bool = False,
+        words: str = "",
     ) -> CounterVerdict:
-        actor = Actor.ai(AiRole.DEAL_CLOSER)
         async with self._tx() as s:
-            verdict = await negotiation.evaluate_counter(
+            return await negotiation.evaluate_counter(
                 s,
                 self._deps,
                 deal_id,
                 ask_unit_price=ask_unit_price,
                 ask_quantity=ask_quantity,
                 channel=channel,
-                actor=actor,
+                actor=Actor.ai(AiRole.DEAL_CLOSER),
                 basis=basis,
+                words=words,
             )
-            if verdict.kind is not CounterVerdictKind.REQUOTE:
-                return verdict
-            # §12.2 rule 5: the new tier price is not approved yet, so the AI must not state it. #368: one
-            # revised quote, once the buyer confirmed the quantity (never one per mention)
-            change = await order_changes.change_order(
-                s,
-                self._deps,
-                deal_id,
-                OrderChange(quantity=ask_quantity, confirmed=change_confirmed),
-                words=_requote_words(verdict, ask_quantity, ask_unit_price),
-                actor=actor,
-            )
-        return verdict.model_copy(update={"offer_unit_price": None, "change": change})
 
     async def change_order(
         self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
@@ -554,40 +533,36 @@ class CrmGatewayImpl:
         )
         return result
 
-    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView | None:
         async with self._tx() as s:
-            await order_changes.drop_change(s, deal_id, Actor.ai(actor))
+            return await order_changes.drop_change(s, self._deps, deal_id, Actor.ai(actor))
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
-        """D65 (#113): an open request on the deal (the AI is never turned off here): below the minimum ->
-        the manager decides; anything else -> a review for the salesperson. The AI keeps the buyer engaged."""
+        """D65 (#113): a review for the salesperson (the AI is never turned off here; it keeps the buyer
+        engaged). A price below the minimum is a price request of the CRM's own (`evaluate_counter`)."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             if deal.opted_out_at is not None:  # WP-G4c: the buyer stopped everything; nothing to pause
                 log.info("gateway.pause_skipped", reason=reason, why="opted_out")
             else:
                 db_reason = pause_reason(reason)
-                await negotiation.pause_ai(
+                await reviews.pause_ai(
                     s,
                     self._deps,
                     deal,
                     reason=db_reason,
-                    event_reason="below_range"
-                    if db_reason == "below_range"
-                    else "exception"
-                    if db_reason == "exception"
-                    else "manual",
+                    event_reason="exception" if db_reason == "exception" else "manual",
                     actor=Actor.ai(actor),
                 )
 
-    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView:
         async with self._tx() as s:
-            await negotiation.read_back_terms(s, self._deps, deal_id, Actor.ai(actor))
+            return await summary.show(s, self._deps, deal_id, Actor.ai(actor))
 
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
-        """19 Dec: the AI drafts the final quote only on the buyer's yes to the terms it read back."""
+        """19 Dec: the AI drafts the final quote only on the buyer's yes to the summary it showed last."""
         async with self._tx() as s:
-            await negotiation.mark_agreed(s, self._deps, deal_id, Actor.ai(actor), confirmed=True)
+            await summary.confirm(s, self._deps, deal_id, Actor.ai(actor))
 
     async def schedule_follow_up(
         self, deal_id: uuid.UUID, due_at: datetime, reason: str, *, call: bool = False
@@ -632,13 +607,19 @@ class CrmGatewayImpl:
             await assignment.assign(s, self._deps, deal, _ASSIGNMENT)
             return deal.id
 
-    async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
+    async def realert(
+        self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole, *, words: str = ""
+    ) -> None:
         """D65 (#113): the buyer asked again about an open request, or wrote on a taken-over channel nobody
-        answered within the fallback hours: the AI gave a holding line and the salesperson is reminded (at
-        most once an hour per reason)."""
+        answered within the fallback hours: the AI gave a holding line and whoever has to answer is reminded,
+        with the buyer's words (at most once an hour)."""
+        now, by = self._deps.now(), Actor.ai(actor)
         async with self._tx() as s:
-            deal = await deal_svc.get_deal(s, deal_id)
-            await takeover.realert(s, deal, why, channel, Actor.ai(actor), now=self._deps.now())
+            deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            asked = why == "open_request"
+            if asked and await change_requests.asked_again(s, deal, words=words, actor=by, now=now):
+                return
+            await takeover.realert(s, deal, why, channel, by, now=now, words=words)
 
     async def add_timeline(self, deal_id: uuid.UUID, kind: str, summary: str, actor: AiRole) -> None:
         async with self._tx() as s:
@@ -678,15 +659,24 @@ class CrmGatewayImpl:
         buyer_text: str,
         fields: tuple[ChangeField, ...],
         actor: AiRole,
+        *,
+        ai_answer: str | None = None,
+        chat_before: str | None = None,
     ) -> uuid.UUID:
         """§13 / D12: the salesperson gets a card; the AI only acknowledges ("within 4 working hours"). A
-        quantity the price list does not cover: the manager is told as well (27 Dec)."""
+        quantity the price list does not cover and (28 Dec) a question: the manager is told as well."""
         async with self._tx() as s:
             cr = await change_requests.raise_change_request(
-                s, self._deps, deal_id, type=type, buyer_text=buyer_text, fields=fields, actor=Actor.ai(actor)
+                s,
+                self._deps,
+                deal_id,
+                type=type,
+                buyer_text=buyer_text,
+                fields=fields,
+                actor=Actor.ai(actor),
+                ai_answer=ai_answer,
+                chat_before=chat_before,
             )
-            if type == "quantity":
-                await change_requests.tell_manager(s, cr, Actor.ai(actor))
             return cr.id
 
     async def set_cover_note(self, deal_id: uuid.UUID, note: str, actor: AiRole) -> None:
@@ -779,15 +769,18 @@ async def build_context(
         .all()
     )
     offer = await issued_offer(s, deal.id)
+    order = await order_now(s, deps, deal)  # 28 Dec: one reading of the order as it is discussed now
+    view = await summary.view_of(s, deal, order)
     latest_quote: QuoteView | None = None
     prices: tuple[AllowedPrice, ...] = ()
     if offer is not None:
-        latest_quote, prices = quote_view(offer.number, offer.version, offer.lines), offer.prices
-    left = await negotiation.steps_left(s, deal, settings)
+        latest_quote = quote_view(offer.number, offer.version, offer.lines)
+        prices = with_order(offer.prices, order)
+    left = await negotiation.steps_left(s, deal, settings, order)
     quiet, fallback = await takeover.channel_state(s, settings, deal, deps.now())
     estimate = await _latest_estimate(s, deal.id)
     owner = await staff.owner_of(s, deal)
-    terms = await negotiation.agreed_terms(s, deal, settings) if offer is not None else None
+    ours = order.main if order.version is not None else None
     return DealContext(
         deal_id=deal.id,
         number=deal.number,
@@ -810,12 +803,12 @@ async def build_context(
         quiet_channels=quiet,
         fallback_channels=fallback,
         other_open_deals=await deal_svc.other_open_deals(s, deal, visit),  # #115 (D6b)
-        agreement=await negotiation.agreement_state(s, deal),  # 19 Dec: confirm twice, then locked
-        latest_offer=terms[1] if terms is not None else None,
-        latest_offer_quantity=terms[2] if terms is not None else None,
+        agreement=await summary.agreement_state(s, deal, view),  # 19 Dec: confirm twice, then locked
+        latest_offer=None if ours is None else ours.unit_price,
+        latest_offer_quantity=None if ours is None else ours.quantity,
         salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
-        pending_change=await order_changes.pending_text(s, deal),  # #368: read back, waits for their yes
         revision_waiting=await order_changes.revision_waiting(s, deal),
+        order=view,
         team_questions=await change_requests.team_questions(s, deal.id, deps.now()),  # #376
     )
 
@@ -901,9 +894,12 @@ class ApprovalStatusReaderImpl:
             status = await s.scalar(select(Approval.status).where(Approval.id == approval_ref))
             if status is not None:
                 return status in approvals.OPEN
-            card = await s.scalar(select(ChangeRequest.status).where(ChangeRequest.alert_ref == approval_ref))
-            if card is not None:
-                return card in change_requests.OPEN
-            # D66: a below-minimum request (its task) waits until the manager or MD decides
+            alerted = ChangeRequest.alert_ref == approval_ref
+            card = (
+                await s.execute(select(ChangeRequest.status, ChangeRequest.waits_for).where(alerted))
+            ).first()
+            if card is not None:  # 28 Dec: one that waits for the buyer or an approval rings nobody
+                return card.status in OPEN_REQUESTS and card.waits_for == "team"
+            # D66: a review (its task) waits until a person answers
             task = await s.scalar(select(Task.status).where(Task.id == approval_ref))
         return task == "open"

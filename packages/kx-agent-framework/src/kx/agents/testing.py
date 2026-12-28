@@ -12,7 +12,7 @@ import math
 import re
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal
 
@@ -28,6 +28,7 @@ from kx.core.contracts import (
     AllowedPrice,
     BuyerEnquiries,
     CartonPlan,
+    Changed,
     ChangeField,
     ChangeType,
     Channel,
@@ -48,6 +49,8 @@ from kx.core.contracts import (
     OptOutScope,
     OrderChange,
     OrderChangeResult,
+    OrderLineView,
+    OrderView,
     OutboundRequest,
     QualifyResult,
     QuoteEmailCopy,
@@ -58,8 +61,11 @@ from kx.core.contracts import (
     VariantView,
     WebEnquiry,
 )
+from kx.core.dates import long_date
 from kx.core.errors import NotFound, RuleViolation
 from kx.core.identity import recipient_hash
+from kx.core.money import plain
+from kx.core.units import per_words, quantity_words
 
 # #229 (16 Dec): the line the first reply of a conversation gets when it does not say it is the AI assistant
 # (AgentService's default company name; the app passes the real one)
@@ -137,6 +143,34 @@ def tool_call(name: str, args: dict[str, Any] | None = None, call_id: str | None
     )
 
 
+def order_of(quote: QuoteView, *, needed_by: date | None = None, city: str | None = None) -> OrderView:
+    """28 Dec (fix.md 28): the order as quoted, everything known, nothing shown to the buyer yet."""
+    lines = tuple(
+        OrderLineView(
+            description=ln.description,
+            quantity=ln.quantity,
+            unit=ln.unit,
+            pieces_per_unit=ln.pieces_per_unit,
+            unit_price=ln.unit_price,
+            line_total=ln.line_total,
+            line_no=n,
+        )
+        for n, ln in enumerate(quote.lines, start=1)
+    )
+    return OrderView(
+        kind="final",
+        lines=lines,
+        currency=quote.currency,
+        subtotal=sum((ln.line_total for ln in quote.lines), Decimal(0)) + (quote.freight or 0),
+        freight=quote.freight,
+        needed_by=needed_by,
+        delivery_time=quote.delivery_time_text,
+        city=city,
+        incoterm=quote.incoterm,
+        complete=True,
+    )
+
+
 def make_deal(
     stage: DealStage = DealStage.NEW,
     *,
@@ -197,6 +231,9 @@ def make_deal(
         concessions_left=3,
         estimated_delivery=None,
         next_action_at=None,
+        order=None if quote is None else order_of(quote),
+        latest_offer=None if quote is None else quote.lines[0].unit_price,
+        latest_offer_quantity=None if quote is None else quote.lines[0].quantity,
     )
 
 
@@ -248,6 +285,72 @@ def _with_patch(lines: Sequence[RequirementView], patch: RequirementPatch) -> tu
     return (*lines, RequirementView(requirement_id=uuid.uuid4(), spec={}, **(blank | where | given)))
 
 
+def _line_words(line: OrderLineView) -> str:
+    return quantity_words(line.quantity or Decimal(0), line.pieces_per_unit, line.unit)
+
+
+def _new_quantities(order: OrderView, change: OrderChange) -> dict[int, Decimal]:
+    named = {c.line_no: c.quantity for c in change.lines}
+    if change.quantity is not None and not named:
+        named = {order.lines[0].line_no or 1: change.quantity}
+    return named
+
+
+def _changed_order(order: OrderView, change: OrderChange) -> tuple[OrderView, tuple[Changed, ...]]:
+    """The order with what the buyer changed, at the price of the line, as the CRM words it."""
+    said: list[Changed] = []
+    lines: list[OrderLineView] = []
+    named = _new_quantities(order, change)
+    for old in order.lines:
+        new, no = named.get(old.line_no or 1), old.line_no if len(order.lines) > 1 else None
+        line = old
+        if new is not None and new != old.quantity:
+            total = None if old.unit_price is None else old.unit_price * new
+            line = old.model_copy(update={"quantity": new, "line_total": total})
+            said.append(Changed(field="quantity", now=_line_words(line), was=_line_words(old), line_no=no))
+        lines.append(line)
+    update: dict[str, Any] = {"lines": tuple(lines)}
+    if change.needed_by is not None and change.needed_by != order.needed_by:
+        was = None if order.needed_by is None else long_date(order.needed_by)
+        day = long_date(change.needed_by)
+        said.append(Changed(field="delivery_date", now=day, was=was, day=change.needed_by))
+        update |= {"needed_by": change.needed_by, "delivery_time": f"by {day}", "from_buyer": True}
+    if change.city is not None and change.city != order.city:
+        said.append(Changed(field="delivery_place", now=change.city, was=order.city))
+        update |= {"city": change.city, "country": change.country or order.country}
+    if change.collect is not None and change.collect != order.collect:
+        now = "collection from our factory" if change.collect else "delivery"
+        said.append(Changed(field="collection", now=now))
+        update["collect"] = change.collect
+    totals = [ln.line_total for ln in lines]
+    known = [t for t in totals if t is not None]
+    update["subtotal"] = sum(known, order.freight or Decimal(0)) if len(known) == len(totals) else None
+    if said:
+        update |= {"state": "open", "asks": 0, "changes": tuple(said)}
+    return order.model_copy(update=update), tuple(said)
+
+
+_SAYS: Final[dict[str, str]] = {
+    "quantity": "",
+    "delivery_date": "delivery by ",
+    "delivery_place": "delivery to ",
+}
+
+
+def _in_words(changed: Sequence[Changed]) -> str:
+    return "; ".join(
+        f"{_SAYS.get(c.field, '')}{c.now}{f' instead of {c.was}' if c.was else ''}" for c in changed
+    )
+
+
+def _discussed(order: OrderView) -> str:
+    """What is discussed now, several lines with their numbers (as the CRM's `_in_lines`)."""
+    return "; ".join(
+        (f"{ln.line_no}. " if len(order.lines) > 1 else "") + f"{_line_words(ln)} of {ln.description}"
+        for ln in order.lines
+    )
+
+
 class FakeCrmGateway:
     """In-memory CrmGateway. `secret_unit_cost` exists only to prove nothing exposes it."""
 
@@ -257,6 +360,8 @@ class FakeCrmGateway:
         self.secret_unit_cost = Decimal("0.1234")  # never part of any DTO
         self.calls: list[tuple[str, Any]] = []
         self.asks: list[tuple[Decimal | None, Decimal | None]] = []  # (price, quantity) as the CRM got them
+        self.heard: list[str] = []  # 28 Dec: the buyer's own words, for the person who has to decide
+        self.answers: list[tuple[str | None, str | None]] = []  # a card's AI answer and the message before
         self.english: dict[int, str] = {}  # #323: the English saved per timeline line
         self.bases: list[str | None] = []  # D67: what each counter was tied to
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
@@ -275,7 +380,9 @@ class FakeCrmGateway:
         self.email_copy: QuoteEmailCopy = "on_approval"  # #148: what quote_by_email_too answers
         self.enquiries = BuyerEnquiries()  # #365: the list a Telegram link shows
         self.changes: list[OrderChange] = []  # #368: what the buyer wants changed on the quotation
-        self.change_results: list[OrderChangeResult] = []  # what the CRM answers, in order (default: ask)
+        # what the CRM answers, in order; by default it saves the change and the whole order is shown again
+        self.change_results: list[OrderChangeResult] = []
+        self.refuse: dict[str, str] = {}  # a method's name -> the RuleViolation reason it answers with
         self.follow_up: FollowUpOutcome = "scheduled"  # #378: what became of the buyer's reminder
 
     def for_visit(self, visit: uuid.UUID) -> FakeCrmGateway:
@@ -310,11 +417,19 @@ class FakeCrmGateway:
         if self.refuse_update is not None and _refused(self.refuse_update, patch):
             raise RuleViolation("refused by the CRM", reason=self.refuse_update)
         deal = await self.deal_context(deal_id)
-        saved = deal.model_copy(update={"requirements": _with_patch(deal.requirements, patch)})
+        await self._put(deal_id, requirements=_with_patch(deal.requirements, patch))
+
+    async def _put(self, deal_id: uuid.UUID, **update: Any) -> DealContext:
+        saved = (await self.deal_context(deal_id)).model_copy(update=update)
         if deal_id in self.others:
             self.others[deal_id] = saved
         else:
             self.deal = saved
+        return saved
+
+    def _may(self, method: str) -> None:
+        if (reason := self.refuse.get(method)) is not None:
+            raise RuleViolation("refused by the CRM", reason=reason)
 
     async def open_deal(
         self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
@@ -467,11 +582,20 @@ class FakeCrmGateway:
         channel: Channel,
         basis: str | None = None,
         *,
-        change_confirmed: bool = False,
+        words: str = "",
     ) -> CounterVerdict:
         self.calls.append(("evaluate_counter", ask_unit_price))
         self.asks.append((ask_unit_price, ask_quantity))
         self.bases.append(basis)
+        self.heard.append(words)
+        self._may("evaluate_counter")
+        deal = await self.deal_context(deal_id)
+        for reason, refused in (
+            ("order_locked", deal.agreement == "locked"),
+            ("revision_waiting", bool(deal.revision_waiting)),
+        ):
+            if refused:  # as the CRM, before anything is saved
+                raise RuleViolation("no price talk on this order now", reason=reason)
         verdict = (
             self.verdicts.pop(0)
             if self.verdicts
@@ -484,37 +608,76 @@ class FakeCrmGateway:
                 reason="open_request" if self.deal.open_request == "special_price" else "below_range",
             )
         )
-        if verdict.kind is CounterVerdictKind.NEEDS_MANAGER:  # as kx.crm does: an open request (D65)
-            self.deal = self.deal.model_copy(update={"open_request": "special_price"})
+        await self._after_verdict(deal_id, verdict, ask_unit_price, ask_quantity)
         return verdict
+
+    async def _after_verdict(
+        self, deal_id: uuid.UUID, v: CounterVerdict, ask: Decimal | None, quantity: Decimal | None
+    ) -> None:
+        """As kx.crm does: an open request for the manager (D65), or our price on the order."""
+        deal = await self.deal_context(deal_id)
+        order = deal.order
+        if v.kind is CounterVerdictKind.NEEDS_MANAGER:
+            waits: tuple[str, ...] = ()
+            if order is not None and order.lines and ask is not None:
+                line = order.lines[0].model_copy(update={"quantity": quantity or order.lines[0].quantity})
+                price = f"{v.currency} {plain(ask)} {per_words(line.pieces_per_unit, line.unit)}"
+                waits = (f"the price they asked for: {price} for {_line_words(line)}",)
+            if order is not None:
+                order = order.model_copy(update={"waiting": waits, "complete": False})
+            await self._put(deal_id, open_request="special_price", order=order)
+        elif v.offer_unit_price is not None and order is not None and order.lines:
+            main = order.lines[0]
+            count = v.quantity or quantity or main.quantity or Decimal(0)
+            line = main.model_copy(
+                update={
+                    "quantity": count,
+                    "unit_price": v.offer_unit_price,
+                    "line_total": v.offer_unit_price * count,
+                }
+            )
+            rest = order.lines[1:]
+            total = sum((ln.line_total or Decimal(0) for ln in (line, *rest)), order.freight or Decimal(0))
+            order = order.model_copy(
+                update={"lines": (line, *rest), "subtotal": total, "state": "open", "asks": 0}
+            )
+            await self._put(
+                deal_id, order=order, latest_offer=v.offer_unit_price, latest_offer_quantity=count
+            )
 
     async def change_order(
         self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
     ) -> OrderChangeResult:
-        """#368: as the CRM, a change that waits for the buyer's yes shows on the deal; a confirmed one is a
-        revised quotation waiting for approval."""
+        """28 Dec: as the CRM, a change is saved at once and the whole order is shown again for a clear yes;
+        an order they agreed to opens only for a clear request to change it."""
         self.calls.append(("change_order", change))
         self.changes.append(change)
-        named = [f"{change.quantity} units"] if change.quantity is not None else []
-        named += [f"{c.quantity} units of line {c.line_no}" for c in change.lines]
-        if change.needed_by is not None:
-            named.append(f"delivery by {change.needed_by.isoformat()}")
-        text = "; ".join(named) or self.deal.pending_change or ""
-        result = (
-            self.change_results.pop(0)
-            if self.change_results
-            else OrderChangeResult(kind="revision" if change.confirmed else "ask", text=text)
-        )
-        state = {
-            "pending_change": result.text if result.kind == "ask" else None,
-            "revision_waiting": result.text if result.kind == "revision" else self.deal.revision_waiting,
-        }
-        self.deal = self.deal.model_copy(update=state)
+        self.heard.append(buyer_words)
+        self._may("change_order")
+        deal = await self.deal_context(deal_id)
+        order = deal.order or OrderView(kind="final")
+        result = self.change_results.pop(0) if self.change_results else _judged(deal, order, change)
+        if result.kind in ("summary", "noted", "revision", "person"):
+            after = result.order or order
+            await self._put(
+                deal_id,
+                order=after,
+                agreement=None,
+                latest_offer=after.lines[0].unit_price if after.lines else None,
+                latest_offer_quantity=after.lines[0].quantity if after.lines else None,
+                revision_waiting=result.text if result.kind == "revision" else deal.revision_waiting,
+            )
         return result
 
-    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+    async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView | None:
+        """The order as quoted again; None when nothing was changed."""
         self.calls.append(("drop_change", None))
-        self.deal = self.deal.model_copy(update={"pending_change": None})
+        deal = await self.deal_context(deal_id)
+        if deal.order is None or not deal.order.changes or deal.latest_quote is None:
+            return None
+        order = order_of(deal.latest_quote)
+        await self._put(deal_id, order=order, agreement=None)
+        return order
 
     async def pause_ai(self, deal_id: uuid.UUID, reason: str, actor: AiRole) -> None:
         """D65: an open request on the deal; the AI is never turned off here (only an opt-out does that)."""
@@ -522,14 +685,36 @@ class FakeCrmGateway:
         kind = "special_price" if reason == "below_range" else "review"
         self.deal = self.deal.model_copy(update={"open_request": self.deal.open_request or kind})
 
-    async def realert(self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole) -> None:
+    async def realert(
+        self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole, *, words: str = ""
+    ) -> None:
         self.calls.append(("realert", why))
+        self.heard.append(words)
 
-    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+    async def read_back_terms(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView:
+        """28 Dec: what the summary says; only a yes to this one counts."""
         self.calls.append(("read_back_terms", None))
+        self._may("read_back_terms")
+        deal = await self.deal_context(deal_id)
+        order = deal.order
+        if order is None or not order.complete:
+            raise RuleViolation("our team decides something first", reason="order_not_ready")
+        if deal.agreement == "locked":
+            raise RuleViolation("the buyer agreed to this order already", reason="order_locked")
+        shown = order.model_copy(update={"state": "shown", "asks": order.asks + 1})
+        agreement = "to_confirm" if shown.kind == "final" else deal.agreement
+        await self._put(deal_id, order=shown, agreement=agreement)
+        return shown
 
     async def mark_agreed(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("mark_agreed", None))
+        self._may("mark_agreed")
+        deal = await self.deal_context(deal_id)
+        if deal.order is None or deal.order.state == "open":
+            raise RuleViolation("the buyer has not seen this order", reason="terms_not_read_back")
+        agreement = "locked" if deal.order.kind == "final" else deal.agreement
+        order = deal.order.model_copy(update={"state": "confirmed"})
+        await self._put(deal_id, order=order, agreement=agreement)
 
     async def schedule_follow_up(
         self, deal_id: uuid.UUID, due_at: datetime, reason: str, *, call: bool = False
@@ -578,8 +763,12 @@ class FakeCrmGateway:
         buyer_text: str,
         fields: tuple[ChangeField, ...],
         actor: AiRole,
+        *,
+        ai_answer: str | None = None,
+        chat_before: str | None = None,
     ) -> uuid.UUID:
         self.calls.append(("raise_change_request", (type, buyer_text, fields)))
+        self.answers.append((ai_answer, chat_before))
         return uuid.uuid7()
 
     async def set_cover_note(self, deal_id: uuid.UUID, note: str, actor: AiRole) -> None:
@@ -606,6 +795,19 @@ class FakeCrmGateway:
         self, deal_id: uuid.UUID, *, exact_words: str, live: bool, actor: AiRole
     ) -> None:
         self.calls.append(("flag_unclear_stop", {"words": exact_words, "live": live}))
+
+
+def _judged(deal: DealContext, order: OrderView, change: OrderChange) -> OrderChangeResult:
+    """What the CRM says to a change of the order the buyer has."""
+    if change.quantity is not None and not change.lines and len(order.lines) > 1:
+        return OrderChangeResult(kind="which_line", text=_discussed(order), reason="which_line")
+    after, changed = _changed_order(order, change)
+    if not changed:
+        return OrderChangeResult(kind="same", text=_discussed(order), order=order)
+    if deal.agreement == "locked" and not change.confirmed:
+        return OrderChangeResult(kind="locked", text=_discussed(order), reason="order_locked")
+    kind: Literal["summary", "noted"] = "summary" if after.complete else "noted"
+    return OrderChangeResult(kind=kind, text=_in_words(changed), changed=changed, order=after)
 
 
 class RecordingSender:

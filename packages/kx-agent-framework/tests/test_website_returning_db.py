@@ -62,7 +62,7 @@ class World:
 
 @pytest.fixture
 async def world(databases: Any) -> AsyncIterator[World]:
-    gateway = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    gateway = FakeCrmGateway(make_deal(DealStage.NEW))
     model = ScriptedChatModel(script=[GREETING, "Sure, the 8325 fits 1 kg. How many do you need?"])
     service = AgentService(
         databases=databases, gateway=gateway, models=ModelRouter.static(model), deal_summaries=False
