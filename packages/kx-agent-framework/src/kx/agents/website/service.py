@@ -181,6 +181,9 @@ NUDGES: Final[dict[str, dict[NudgeKind, str]]] = {
 
 @dataclass
 class WebsiteTurns:
+    """28 Dec (Hamthan, fix.md 3): everything the AI reads or says for a visit goes through `for_visit`: the
+    CRM as that website chat may see it (never a saved buyer's other enquiries, name or details)."""
+
     databases: Databases
     service: AgentService
     gateway: CrmGateway
@@ -206,6 +209,7 @@ class WebsiteTurns:
         if deal.stage in (DealStage.WON, DealStage.LOST):
             log.info("website.continue_refused", cause="continue_deal_closed", session=str(session_id))
             return False
+        await self.gateway.continue_visit(session_id, deal_id)  # 28 Dec: our own link to this very buyer
         async with self.databases.transaction(LogicalDb.AGENTS) as s:
             await TurnStore.open_conversation(
                 s,
@@ -289,7 +293,7 @@ class WebsiteTurns:
         if manifest is not None:  # layer 1: a product number moves the page before the agent starts (#379)
             for match in instant_actions(text, manifest, context):
                 await sink(match.action)
-        result = await self.service.handle_turn(
+        result = await self.service.for_visit(session_id).handle_turn(
             InboundTurn(
                 channel=channel,
                 text=text,
@@ -353,7 +357,7 @@ class WebsiteTurns:
         fails the turn: the assistant can still save them with its own tool."""
         reader = ContactReader(
             self.databases,
-            self.gateway,
+            self.gateway.for_visit(session_id),
             self.service.prompts,
             self.service.runner.models.for_tier(ModelTier.SMART),  # the stronger model, for a doubt only
             self.service.tracer.config("contact.verify", deal_ref=deal_id, channel=channel),
@@ -432,12 +436,13 @@ class WebsiteTurns:
         if not allowed or kind is None:
             return None
         deal_id = await self.current_deal(session_id)
-        deal = await self.gateway.deal_context(deal_id)
+        deal = await self.gateway.for_visit(session_id).deal_context(deal_id)
         if not deal.ai_enabled:
             return (
                 None  # #113 rule 4: the website is never silent; only an opt-out (or the AI off for all) is
             )
-        if kind == "contact" and (deal.contact.has_phone or deal.contact.has_email):
+        contact = deal.contact
+        if kind == "contact" and (contact.guest or contact.has_phone or contact.has_email):
             # WP-H2 (live website test, 15 Dec): "Need a hand with the enquiry? ... I will fill it in for you"
             # after the visitor had given everything in the chat and the quotation was on its way
             log.info("website.nudge_skipped", kind=kind, why="contact_known", session=str(session_id))
@@ -537,7 +542,7 @@ class WebsiteTurns:
         most useful detail still missing, written by the lead-qualification role, saved in the visit's thread
         (the chat goes on from it). None after an opt-out. WP-H7: when the form's email looks mistyped, that
         is the question (fixed text, no model call)."""
-        deal = await self.gateway.deal_context(deal_id)
+        deal = await self.gateway.for_visit(session_id).deal_context(deal_id)
         if not deal.ai_enabled:  # an opt-out: nothing from the assistant (WP-H7 review)
             return None
         if pending is not None:
@@ -549,7 +554,7 @@ class WebsiteTurns:
             await self._save_ai_line(session_id, deal_id, question, language, "confirm_contact")
             return question
         missing = ", ".join([*(f.replace("_", " ") for f in deal.missing_fields), *_OPTIONAL])
-        reply = await self.service.tell_buyer(
+        reply = await self.service.for_visit(session_id).tell_buyer(
             deal_id,
             AFTER_ENQUIRY.format(missing=missing),
             channel="web_chat",

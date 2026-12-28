@@ -104,6 +104,13 @@ class ContactView(_Frozen):
     phone_ref: str | None = None
     whatsapp_ref: str | None = None  # #380: their WhatsApp number, when it is another one than the phone
     confirmed: bool = False  # #179: the buyer confirmed the contact check (✓✓ in the CRM)
+    # 28 Dec (fix.md 3): a website chat on the enquiry of a buyer we know from elsewhere: `name` and the refs
+    # are only what was typed in this chat; the AI neither asks for contact details nor mentions the saved
+    # ones
+    guest: bool = False
+    # 28 Dec (fix.md 30): other records that turned out to be this buyer (a website visit, a first chat): what
+    # was said to them was said to the buyer. Never for a guest
+    records: tuple[uuid.UUID, ...] = ()
 
 
 # #322 (16 Dec): how the order reaches the buyer; quotes are EXW Ajman, freight is a separate line
@@ -213,7 +220,8 @@ class EnquiryView(_Frozen):
 
 class BuyerEnquiries(_Frozen):
     """#365: the enquiry the buyer is on, and up to five earlier ones (open or closed), the newest first.
-    `more`: earlier enquiries beyond those. Empty when no enquiry has a product yet."""
+    `more`: earlier enquiries beyond those. `latest` is empty while the enquiry they are on has no product yet
+    (28 Dec: another enquiry was shown in its place, with its price)."""
 
     latest: EnquiryView | None = None
     earlier: tuple[EnquiryView, ...] = ()
@@ -353,15 +361,20 @@ class ContactPatch(BaseModel):
         return v.strip() if v and valid_timezone(v.strip()) else None
 
 
+# what became of a phone or email the buyer typed (`ContactOutcome`)
+DetailState = Literal["saved", "registered", "kept", "none"]
+
+
 class ContactOutcome(_Frozen):
     """#175 / #181 / #188 / #297 (15-16 Dec): what became of the phone and email the buyer typed, never whose
     they are. `registered`: the detail belongs to another saved buyer (D-4: never copied onto this one);
-    `known_buyer`: the phone AND the email are one saved buyer's, so the conversation moved to that buyer.
-    When both details are other buyers', the deal's salesperson's WORK phone and email (#300, never a private
-    mobile) for the AI to give."""
+    `kept` (28 Dec, fix.md 26): the one we already had stays, and our team has the other one to check;
+    `known_buyer`: the conversation moved to that saved buyer (the same detail from their own Telegram
+    account). When both details are other buyers', the deal's salesperson's WORK phone and email (#300, never
+    a private mobile) for the AI to give."""
 
-    phone: Literal["saved", "registered", "none"] = "none"
-    email: Literal["saved", "registered", "none"] = "none"
+    phone: DetailState = "none"
+    email: DetailState = "none"
     name_kept: bool = False  # #380: they gave another name; the first one stays, the salesperson has a note
     known_buyer: bool = False
     salesperson_phone: str | None = None
@@ -369,6 +382,8 @@ class ContactOutcome(_Frozen):
 
 
 LinkOutcome = Literal["linked", "link_used"]
+# 28 Dec (fix.md 1): the buyer's answer to "have you ordered with us before?" on Telegram
+KnownAnswer = Literal["yes", "no"]
 
 
 class ChannelLink(_Frozen):
@@ -376,11 +391,16 @@ class ChannelLink(_Frozen):
 
     * `linked`: the chat joined the website buyer; the conversation continues on `deal_id`. On Telegram this
       is every phone that opens the link (26 Dec, Hamthan, #365; it replaces the 19 Dec rule of one account).
-    * `link_used` (WhatsApp only, 19 Dec): the website buyer already has another WhatsApp number, so nothing
-      joined and the new number goes on as its own buyer."""
+      `ask_known` (28 Dec): the Telegram account already belongs to a saved buyer and the visitor gave nothing
+      that proves they are that buyer: the bot asks "have you ordered with us before?" and joins nothing until
+      they say yes (`CrmGateway.answer_known`).
+    * `link_used`: nothing joined, and the chat or number goes on as its own buyer. The website buyer already
+      has another WhatsApp number (19 Dec), or the enquiry meanwhile belongs to a saved buyer and this account
+      is not theirs (28 Dec)."""
 
     deal_id: uuid.UUID | None = None
     outcome: LinkOutcome = "linked"
+    ask_known: bool = False
 
 
 # #179 (16 Dec): the details the contact check shows the buyer
@@ -535,7 +555,8 @@ class WebEnquiry(_Frozen):
 
 # ---------------- protocols implemented by packages, wired by the app -----------------------------
 # #148 (16 Dec): what became of a buyer's "send it by email too"
-QuoteEmailCopy = Literal["now", "on_approval", "already", "no_email", "unconfirmed"]
+# `team_checks` (28 Dec): a website chat on the enquiry of a buyer we know from elsewhere
+QuoteEmailCopy = Literal["now", "on_approval", "already", "no_email", "unconfirmed", "team_checks"]
 
 
 @runtime_checkable
@@ -545,6 +566,18 @@ class CrmGateway(Protocol):
     §8.1: `record_opt_out` may only ADD a stop (the AI may add a stop, never remove one); there is no method
     that lifts one. `flag_unclear_stop` pauses follow-ups and either lets the AI ask one question (`live`)
     or puts the message in front of the salesperson."""
+
+    def for_visit(self, visit: uuid.UUID) -> CrmGateway:
+        """28 Dec (Hamthan, fix.md 3): the same CRM as one website chat may see it. A phone or email typed
+        there, or a chat link somebody else opened, may show the enquiry belongs to a saved buyer: this chat
+        still sees only the enquiries it asked for, never that buyer's other ones, their name, details or
+        prices."""
+        ...
+
+    async def continue_visit(self, visit: uuid.UUID, deal_id: uuid.UUID) -> None:
+        """28 Dec: the visitor came to the website from the "continue the chat" link in our own message to the
+        buyer: this website visit may go on with that enquiry."""
+        ...
 
     async def resolve_deal(
         self,
@@ -580,8 +613,15 @@ class CrmGateway(Protocol):
         the conversation continues on the deal. 26 Dec (#365): every phone that opens the link joins."""
         ...
 
+    async def answer_known(self, deal_id: uuid.UUID, answer: KnownAnswer, actor: AiRole) -> bool:
+        """28 Dec (fix.md 1): the buyer answered "have you ordered with us before?" on Telegram
+        (`ChannelLink.ask_known`). Yes: their enquiry joins the saved buyer of that Telegram account (True).
+        No: they stay a separate buyer."""
+        ...
+
     async def buyer_enquiries(self, deal_id: uuid.UUID) -> BuyerEnquiries:
-        """#365: the buyer's own enquiries for the list sent when the Telegram link is opened."""
+        """#365: the buyer's own enquiries for the list sent when the Telegram link is opened. 28 Dec: the one
+        of the link, and up to five earlier ones; `latest` is empty while the link's has no product yet."""
         ...
 
     async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
@@ -730,7 +770,11 @@ class CrmGateway(Protocol):
         actor: AiRole,
         deletion_request: bool = False,  # #124: they asked for their data to be deleted (manager alerted)
         channel: str = "crm",  # where the buyer said it (whatsapp, telegram, email, web_chat, web_voice)
-    ) -> None: ...
+    ) -> bool:
+        """False (28 Dec): said in a website chat on a saved buyer's enquiry, which need not be that buyer's
+        own: nothing is stopped or deleted, and our team has the request."""
+        ...
+
     async def flag_unclear_stop(
         self, deal_id: uuid.UUID, *, exact_words: str, live: bool, actor: AiRole
     ) -> None: ...

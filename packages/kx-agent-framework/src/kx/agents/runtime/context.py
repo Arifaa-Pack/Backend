@@ -29,6 +29,7 @@ GuardKind = Literal[
 # (reply, allowed prices, run log) -> True when the reply states or implies a price not in the allowed list
 type PriceCheck = Callable[[str, Sequence[AllowedPrice], RunLog], Awaitable[bool]]
 GuardAction = Literal["blocked", "rewritten", "flagged"]
+LinkDetail = Literal["name", "contact"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,8 +121,10 @@ class RunLog:
     # the reply goes with that deal, so the buyer's thread follows it
     moved_to: uuid.UUID | None = None
     statuses: list[str] = field(default_factory=list)  # #313: the status lines already shown this turn
-    # 27 Dec: details are still missing for the Telegram link and the reply asks for them: no link this turn
-    link_held: bool = False
+    # 28 Dec (fix.md 25): the details we ask for before the Telegram link goes out ("name", "contact"): the
+    # system puts that one question under this reply, and no link this turn
+    link_held: tuple[LinkDetail, ...] = ()
+    link_question_sent: bool = False  # that question went out with this reply
     passed_on: bool = False  # #376: a card for our team was opened this turn, so a promise is a real one
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
     quote_requested: bool = False  # 27 Dec: the CRM has the quotation request of this turn
@@ -181,6 +184,11 @@ class AgentContext:
     # asked how the buyer wants to be reached
     asked_lately: tuple[str, ...] = ()
     asked_channel: bool = False
+    # 28 Dec (fix.md 25): what was missing each time we asked before the Telegram link, as the system noted it
+    link_asked: tuple[str, ...] = ()
+    # 28 Dec (fix.md 1): the link was opened from a Telegram account that belongs to a saved buyer: our one
+    # question is "Have you ordered with us before?"
+    ask_known: bool = False
     chat_so_far: str = ""  # 27 Dec: the last turns as plain lines, for the replies of the deal graph
 
     @property

@@ -11,8 +11,22 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, Exists, Select, Text, and_, cast, delete, exists, func, select, update
+from sqlalchemy import (
+    ColumnElement,
+    Exists,
+    Select,
+    Text,
+    and_,
+    cast,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from kx.core import events as ev
 from kx.core.contracts import DealStage
@@ -24,7 +38,7 @@ from kx.core.settings import RetentionSettings
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm._shared.settings import BusinessSettings
-from kx.crm._shared.telegram_chats import buyer_hashes
+from kx.crm._shared.telegram_chats import buyer_hashes, of_the_saved_buyer
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
@@ -103,9 +117,14 @@ def contact_hashes(c: Contact) -> tuple[str, ...]:
 
 
 async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str, now: datetime) -> None:
-    hashes = tuple(
-        sorted({*contact_hashes(contact), *await buyer_hashes(session, contact)})
-    )  # #365: all phones
+    """The buyer's personal data goes, with that of the website visits shown under them (28 Dec: they repeat
+    the buyer's phone or email)."""
+    for visit in await deal_svc.shown_with(session, contact):
+        if deal_svc.buyer_id_of(visit) == contact.id:
+            await anonymise_contact(session, visit, reason, now)
+    # #365: all phones; never the saved buyer's address that a visitor only typed (28 Dec)
+    theirs = {*contact_hashes(contact), *await buyer_hashes(session, contact)}
+    hashes = tuple(sorted(theirs - await of_the_saved_buyer(session, contact)))
     await session.execute(delete(ContactTelegramChat).where(ContactTelegramChat.contact_id == contact.id))
     for attr in IDENTIFYING:
         setattr(contact, attr, None)
@@ -210,7 +229,7 @@ async def erase_files(session: AsyncSession, deps: CrmDeps, contact: Contact, no
     from storage, and the payment references and notes are cleared. Deals, quotes and orders keep only their
     numbers and amounts, with no personal data. Returns how many files were removed (a file that cannot be
     removed now is logged; its key is cleared either way)."""
-    deals = select(Deal.id).where(Deal.primary_contact_id == contact.id)
+    deals = select(Deal.id).where(deal_svc.deals_of(contact.id))
     versions = list(
         (
             await session.execute(
@@ -225,9 +244,7 @@ async def erase_files(session: AsyncSession, deps: CrmDeps, contact: Contact, no
         await session.execute(
             select(AuditEvent.after).where(
                 AuditEvent.action == "deal.requirement_summary",
-                AuditEvent.entity_id.in_(
-                    select(cast(Deal.id, Text)).where(Deal.primary_contact_id == contact.id)
-                ),
+                AuditEvent.entity_id.in_(select(cast(Deal.id, Text)).where(deal_svc.deals_of(contact.id))),
             )
         )
     ).scalars()
@@ -265,7 +282,14 @@ def _live_contacts() -> Select[Contact]:
 
 
 def _has_deal(*conds: ColumnElement[bool]) -> Exists:
-    return exists().where(Deal.primary_contact_id == Contact.id, *conds)
+    """A deal of the buyer, or of a website visit shown under them (28 Dec): such a visit keeps them alive."""
+    return exists().where(_theirs(), *conds)
+
+
+def _theirs() -> ColumnElement[bool]:
+    visit = aliased(Contact)
+    shown = select(visit.id).where(visit.same_as_id == Contact.id, visit.same_as_why.in_(("typed", "joined")))
+    return or_(Deal.primary_contact_id == Contact.id, Deal.primary_contact_id.in_(shown.correlate(Contact)))
 
 
 async def run_retention(session: AsyncSession, deps: CrmDeps) -> dict[str, int]:
@@ -408,12 +432,7 @@ async def _won_customers(
 ) -> None:
     """3. won customers: last win older than 5 years and nothing open."""
     won_cut = now - timedelta(days=round(s.retention_won_customer_years * 365.25))
-    last_win = (
-        select(func.max(Deal.won_at))
-        .where(Deal.primary_contact_id == Contact.id)
-        .correlate(Contact)
-        .scalar_subquery()
-    )
+    last_win = select(func.max(Deal.won_at)).where(_theirs()).correlate(Contact).scalar_subquery()
     won = (
         _live_contacts()
         .where(and_(last_win.is_not(None), last_win < won_cut), ~_has_deal(Deal.stage.in_(open_stages)))

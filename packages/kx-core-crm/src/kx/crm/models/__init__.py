@@ -26,6 +26,7 @@ from kx.crm.models.customers import (
     Contact,
     ContactExpiredDetail,
     ContactTelegramChat,
+    DealVisit,
 )
 from kx.crm.models.deals import ChannelTakeover, Deal, DealRequirement, StageHistory, Task, TimelineEvent
 from kx.crm.models.fulfilment import (
@@ -81,6 +82,7 @@ __all__ = [
     "ContactTelegramChat",
     "Deal",
     "DealRequirement",
+    "DealVisit",
     "DeliveryEstimateRow",
     "ErpCost",
     "ErpLinkRule",

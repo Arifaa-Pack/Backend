@@ -14,6 +14,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
+from kx.agents.router.service import GraphName, Route
 from kx.agents.runtime.contact_check import CheckAnswer, check_message, history_line, shown_in
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.service import AgentService
@@ -86,15 +87,21 @@ async def test_no_check_on_a_call_with_a_detail_in_doubt_after_a_hand_over_or_on
 ) -> None:
     svc, ctx, gw = _service(channel="web_voice" if case == "call" else "web_chat")
     gw.check = ContactCheckView(details=DETAILS)
-    if case == "in_doubt":
-        ctx.confirm_question = "Just to confirm, is ahmed@gmial.com your email?"
     if case == "handed_over":
         ctx.log.handoff = True
     if case == "confirmed":
         ctx.deal = ctx.deal.model_copy(
             update={"contact": ctx.deal.contact.model_copy(update={"confirmed": True})}
         )
-    assert await svc._with_contact_check(ctx, "Thanks!") == ("Thanks!", None)
+    if case == "in_doubt":  # another question of ours is the reply's one question
+        ctx.confirm_question = "Just to confirm, is ahmed@gmial.com your email?"
+        rt = Route("reply", GraphName.CONVERSATION, AiRole.CONTACT_CAPTURE, "test")
+        shown = await svc._finished(
+            ctx, rt, "my mail", "Thanks!", [AIMessage("Hi, I'm Zara, the AI assistant!")]
+        )
+        assert shown == (f"Thanks! {ctx.confirm_question}", None)
+    else:
+        assert await svc._with_contact_check(ctx, "Thanks!") == ("Thanks!", None)
     assert not [c for c in gw.calls if c[0] == "contact_check"]
 
 

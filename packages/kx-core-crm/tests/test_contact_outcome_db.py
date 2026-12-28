@@ -8,6 +8,7 @@ name typed by a saved buyer.
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import SALES_ID, assign, ensure_seed, new_phone
@@ -18,6 +19,8 @@ from kx.core.db import Databases
 from kx.core.identity import recipient_hash
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
+from kx.crm.deals import identity
+from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 
@@ -38,41 +41,37 @@ async def visitor(gw: CrmGatewayImpl) -> uuid.UUID:
     return await gw.resolve_deal("web_chat", None, uuid.uuid4())
 
 
-async def test_one_matching_detail_is_enough_and_the_quote_goes_where_it_matched(
+async def test_the_visitor_who_types_a_saved_phone_hears_nothing_of_that_buyer(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """26 Dec (Hamthan, #366): the phone alone recognises the returning buyer. Another email typed with it is
-    not put on their record (whoever knows a phone could redirect the quotation): the salesperson reads a
-    note, and the quotation goes to the phone that matched."""
+    """28 Dec (Hamthan; replaces #366): the details are saved on the visitor's own record as for anybody else, so
+    the AI has nothing to say about them; the saved buyer's record and the chat's own view stay apart."""
     gw = CrmGatewayImpl(databases, deps)
     phone, email = await saved_buyer(gw, "Ahmed")
     deal = await visitor(gw)
     new_email = f"{uuid.uuid4().hex[:8]}@other.ae"
     out = await gw.set_contact(deal, ContactPatch(phone=phone, email=new_email), ROLE)
-    assert (out.phone, out.email, out.known_buyer) == ("saved", "registered", True)
+    assert (out.phone, out.email, out.known_buyer) == ("saved", "saved", False)
+    contact = await _contact_of(databases, deal)
+    assert (contact.full_name, contact.phone_e164, contact.email) == (None, phone, new_email)
     async with databases.transaction(CRM) as s:
-        d = await s.get(m.Deal, deal)
-        assert d is not None
-        ahmed = await s.get(m.Contact, d.primary_contact_id)
-        assert ahmed is not None
-        assert (ahmed.full_name, ahmed.email, ahmed.preferred_channel) == ("Ahmed", email, "whatsapp")
-        notes = await s.scalars(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == deal))
-        assert any("typed another email in this chat" in n for n in notes if n)
+        ahmed = await s.get(m.Contact, contact.same_as_id)
+        assert ahmed is not None and (ahmed.full_name, ahmed.email) == ("Ahmed", email)
+    assert (await gw.deal_context(deal)).contact.name is None
 
 
-async def test_a_recognised_visitor_never_reads_a_saved_detail_they_did_not_type(
+async def test_the_contact_check_shows_only_what_the_visitor_typed(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """#366: whoever knows a buyer's phone is recognised, but the contact check never shows that buyer's
-    email or name to them; typed by the visitor themselves, it may be shown."""
     gw = CrmGatewayImpl(databases, deps)
     phone, email = await saved_buyer(gw, "Ahmed")
     deal = await visitor(gw)
     await gw.update_requirement(deal, RequirementPatch(product_text="foil", delivery_country="AE"), ROLE)
     await gw.set_contact(deal, ContactPatch(phone=phone), ROLE)
-    assert dict((await gw.contact_check(deal, ROLE)).details).keys() == {"phone", "country"}
-    await gw.set_contact(deal, ContactPatch(email=email), ROLE)
-    assert dict((await gw.contact_check(deal, ROLE)).details) == {"email": email}
+    assert (await gw.contact_check(deal, ROLE)).details == ()  # no name yet, and none of theirs is used
+    await gw.set_contact(deal, ContactPatch(name="Ravi", email=email), ROLE)
+    shown = dict((await gw.contact_check(deal, ROLE)).details)
+    assert shown == {"name": "Ravi", "email": email, "phone": phone, "country": "AE"}
 
 
 async def test_both_details_of_two_other_buyers_give_the_salespersons_work_contact(
@@ -92,25 +91,40 @@ async def test_both_details_of_two_other_buyers_give_the_salespersons_work_conta
     assert (out.salesperson_phone, out.salesperson_email) == (sara.phone_e164, sara.email)  # #300
 
 
-async def test_a_saved_buyer_keeps_their_record_and_a_new_name_is_a_note(
-    databases: Databases, deps: CrmDeps
-) -> None:
+async def test_a_saved_detail_is_never_replaced_from_a_chat(databases: Databases, deps: CrmDeps) -> None:
+    """28 Dec (fix.md 26): Eddie's email replaced Sophina's saved one. A saved phone or email stays; the other
+    one is a note, once, and the AI hears that our team has it to check (#241: the saved name stays too)."""
     gw = CrmGatewayImpl(databases, deps)
-    phone, email = await saved_buyer(gw, "Ismail")
-    deal = await visitor(gw)
-    out = await gw.set_contact(deal, ContactPatch(name="Mufaiz", phone=phone, email=email), ROLE)
-    assert out.known_buyer
-    ctx = await gw.deal_context(deal)
-    assert ctx.contact.name == "Ismail"  # #241: the saved buyer stays
+    phone, email = await saved_buyer(gw, "Sophina")
+    deal = await gw.resolve_deal("whatsapp", phone, None)
+    async with databases.transaction(CRM) as s:  # she gave it last month
+        sophina = await deals.contact_of(s, await deals.get_deal(s, deal))
+        sophina.contact_check = None
+    for _ in range(2):  # the AI saves every detail together each time
+        out = await gw.set_contact(deal, ContactPatch(name="Eddie", email="eddie@example.com"), ROLE)
+        assert (out.email, out.name_kept, out.known_buyer) == ("kept", True, False)
+    contact = await _contact_of(databases, deal)
+    assert (contact.full_name, contact.email) == ("Sophina", email)
     async with databases.transaction(CRM) as s:
-        notes = list(
-            await s.scalars(
-                select(m.TimelineEvent.summary).where(
-                    m.TimelineEvent.contact_id == ctx.contact.contact_id, m.TimelineEvent.kind == "note"
-                )
-            )
-        )
-    assert any("Mufaiz" in n for n in notes)
+        rows = await s.scalars(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == deal))
+        notes = [n for n in rows if n and ("Eddie" in n or "eddie@example.com" in n)]
+    assert len(notes) == 2 and any("The saved one stays on record" in n for n in notes)
+
+
+async def test_a_detail_typed_in_the_same_chat_may_be_corrected(databases: Databases, deps: CrmDeps) -> None:
+    """ "Sorry, it ends in .ae": the buyer corrects what they typed a moment ago; the day after it is a saved
+    detail like any other."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal = await visitor(gw)
+    typo, right = f"{uuid.uuid4().hex[:8]}@buyer.com", f"{uuid.uuid4().hex[:8]}@buyer.ae"
+    await gw.set_contact(deal, ContactPatch(email=typo), ROLE)
+    assert (await gw.set_contact(deal, ContactPatch(email=right), ROLE)).email == "saved"
+    async with databases.transaction(CRM) as s:
+        contact = await deals.contact_of(s, await deals.get_deal(s, deal))
+        long_ago = (datetime.now(UTC) - identity.CORRECT_WITHIN - timedelta(minutes=1)).isoformat()
+        contact.contact_check = {**(contact.contact_check or {}), "typed": {"email": long_ago}}
+    assert (await gw.set_contact(deal, ContactPatch(email=typo), ROLE)).email == "kept"
+    assert (await _contact_of(databases, deal)).email == right
 
 
 async def test_the_wa_me_message_joins_the_number_to_the_website_buyer(
@@ -220,8 +234,8 @@ async def test_a_whatsapp_number_beside_the_phone_is_saved_with_no_consent(
 
 
 async def test_another_buyers_whatsapp_number_is_never_copied(databases: Databases, deps: CrmDeps) -> None:
-    """One match is enough (#366): the visitor is recognised by it, like by a phone; with a phone of a third
-    buyer beside it, nothing is linked and the salesperson has the note."""
+    """The WhatsApp number of one buyer and the phone of another: neither is saved on the visitor and nobody is
+    marked; the salesperson has the note."""
     gw = CrmGatewayImpl(databases, deps)
     whatsapp, phone = new_phone(), new_phone()
     for name, value in (("Huda", whatsapp), ("Omar", phone)):
@@ -231,3 +245,4 @@ async def test_another_buyers_whatsapp_number_is_never_copied(databases: Databas
     await gw.set_contact(visit, ContactPatch(phone=phone, whatsapp=whatsapp), ROLE)
     contact = await _contact_of(databases, visit)
     assert (contact.phone_e164, contact.whatsapp_e164, contact.full_name) == (None, None, None)
+    assert contact.same_as_id is None

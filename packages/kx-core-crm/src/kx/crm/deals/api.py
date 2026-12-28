@@ -22,6 +22,7 @@ if TYPE_CHECKING:
         email_trusted,
         expired_details,
         is_confirmed,
+        saved_buyer_ref,
     )
     from kx.crm.deals.reach import stopped_channels
     from kx.crm.deals.reminder_task import reminder_by_hand
@@ -46,11 +47,23 @@ if TYPE_CHECKING:
         taken_over,
     )
     from kx.crm.deals.views import deal_detail, visible_to
+    from kx.crm.deals.visitors import (
+        buyer_id_of,
+        buyer_of_deal,
+        deals_of,
+        not_the_same,
+        only_repeats,
+        same_buyer,
+        shown_with,
+        typed_detail_of,
+    )
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "BUYER_CHANNELS": "kx.crm.deals.takeover",
     "ask_email_again": "kx.crm.deals.identity",
+    "buyer_id_of": "kx.crm.deals.visitors",
+    "buyer_of_deal": "kx.crm.deals.visitors",
     "buyers_by_deal": "kx.crm.deals.identity",
     "add_note": "kx.crm.deals.service",
     "channel_state": "kx.crm.deals.takeover",
@@ -58,6 +71,7 @@ _EXPORTS: dict[str, str] = {
     "close_open_requests": "kx.crm.deals.takeover",
     "contact_of": "kx.crm.deals.service",
     "deal_detail": "kx.crm.deals.views",
+    "deals_of": "kx.crm.deals.visitors",
     "edit_identity": "kx.crm.deals.identity",
     "email_trusted": "kx.crm.deals.identity",
     "expired_details": "kx.crm.deals.identity",
@@ -65,7 +79,9 @@ _EXPORTS: dict[str, str] = {
     "hand_over": "kx.crm.deals.service",
     "is_confirmed": "kx.crm.deals.identity",
     "move_stage": "kx.crm.deals.service",
+    "not_the_same": "kx.crm.deals.visitors",
     "only_a_visit": "kx.crm.deals.service",
+    "only_repeats": "kx.crm.deals.visitors",
     "on_quote_sent": "kx.crm.deals.followups",
     "open_request": "kx.crm.deals.takeover",
     "pause": "kx.crm.deals.followups",
@@ -74,12 +90,16 @@ _EXPORTS: dict[str, str] = {
     "restart_if_waiting": "kx.crm.deals.followups",
     "patch_requirement": "kx.crm.deals.service",
     "requirements_of": "kx.crm.deals.service",
+    "same_buyer": "kx.crm.deals.visitors",
+    "saved_buyer_ref": "kx.crm.deals.identity",
     "set_next_action": "kx.crm.deals.service",
+    "shown_with": "kx.crm.deals.visitors",
     "take_quoted_quantity": "kx.crm.deals.service",
     "stop_followups": "kx.crm.deals.followups",
     "stopped_channels": "kx.crm.deals.reach",
     "take_over": "kx.crm.deals.takeover",
     "taken_over": "kx.crm.deals.takeover",
+    "typed_detail_of": "kx.crm.deals.visitors",
     "visible_to": "kx.crm.deals.views",
 }
 
@@ -87,12 +107,15 @@ __all__ = [
     "BUYER_CHANNELS",
     "add_note",
     "ask_email_again",
+    "buyer_id_of",
+    "buyer_of_deal",
     "buyers_by_deal",
     "channel_state",
     "claim_details",
     "close_open_requests",
     "contact_of",
     "deal_detail",
+    "deals_of",
     "edit_identity",
     "email_trusted",
     "expired_details",
@@ -100,7 +123,9 @@ __all__ = [
     "hand_over",
     "is_confirmed",
     "move_stage",
+    "not_the_same",
     "on_quote_sent",
+    "only_repeats",
     "open_request",
     "patch_requirement",
     "pause",
@@ -108,12 +133,16 @@ __all__ = [
     "reminder_by_hand",
     "requirements_of",
     "restart_if_waiting",
+    "same_buyer",
+    "saved_buyer_ref",
     "set_next_action",
+    "shown_with",
     "stop_followups",
     "stopped_channels",
     "take_over",
     "take_quoted_quantity",
     "taken_over",
+    "typed_detail_of",
     "visible_to",
 ]
 

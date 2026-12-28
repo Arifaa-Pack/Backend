@@ -159,11 +159,14 @@ async def _buyer_facts(session: AsyncSession, deal: Deal) -> BuyerFacts:
 
 
 async def _last_owner(session: AsyncSession, deal: Deal) -> User | None:
-    """§9.6: the salesperson of the contact's previous deal, if active."""
+    """§9.6: the salesperson of the contact's previous deal, if active. A visitor who typed a saved buyer's
+    phone or email goes to that buyer's salesperson, who sees the two together (28 Dec)."""
+    contact = await session.get(Contact, deal.primary_contact_id)
+    buyer = deal_svc.buyer_id_of(contact) if contact is not None else deal.primary_contact_id
     owner_id = await session.scalar(
         select(Deal.owner_user_id)
         .where(
-            Deal.primary_contact_id == deal.primary_contact_id,
+            deal_svc.deals_of(buyer),
             Deal.id != deal.id,
             Deal.owner_user_id.is_not(None),
         )

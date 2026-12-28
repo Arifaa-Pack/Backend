@@ -19,6 +19,17 @@ class _Out(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class SavedBuyerRef(_Out):
+    """28 Dec: the saved buyer a visitor's record points to. `why`: "typed" = they typed that buyer's phone or
+    email (staff read the enquiry under that buyer; it is no proof), "asked" = the link was opened from that
+    buyer's Telegram account and they have not answered whether they ordered before, "joined" = it is that
+    buyer."""
+
+    id: uuid.UUID
+    name: str | None
+    why: str
+
+
 class DealSummary(_Out):
     id: uuid.UUID
     number: str
@@ -45,6 +56,7 @@ class DealSummary(_Out):
     buyer_name: str | None = None
     buyer_confirmed: bool = False
     buyer_identified: bool = False
+    same_as: SavedBuyerRef | None = None  # 28 Dec: the saved buyer this visitor may be
     # #180 (17 Dec): what the deal is for: each line's product name, else the buyer's own words, in line order
     products: list[str] = Field(default_factory=list)
     # BE-11 (frontend, 19 Dec): the buyer's company and the current quotation's total (None before one)
@@ -113,10 +125,12 @@ class ContactOut(_Out):
     # #179 (16 Dec): the double tick: the buyer confirmed the details we hold now (and when they last did)
     confirmed: bool = False
     confirmed_at: datetime | None = None
+    same_as: SavedBuyerRef | None = None  # 28 Dec: the saved buyer this visitor may be
 
 
 class BuyerCard(_Out):
-    """#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115).
+    """#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115), also
+    those of a visitor who typed this buyer's phone or email (28 Dec: `same_as` on the deal says so).
     `identified` False: a website visitor we cannot reach yet ("Website visitor (not identified)")."""
 
     contact_id: uuid.UUID

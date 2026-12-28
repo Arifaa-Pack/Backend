@@ -1,16 +1,18 @@
 """26 Dec (Hamthan, #365): the message a phone gets when it opens the website's Telegram link.
 
-Up to five earlier enquiries, one line each, then the latest one in full: products, delivery, date and the
-quotation they were sent. The backend writes it from the CRM; the model writes no part of it, so no price or
-number can be wrong. The caller still runs it through the price guard."""
+Up to five earlier enquiries, one line each, then the enquiry of the link in full: products, delivery, date
+and the quotation they were sent. The backend writes it from the CRM; the model writes no part of it, so no
+price or number can be wrong. The caller still runs it through the price guard. 28 Dec (fix.md 2): "your
+latest enquiry" is only ever the one whose link was opened; without a product yet it is not listed, and the AI
+goes on with what was said on the website."""
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 from typing import Final
 
 from kx.core.contracts import AllowedPrice, BuyerEnquiries, DealStage, EnquiryView, QuoteView
+from kx.core.dates import full_date, long_date
 from kx.core.money import plain
 
 # every line of the list, English and Arabic (another language reads the English one, like every fixed line)
@@ -32,13 +34,41 @@ _WORDS: Final[dict[str, dict[str, str]]] = {
     "closed": {"en": "closed", "ar": "مغلق"},
 }
 _PRODUCTS_IN_LINE: Final = 3
-# what the AI is told in the same turn, so its own answer neither repeats the list nor asks for it
-ENQUIRY_LIST_SENT: Final = (
-    "The buyer just opened our Telegram link from the website. A message with their earlier enquiries and "
-    "the latest one in full went out right before your answer (it is your last message in the history): "
-    "never repeat it. Welcome them in one short line and ask one relevant question that moves the latest "
-    "enquiry on."
+# what the AI is told in the same turn: why the buyer is here, what they have just read, what comes next
+_OPENED: Final = (
+    "The buyer just opened our Telegram link from the website: this chat goes on with the conversation they "
+    "had there. "
 )
+_SAID_YES: Final = (
+    "The buyer just told us that they have ordered with us before, and this enquiry is on their record now. "
+)
+_LIST_SENT: Final = (
+    "A message with {what} went out right before your answer (it is your last message in the history): never "
+    "repeat it. "
+)
+_GO_ON: Final = "Welcome them in one short line and go on with this enquiry."
+_NO_PRODUCT_YET: Final = (
+    "This enquiry has no product on file yet: when they named one in the website chat, save it now with "
+    "update_requirement in their own words and go on with that product, never with one of an earlier "
+    "enquiry. Welcome them in one short line; never start again and never ask what they already told us."
+)
+SAID_NO: Final = (
+    "The buyer just told us that they have not ordered with us before: they are a new buyer. Welcome them in "
+    "one short line and go on with this enquiry."
+)
+
+
+def link_note(found: BuyerEnquiries, *, listed: bool, said_yes: bool = False) -> str:
+    """What the AI knows about the link its buyer opened, or about their yes to "have you ordered before?"
+    (then only the earlier enquiries were sent)."""
+    note = _SAID_YES if said_yes else _OPENED
+    if listed:
+        earlier, latest = bool(found.earlier), found.latest is not None and not said_yes
+        what = "their earlier enquiries" if earlier else "this enquiry in full"
+        if earlier and latest:
+            what += " and this one in full"
+        note += _LIST_SENT.format(what=what)
+    return note + (_GO_ON if found.latest is not None else _NO_PRODUCT_YET)
 
 
 def _w(key: str, language: str) -> str:
@@ -56,10 +86,6 @@ def _status(e: EnquiryView, language: str) -> str:
     return _w(key, language)
 
 
-def _day(day: date) -> str:
-    return f"{day.day} {day:%b %Y}"
-
-
 def _amount(value: Decimal, currency: str) -> str:
     return f"{currency} {Decimal(plain(value)):,f}"
 
@@ -69,7 +95,8 @@ def _one_line(position: int, e: EnquiryView, language: str) -> str:
     if len(e.products) > _PRODUCTS_IN_LINE:
         products += "; ..."
     total = f", {_amount(e.quote.total, e.quote.currency)}" if e.quote is not None else ""
-    return f"{position}. {e.number} ({_day(e.opened_on)}): {products} - {_status(e, language)}{total}"
+    opened = long_date(e.opened_on, language)
+    return f"{position}. {e.number} ({opened}): {products} - {_status(e, language)}{total}"
 
 
 def _quote_lines(quote: QuoteView, language: str) -> list[str]:
@@ -83,12 +110,13 @@ def _quote_lines(quote: QuoteView, language: str) -> list[str]:
 
 
 def _in_full(e: EnquiryView, language: str) -> list[str]:
-    lines = [_w("latest", language), f"{_w('reference', language)}: {e.number} ({_day(e.opened_on)})"]
+    opened = long_date(e.opened_on, language)
+    lines = [_w("latest", language), f"{_w('reference', language)}: {e.number} ({opened})"]
     lines += [f"{_w('products', language)}:", *(f"- {p}" for p in e.products)]
     if e.delivery:
         lines.append(f"{_w('delivery', language)}: {e.delivery}")
     if e.needed_by is not None:
-        lines.append(f"{_w('needed_by', language)}: {_day(e.needed_by)}")
+        lines.append(f"{_w('needed_by', language)}: {full_date(e.needed_by, language)}")
     if e.quote is not None:
         lines += _quote_lines(e.quote, language)
     return [*lines, f"{_w('status', language)}: {_status(e, language)}"]
@@ -96,8 +124,6 @@ def _in_full(e: EnquiryView, language: str) -> list[str]:
 
 def enquiry_list(found: BuyerEnquiries, language: str) -> str | None:
     """The whole message, or None when there is no enquiry with a product yet (the AI just greets)."""
-    if found.latest is None:
-        return None
     blocks: list[str] = []
     if found.earlier:
         lines = [_w("earlier", language)]
@@ -105,8 +131,9 @@ def enquiry_list(found: BuyerEnquiries, language: str) -> str | None:
         if found.more:
             lines.append(_w("more", language).format(count=found.more))
         blocks.append("\n".join(lines))
-    blocks.append("\n".join(_in_full(found.latest, language)))
-    return "\n\n".join(blocks)
+    if found.latest is not None:
+        blocks.append("\n".join(_in_full(found.latest, language)))
+    return "\n\n".join(blocks) or None
 
 
 def sent_prices(found: BuyerEnquiries) -> tuple[AllowedPrice, ...]:

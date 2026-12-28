@@ -514,7 +514,7 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
     async def save_contact(session_id: uuid.UUID, patch: ContactPatch) -> None:
         deal_id = await deal_of(session_id)
         try:  # #231: the CRM refuses a bad phone or email itself, with reason `invalid` and how to write it
-            await deps.gateway.set_contact(deal_id, patch, WEBSITE_ROLE)
+            await deps.gateway.for_visit(session_id).set_contact(deal_id, patch, WEBSITE_ROLE)
         except ValueError as exc:
             raise RuleViolation(_BAD_ADDRESS, reason="invalid", cause="contact_invalid") from exc
 

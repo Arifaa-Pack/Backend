@@ -227,6 +227,9 @@ FIXES: Final[dict[str, str]] = {
     "stop_confirm_read_failed": "the AI could not read the buyer's answer to 'do you want us to stop "
     "messaging you here?' (#302): nothing was stopped (only a clear yes stops); the buyer can say it again, "
     "or the salesperson records the stop from the deal; the llm.error lines give the vendor's reason",
+    "known_buyer_read_failed": "the AI could not read the buyer's answer to 'have you ordered with us "
+    "before?' (28 Dec, asked once on Telegram): the two stay separate buyers; when they are the same person, "
+    "a colleague joins them on the buyer's page; the llm.error lines give the vendor's reason",
     "contact_check_read_failed": "the AI could not read the buyer's answer to the contact check (#179): "
     "nothing was confirmed, so the deal shows no double tick; the buyer can confirm later, or the "
     "salesperson checks the details; the llm.error lines give the vendor's reason",
@@ -259,8 +262,14 @@ FIXES: Final[dict[str, str]] = {
     "quotation this buyer was sent (#365): it went out without amounts; compare the deal's sent quotation "
     "with kx.agents.runtime.enquiry_list",
     "whatsapp_link_used": "a website buyer who already has a WhatsApp number sent the wa.me message from "
-    "another number (19 Dec: one number per link): the new number goes on as its own buyer; if it really is "
-    "the same buyer, staff update the contact's WhatsApp number by hand",
+    "another number (19 Dec: one number per link), or the visitor gave another name and contact than the "
+    "saved buyer of that number (28 Dec): the number goes on as its own buyer; if it really is the same "
+    "buyer, staff join the two on the buyer's page",
+    "telegram_link_used": "a website chat's enquiry belongs to a saved buyer by now, and an account that is "
+    "not theirs opened its Telegram link (28 Dec): it goes on as its own buyer and sees nothing of the "
+    "enquiry; if it is the buyer's new phone, staff add it on the buyer's page",
+    "no_product": "a quantity, date or detail came without a product, on an enquiry that has none (28 Dec): "
+    "nothing was saved; find out which product it is for, then save both together",
     "site_map_empty": "the CMS has no published families or products, so the website assistant cannot move "
     "the page: load and publish the site content (`kx content import-site`, or data/load_data.ps1 on a test "
     "stack)",

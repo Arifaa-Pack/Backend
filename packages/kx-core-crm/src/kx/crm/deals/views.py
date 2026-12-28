@@ -15,22 +15,26 @@ from kx.core.auth import Principal, Role
 from kx.crm._shared.schemas import CompanyRef, ContactOut, DealDetail, DealSummary, RequirementOut
 from kx.crm.deals import identity, takeover
 from kx.crm.deals import service as deal_svc
-from kx.crm.models import Company, Deal, User
+from kx.crm.models import Company, Contact, Deal, User
 
 
 async def deal_detail(s: AsyncSession, deal: Deal) -> DealDetail:
     contact = await deal_svc.contact_of(s, deal)
     reqs = await deal_svc.requirements_of(s, deal.id)
     company = await s.get(Company, contact.company_id) if contact.company_id else None
+    saved = await s.get(Contact, contact.same_as_id) if contact.same_as_id is not None else None
+    same_as = identity.saved_buyer_ref(contact, saved)
     return DealDetail.model_validate(
         {
             **DealSummary.model_validate(deal).model_dump(),
             **identity.buyer_fields(contact),  # #180: the buyer first, with #179's double tick
+            "same_as": same_as,  # 28 Dec: the saved buyer this visitor may be
             # CRM-15 (§20 item 4 "buyer and company"): the company's name with the contact
             "contact": ContactOut.model_validate(contact).model_copy(
                 update={
                     "company": CompanyRef.model_validate(company) if company else None,
                     "confirmed": identity.is_confirmed(contact),
+                    "same_as": same_as,
                 }
             ),
             "requirements": [RequirementOut.model_validate(x) for x in reqs],

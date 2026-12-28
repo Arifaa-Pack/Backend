@@ -102,6 +102,15 @@ async def speakable(
     return guard.fallback if bad or disclosure else text
 
 
+def service_of_room(service: AgentService, room: str) -> AgentService:
+    """28 Dec (fix.md 3): a website call sees the CRM as its own visit may (`AgentService.for_visit`)."""
+    try:
+        visit = uuid.UUID(room.removeprefix("web-"))
+    except ValueError:  # not a website visit's room
+        return service
+    return service.for_visit(visit)
+
+
 async def voice_stop(service: AgentService, deal_id: uuid.UUID, text: str, language: str) -> str | None:
     """§8.1 step 10. None = an ordinary turn; "" = say nothing and listen; else the fixed line to speak.
     Only a clear "stop calling me" / "don't call me" records a stop, and only for calls (scope phone)."""
@@ -244,6 +253,7 @@ def make_livekit_entrypoint(
         def __init__(self, deal_id: uuid.UUID, language: str, room: str, bridge: VoiceBridge | None) -> None:
             super().__init__(instructions="Kairox sales assistant (replies come from the Kairox graphs).")
             self._deal_id, self._language, self._room = deal_id, language, room
+            self._service = service_of_room(service, room)
             self._bridge = bridge
 
         async def on_enter(self) -> None:
@@ -254,7 +264,7 @@ def make_livekit_entrypoint(
 
         async def llm_node(self, chat_ctx: Any, tools: Any, model_settings: Any) -> AsyncIterator[str]:
             text = chat_ctx.items[-1].text_content or ""
-            if (said := await voice_stop(service, self._deal_id, text, self._language)) is not None:
+            if (said := await voice_stop(self._service, self._deal_id, text, self._language)) is not None:
                 if said:  # "" = stay quiet and listen ("stop" means "wait", §8.1 step 10)
                     yield said
                 return
@@ -270,7 +280,7 @@ def make_livekit_entrypoint(
             return await self._bridge.answer(text), self._language
 
         async def _turn(self, text: str) -> tuple[str | None, str]:
-            result = await service.handle_turn(
+            result = await self._service.handle_turn(
                 InboundTurn(
                     channel="web_voice",
                     text=text,
@@ -284,14 +294,14 @@ def make_livekit_entrypoint(
             return result.reply, result.language
 
         async def _check(self, reply: str, language: str) -> str:
-            return await speakable(reply, service.gateway, self._deal_id, service.prompts, language)
+            return await speakable(reply, self._service.gateway, self._deal_id, service.prompts, language)
 
         async def _filler(self) -> str:
             """#314: "One moment, let me check the 8325 for you." (the product on the deal, when known)."""
             prompts = service.prompts
             try:
                 async with asyncio.timeout(0.4):
-                    deal = await service.gateway.deal_context(self._deal_id)
+                    deal = await self._service.gateway.deal_context(self._deal_id)
                 product = next((r.product_text or r.product_sku for r in deal.requirements), None)
             except Exception:  # the filler never waits for the database
                 product = None

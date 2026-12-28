@@ -36,7 +36,7 @@ from kx.core.auth import Role
 from kx.core.errors import Forbidden, NotFound, RuleViolation
 from kx.crm._shared.api_context import ApiContext, Manager, Staff
 from kx.crm._shared.api_context import MdOnly as Md
-from kx.crm.deals.api import only_a_visit, visible_to
+from kx.crm.deals.api import buyer_of_deal, only_a_visit, only_repeats, visible_to
 from kx.crm.models import (
     Approval,
     ChangeRequest,
@@ -488,13 +488,15 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         stmt: Select[*tuple[Any, ...]] = select(*(getattr(model, c) for c in columns))
         if entity in ("contacts", "companies"):
             stmt = stmt.where(model.anonymised_at.is_(None))  # §22 retention: anonymised records stay out
+        if entity == "contacts":  # 28 Dec: a visitor who only typed a saved buyer's detail is no second buyer
+            stmt = stmt.where(~only_repeats())
         if p.role is Role.SALES:  # §3: a salesperson exports only what they may see
             if entity == "orders":
                 stmt = visible_to(stmt.join(Deal, Deal.id == Order.deal_id), p)
             elif entity == "deals":
                 stmt = visible_to(stmt, p)
             elif entity == "contacts":
-                stmt = stmt.where(Contact.id.in_(visible_to(select(Deal.primary_contact_id), p)))
+                stmt = stmt.where(Contact.id.in_(visible_to(select(buyer_of_deal()).select_from(Deal), p)))
             elif entity == "companies":
                 stmt = stmt.where(Company.id.in_(visible_to(select(Deal.company_id), p)))
         rows = (await s.execute(stmt.limit(50_000))).tuples().all()

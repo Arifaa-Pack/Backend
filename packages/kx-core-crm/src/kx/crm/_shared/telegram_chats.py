@@ -83,6 +83,19 @@ async def move_telegram_chats(session: AsyncSession, stub: Contact, existing: Co
 
 async def buyer_hashes(session: AsyncSession, contact: Contact) -> tuple[str, ...]:
     """Every address hash of the buyer, all their Telegram phones included, so a stop for everything and an
-    erasure reach each of them."""
+    erasure reach each of them; never an address they only repeat (`of_the_saved_buyer`)."""
     others = [row.chat_hash for row in await other_telegram_chats(session, contact)]
-    return (*(contact.recipient_hashes or ()), *others)
+    not_theirs = await of_the_saved_buyer(session, contact)
+    return tuple(h for h in (*(contact.recipient_hashes or ()), *others) if h not in not_theirs)
+
+
+async def of_the_saved_buyer(session: AsyncSession, contact: Contact) -> frozenset[str]:
+    """28 Dec (fix.md 3): the addresses of the saved buyer this record points to. A visitor who typed them
+    proves nothing, so a stop or an erasure they ask for must never reach that buyer."""
+    if contact.same_as_id is None:
+        return frozenset()
+    saved = await session.get(Contact, contact.same_as_id)
+    if saved is None:
+        return frozenset()
+    chats = [row.chat_hash for row in await other_telegram_chats(session, saved)]
+    return frozenset((*(saved.recipient_hashes or ()), *chats))

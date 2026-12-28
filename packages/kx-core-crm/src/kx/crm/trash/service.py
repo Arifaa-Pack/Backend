@@ -66,7 +66,7 @@ async def delete(
     elif kind == "contact":
         open_deal = await session.scalar(
             select(Deal.id).where(
-                Deal.primary_contact_id == row.id,
+                deals.deals_of(row.id),
                 Deal.deleted_at.is_(None),
                 Deal.stage.in_([s.value for s in OPEN_STAGES]),
             )

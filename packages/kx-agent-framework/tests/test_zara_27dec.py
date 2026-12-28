@@ -2,8 +2,8 @@
 
 Her name and what she is, a sentence such as "our product information doesn't say" never reaches a buyer (the
 salesperson gets the question), "I've alerted our team" is only said when it is true, the Telegram link comes
-after the buyer's details (asked once, then given anyway), and the enquiry reference ID is told from our third
-reply on, once.
+after the buyer's name and a phone or email (28 Dec, fix.md 25: the system asks, once, and once more for the rest),
+and the enquiry reference ID is told from our third reply on, once.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from kx.agents.router.service import GraphName, Route
 from kx.agents.runtime.context import AgentContext, numbers_told
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.middleware import deal_facts
-from kx.agents.runtime.next_step import missing_for_link
+from kx.agents.runtime.next_step import ask_before_link, missing_for_link
 from kx.agents.runtime.service import AgentService
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.core.contracts import AiRole, DealContext, DealStage, RequirementView
@@ -156,10 +156,16 @@ async def test_our_team_was_alerted_is_only_said_when_it_is_true() -> None:
 
 
 # ------------------------------------------------------------------- the Telegram link
-async def _link(deal: DealContext, **args: Any) -> tuple[AgentContext, str]:
-    gw = FakeCrmGateway(deal)
-    ctx = _ctx(gw, channel_links=ChannelLinks("s" * 32, "@ArifaPackbot"))
-    model = ScriptedChatModel(script=[tool_call("offer_telegram_link", args), "Sure!"])
+LINKS = ChannelLinks("s" * 32, "@ArifaPackbot")
+NAME_AND_CONTACT = (
+    "May I have your name and a phone number or email first? Then our team knows who you are and nothing gets "
+    "lost when we move."
+)
+
+
+async def _link(deal: DealContext, **more: Any) -> tuple[AgentContext, str]:
+    ctx = _ctx(FakeCrmGateway(deal), channel_links=LINKS, **more)
+    model = ScriptedChatModel(script=[tool_call("offer_telegram_link", {}), "Sure!"])
     out = await build_conversation_agent(ModelSet(model)).ainvoke(
         {"messages": [HumanMessage("Can we continue on Telegram?")]}, context=ctx
     )
@@ -167,25 +173,65 @@ async def _link(deal: DealContext, **args: Any) -> tuple[AgentContext, str]:
     return ctx, told
 
 
-async def test_the_link_comes_after_the_details_which_are_asked_once() -> None:
+async def test_the_link_comes_after_the_name_and_a_contact_which_the_system_asks_for() -> None:
     ctx, told = await _link(_deal(name=None, phone=False))
-    assert "t.me/" not in told and "Still missing: their name, a phone number or email." in told
-    asks = "Happy to move to Telegram! Before I send the link, may I have your name and phone number?"
-    assert "t.me/" not in await _finished(ctx, "telegram please", asks)  # and no link is added to that reply
-    _, told = await _link(_deal(name=None, phone=False), already_asked=True)
+    assert "t.me/" not in told and "we still need their name and a phone number or an email" in told
+    assert ctx.log.link_held == ("name", "contact")
+    said = "Telegram it is! I'll share the link in a second. Which size do you need?"
+    assert await _finished(ctx, "telegram please", said) == f"Telegram it is! {NAME_AND_CONTACT}"
+    assert ctx.log.link_question_sent  # the system notes that it asked: the AI's word for it does not count
+    _, told = await _link(_deal(name=None, phone=False), link_asked=("name,contact",))
     assert "https://t.me/ArifaPackbot?start=" in told  # asked before: the buyer gets it whatever they said
     _, told = await _link(_deal())
-    assert "https://t.me/ArifaPackbot?start=" in told  # nothing is missing: at once
+    assert "https://t.me/ArifaPackbot?start=" in told and "their earlier ones" not in told  # fix.md 2
 
 
-def test_what_is_missing_before_the_link() -> None:
-    assert missing_for_link(_deal()) == []
-    assert missing_for_link(_deal(line=False, name=None, phone=False)) == [
-        "the product they are interested in",
-        "the quantity",
-        "their name",
-        "a phone number or email",
-    ]
+@pytest.mark.parametrize(
+    ("deal", "asked", "asks_for"),
+    [
+        (_deal(line=False), (), ()),  # the product and the quantity never hold it back
+        (_deal(name=None, phone=False), (), ("name", "contact")),
+        (_deal(phone=False), (), ("contact",)),
+        (_deal(phone=False), ("name,contact",), ("contact",)),  # only the name came: once more for the rest
+        (_deal(name=None, phone=False), ("name,contact",), ()),  # nothing came: never a block
+        (_deal(phone=False), ("contact",), ()),
+        (_deal(phone=False), ("name,contact", "contact"), ()),  # at most twice
+    ],
+)
+def test_what_is_asked_before_the_link(
+    deal: DealContext, asked: tuple[str, ...], asks_for: tuple[str, ...]
+) -> None:
+    assert ask_before_link(deal, asked) == asks_for
+
+
+def test_a_chat_on_a_saved_buyers_enquiry_is_never_asked_for_details() -> None:
+    deal = _deal(name=None, phone=False)
+    guest = deal.model_copy(update={"contact": deal.contact.model_copy(update={"guest": True})})
+    assert missing_for_link(guest) == ()
+    facts = deal_facts(_ctx(FakeCrmGateway(guest)))
+    assert (
+        "Never ask for a name, phone, email or company" in facts and "We already have the buyer" not in facts
+    )
+
+
+async def test_a_promised_link_waits_for_the_details_too() -> None:
+    """The model promised the link without calling the tool: the same question, and the promise goes."""
+    promise = "The 8325 is a great pick! Tap the link below and we go on in Telegram."
+    ctx = _ctx(FakeCrmGateway(_deal(phone=False)), channel_links=LINKS)
+    asked = "May I have a phone number or email too? Then our team can reach you if the chat gets lost."
+    assert await _finished(ctx, "telegram?", promise) == f"The 8325 is a great pick! {asked}"
+    ctx = _ctx(FakeCrmGateway(_deal()), channel_links=LINKS)
+    assert "https://t.me/ArifaPackbot?start=" in await _finished(ctx, "telegram?", promise)
+
+
+async def test_have_you_ordered_before_is_the_replys_one_question() -> None:
+    """28 Dec (fix.md 1): the system asks, in fixed words; the AI never says that the account is known."""
+    ctx = _ctx(FakeCrmGateway(_deal()), channel="telegram", ask_known=True)
+    assert "Never say or hint that this account" in deal_facts(ctx)
+    said = "Welcome to Telegram! \U0001f44b We go on with your 8325 containers. Where should they go?"
+    assert await _finished(ctx, "hello", said) == (
+        "Welcome to Telegram! \U0001f44b We go on with your 8325 containers. Have you ordered with us before?"
+    )
 
 
 # ------------------------------------------------------------------- the enquiry reference ID

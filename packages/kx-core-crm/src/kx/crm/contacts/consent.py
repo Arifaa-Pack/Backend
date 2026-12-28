@@ -239,8 +239,15 @@ async def record_opt_out(
         ),
     )
     if deletion_request:
+        typed = await deals.typed_detail_of(session, contact)
         erase_at = await _hide_for_deletion(session, deps, contact, actor)
         manager = await staff.manager_user(session)
+        also = (
+            f" They had typed the phone or email of {typed.full_name or 'a saved buyer'}, which proves "
+            "nothing: that buyer's own data is untouched. If it was them, delete it on their page."
+            if typed is not None
+            else ""
+        )
         await record(
             session,
             actor,
@@ -265,11 +272,53 @@ async def record_opt_out(
                     text=f"Deal {deal.number}: the buyer asked for their data to be deleted and confirmed "
                     f"it. Every channel is stopped; their data is hidden now and erased for good on "
                     f"{erase_at:%d %b %Y}. If this was a mistake, restore the buyer from Deleted items "
-                    "before then.",
+                    f"before then.{also}",
                     key=f"deletion-request:{contact.id}",
                 ),
             ),
         )
+
+
+async def check_with_buyer(
+    session: AsyncSession, deal: Deal, *, words: str, deletion_request: bool, actor: Actor
+) -> None:
+    """28 Dec (fix.md 3): a stop or a deletion asked in a website chat on a saved buyer's enquiry. Anyone may
+    have started that chat, so nothing is stopped or deleted: the salesperson and the manager check it with
+    the buyer first."""
+    owner = await staff.owner_of(session, deal)
+    manager = await staff.manager_user(session)
+    what = "their data to be deleted" if deletion_request else "us to stop contacting them"
+    why = (
+        "Nothing is stopped or deleted yet: that website chat need not be the buyer's own. Please check it "
+        "with the buyer on their own WhatsApp, email or Telegram first."
+    )
+    await record(
+        session,
+        actor,
+        "consent.request_to_check",
+        "deal",
+        deal.id,
+        after={"words": words[:500], "deletion": deletion_request},
+        timeline=Timeline(
+            "opt_out",
+            f'The website chat asked for {what}: "{words[:200]}". {why}',
+            deal.id,
+            deal.primary_contact_id,
+        ),
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "deal",
+            deal.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=tuple(
+                    {u.id: staff.staff_contact(u) for u in (owner, manager) if u is not None}.values()
+                ),
+                text=f"Deal {deal.number}: the website chat asked for {what}. {why}",
+                key=f"opt-out-to-check:{deal.id}:{'delete' if deletion_request else 'stop'}",
+            ),
+        ),
+    )
 
 
 ERASE_DAYS: Final = 30  # #303: a confirmed deletion request is erased for good after 30 days
@@ -280,16 +329,19 @@ async def _hide_for_deletion(
 ) -> datetime:
     """#303 (16 Dec, Hamthan): the buyer's data is hidden at once (the buyer and their deals, a soft delete
     the manager can restore for 30 days) and erased for good after 30 days by the nightly job, which reminds
-    the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays."""
+    the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays. The website
+    visits shown under the buyer hold their phone or email too, so they go with them (28 Dec)."""
     now = deps.now()
     erase_at = now + timedelta(days=ERASE_DAYS)
-    theirs = select(Deal).where(Deal.primary_contact_id == contact.id, Deal.deleted_at.is_(None))
+    theirs = select(Deal).where(deals.deals_of(contact.id), Deal.deleted_at.is_(None))
     for deal in (await session.execute(theirs)).scalars().all():
         await trash.soft_delete(session, "deal", deal, actor=actor, reason=trash.DELETION_REASON, now=now)
-    if contact.deleted_at is None:
-        await trash.soft_delete(
-            session, "contact", contact, actor=actor, reason=trash.DELETION_REASON, now=now
-        )
+    visits = [c for c in await deals.shown_with(session, contact) if deals.buyer_id_of(c) == contact.id]
+    for record_of_them in (contact, *visits):
+        if record_of_them.deleted_at is None:
+            await trash.soft_delete(
+                session, "contact", record_of_them, actor=actor, reason=trash.DELETION_REASON, now=now
+            )
     contact.erase_after, contact.erase_reminded_at = erase_at, None
     await session.flush()
     return erase_at

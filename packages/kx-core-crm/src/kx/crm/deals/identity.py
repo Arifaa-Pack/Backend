@@ -18,18 +18,21 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Collection, Mapping
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Final, Literal
 
 from sqlalchemy import ColumnElement, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from kx.core.causes import FIXES
 from kx.core.errors import Conflict
 from kx.core.logging import get_logger
 from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Timeline, record
+from kx.crm._shared.schemas import SavedBuyerRef
 from kx.crm._shared.telegram_chats import give_up_chat, telegram_of
+from kx.crm.deals import visitors
 from kx.crm.models import (
     Company,
     Contact,
@@ -74,31 +77,41 @@ def _state(contact: Contact) -> tuple[dict[str, str], dict[str, str]]:
     return dict(raw.get("shown") or {}), dict(raw.get("confirmed") or {})
 
 
-def _keep(contact: Contact, shown: dict[str, str], done: dict[str, str], hidden: Collection[str]) -> None:
-    state: dict[str, Any] = {"shown": shown, "confirmed": done}
-    contact.contact_check = {**state, "hidden": sorted(hidden)} if hidden else state
+def _keep(contact: Contact, shown: dict[str, str], done: dict[str, str]) -> None:
+    contact.contact_check = {**(contact.contact_check or {}), "shown": shown, "confirmed": done}
 
 
-def _hidden(contact: Contact) -> set[str]:
-    return set((contact.contact_check or {}).get("hidden") or ())
+# ---------------------------------------------------------------- a detail typed in a chat (28 Dec, fix.md
+# 26)
+CORRECT_WITHIN: Final = timedelta(hours=24)
 
 
-def recognised(contact: Contact, typed: Collection[str]) -> None:
-    """#366 (26 Dec): a visitor was recognised as this saved buyer by the details they typed (`typed`: name,
-    email or phone). One match is enough to go on with their enquiries, but the contact check in that chat
-    never shows a saved detail they did not type: whoever knows a buyer's phone must not read their email.
-    A detail typed later may be shown again. Phone AND email typed prove the buyer: nothing is hidden."""
-    shown, done = _state(contact)
-    given = set(typed)
-    hide = set() if {"phone", "email"} <= given else {*_hidden(contact), "name", "email", "phone"} - given
-    _keep(contact, shown, done, hide)
+def _stamps(contact: Contact, name: Literal["typed", "asked"]) -> dict[str, str]:
+    return dict((contact.contact_check or {}).get(name) or {})
 
 
-def typed_again(contact: Contact, typed: Collection[str]) -> None:
-    """The buyer typed a saved detail themselves: nothing to hide about it any more."""
-    if _hidden(contact) & set(typed):
-        shown, done = _state(contact)
-        _keep(contact, shown, done, _hidden(contact) - set(typed))
+def _stamp(contact: Contact, name: Literal["typed", "asked"], kinds: Collection[str], now: datetime) -> None:
+    at = {**_stamps(contact, name), **dict.fromkeys(kinds, now.isoformat())}
+    contact.contact_check = {**(contact.contact_check or {}), name: at}
+
+
+def typed_now(contact: Contact, kind: str, now: datetime) -> None:
+    """A chat stored this detail: the buyer may still correct it there ("sorry, it ends in .ae")."""
+    _stamp(contact, "typed", (kind,), now)
+
+
+def may_replace(contact: Contact, kind: str, held: str, now: datetime) -> bool:
+    """A phone or email on record is replaced from a chat only when a chat stored it within the last day, or
+    when the contact check just asked whether it is right and the buyer gives another one. Everything else is
+    for the team: before 28 Dec whoever wrote in a chat could redirect a saved buyer's quotations to another
+    address."""
+
+    def lately(name: Literal["typed", "asked"]) -> bool:
+        at = _stamps(contact, name).get(kind)
+        return at is not None and now - datetime.fromisoformat(at) <= CORRECT_WITHIN
+
+    _, done = _state(contact)
+    return lately("typed") or (lately("asked") and done.get(kind) != detail_hash(kind, held))
 
 
 def is_confirmed(contact: Contact) -> bool:
@@ -131,13 +144,12 @@ async def email_trusted(session: AsyncSession, contact: Contact) -> bool:
 
 def ask_email_again(contact: Contact) -> bool:
     """#406 (27 Dec): the buyer wants the quotation by email and never confirmed the address: the check may
-    show it once more. False when there is no address we may show (none, or a saved one they never typed:
-    whoever knows a buyer's phone must not read their email)."""
-    if not contact.email or "email" in _hidden(contact):
+    show it once more. False when there is none."""
+    if not contact.email:
         return False
     shown, done = _state(contact)
     shown.pop("email", None)
-    _keep(contact, shown, done, _hidden(contact))
+    _keep(contact, shown, done)
     return True
 
 
@@ -157,11 +169,10 @@ def to_check(contact: Contact, country: str | None, *, email_wanted: bool = Fals
     if not complete and not (email_wanted and "email" in details):
         return {}
     shown, done = _state(contact)
-    hidden = _hidden(contact)
     return {
         kind: value
         for kind, value in details.items()
-        if kind not in hidden and done.get(kind) != (h := detail_hash(kind, value)) and shown.get(kind) != h
+        if done.get(kind) != (h := detail_hash(kind, value)) and shown.get(kind) != h
     }
 
 
@@ -182,13 +193,15 @@ async def deal_country(session: AsyncSession, deal_id: uuid.UUID) -> str | None:
 
 async def contact_check(session: AsyncSession, deal: Deal, contact: Contact, actor: Actor) -> dict[str, str]:
     """#179: the details to show the buyer in this reply, in the order name, email, phone, country (empty:
-    nothing to check now). They count as shown from here, so the same details are never shown twice."""
+    nothing to check now). They count as shown from here, so the same details are never shown twice. `contact`
+    is the record the chat may read: on a website chat what was typed there, never a saved buyer's own."""
     show = to_check(contact, await deal_country(session, deal.id), email_wanted=deal.quote_also_email)
     if not show:
         return {}
     shown, done = _state(contact)
     shown.update({kind: detail_hash(kind, value) for kind, value in show.items()})
-    _keep(contact, shown, done, _hidden(contact))
+    _keep(contact, shown, done)
+    _stamp(contact, "asked", show, datetime.now(UTC))
     await session.flush()
     await record(session, actor, "contact.check_shown", "contact", contact.id, after={"kinds": sorted(show)})
     log.info("contact.check_shown", deal_ref=str(deal.id), kinds=",".join(sorted(show)))
@@ -211,7 +224,9 @@ async def confirm_contact(
     if not agreed and not wrong:
         return is_confirmed(contact)
     done.update(agreed)
-    _keep(contact, shown, done, _hidden(contact))
+    _keep(contact, shown, done)
+    if wrong:
+        _stamp(contact, "asked", wrong, datetime.now(UTC))  # the right one may still be on its way
     own = _details(contact, None)
     ticked = bool(own) and all(done.get(kind) == detail_hash(kind, value) for kind, value in own.items())
     contact.confirmed_at = now if ticked else None
@@ -310,19 +325,32 @@ async def buyers_by_deal(
     in its own list to name the buyer."""
     if not deal_ids:
         return {}
+    saved = aliased(Contact)
     rows = await session.execute(
-        select(Deal.id, Contact, Company.name)
+        select(Deal.id, Contact, Company.name, saved)
         .join(Contact, Contact.id == Deal.primary_contact_id)
         .outerjoin(Company, Company.id == func.coalesce(Deal.company_id, Contact.company_id))
+        .outerjoin(saved, saved.id == Contact.same_as_id)
         .where(Deal.id.in_(set(deal_ids)))
     )
-    return {deal_id: {**buyer_fields(c), "company_name": name} for deal_id, c, name in rows}
+    return {
+        deal_id: {**buyer_fields(c), "company_name": name, "same_as": saved_buyer_ref(c, buyer)}
+        for deal_id, c, name, buyer in rows
+    }
+
+
+def saved_buyer_ref(contact: Contact, buyer: Contact | None) -> SavedBuyerRef | None:
+    """28 Dec: the saved buyer this visitor may be, for the screens (None: a buyer of their own)."""
+    if buyer is None or contact.same_as_why is None:
+        return None
+    return SavedBuyerRef(id=buyer.id, name=buyer.full_name, why=contact.same_as_why)
 
 
 # ---------------------------------------------------------------- staff corrections (#216 / #297)
-async def owner_of(session: AsyncSession, kind: str, value: str) -> Contact | None:
-    """The buyer that holds this phone (or WhatsApp number), email or Telegram chat. A deleted buyer counts
-    (4 Dec soft delete): their row still holds the address, and the database allows it on one buyer only."""
+async def owner_of(session: AsyncSession, kind: str, value: str, *, editing: Contact) -> Contact | None:
+    """The other buyer that holds this phone (or WhatsApp number), email or Telegram chat. A deleted buyer
+    counts (4 Dec soft delete): their row still holds the address, and the database allows it on one buyer
+    only. A visitor staff see under the buyer they are editing is no other buyer (28 Dec)."""
     cond: ColumnElement[bool]
     if kind == "phone":
         cond = or_(Contact.phone_e164 == value, Contact.whatsapp_e164 == value)
@@ -330,8 +358,21 @@ async def owner_of(session: AsyncSession, kind: str, value: str) -> Contact | No
         cond = Contact.email == value
     else:
         cond = telegram_of(value)  # any of the buyer's phones (#365)
-    stmt = select(Contact).where(cond).order_by(Contact.created_at).limit(1)
-    return (await session.execute(stmt)).scalar_one_or_none()
+    stmt = (
+        select(Contact)
+        .where(cond, Contact.id != editing.id, func.coalesce(Contact.same_as_why, "") != "joined")
+        .order_by(visitors.only_repeats(), Contact.created_at)
+    )
+    rows = (await session.execute(stmt)).scalars()
+    return next((c for c in rows if visitors.buyer_id_of(c) != editing.id), None)
+
+
+async def _holds(session: AsyncSession, contact: Contact, kind: str, value: str) -> bool:
+    if kind == "telegram":  # any of the buyer's phones (#365)
+        return bool(
+            await session.scalar(select(exists().where(Contact.id == contact.id, telegram_of(value))))
+        )
+    return value in ((contact.phone_e164, contact.whatsapp_e164) if kind == "phone" else (contact.email,))
 
 
 async def _take_off(session: AsyncSession, contact: Contact, kind: str, value: str) -> None:
@@ -401,8 +442,8 @@ async def edit_identity(
         old: str | None = getattr(contact, _COLUMN[kind])
         if value == old:
             continue
-        other = await owner_of(session, kind, value) if value is not None else None
-        if other is not None and other.id != contact.id:
+        other = await owner_of(session, kind, value, editing=contact) if value is not None else None
+        if other is not None:
             log.info(
                 "contact.edit_refused",
                 kind=kind,
@@ -434,9 +475,9 @@ async def claim_details(
     moved: dict[str, Any] = {}
     for kind, raw in details.items():
         value = normalised(kind, raw)
-        other = await owner_of(session, kind, value)
-        if other is not None and other.id == contact.id:
+        if await _holds(session, contact, kind, value):
             continue
+        other = await owner_of(session, kind, value, editing=contact)
         if other is not None:
             await _take_off(session, other, kind, value)
             _expire(session, other, kind, value, note=note, by=actor, new_contact=contact)

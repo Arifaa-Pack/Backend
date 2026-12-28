@@ -19,13 +19,12 @@ from langchain_core.tools import BaseTool
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import buyer_zone, in_the_right_year
-from kx.agents.runtime.next_step import channel_chosen, missing_for_link, only_what_was_said, stored
+from kx.agents.runtime.next_step import ask_before_link, channel_chosen, only_what_was_said, stored
 from kx.agents.tools.choice import nothing_left, only_chosen
 from kx.agents.tools.enquiries import (
     SAY_FIGURES,
     keep_the_rest,
     line_words,
-    product_named,
     refusal,
     save_all,
     save_line,
@@ -66,6 +65,7 @@ _PRODUCT_DETAILS: Final = (
 _REQUIREMENT_TYPES: Final[frozenset[str]] = frozenset({"product", "spec", "quantity", "delivery"})
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 _NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
+_LINK_DETAIL_WORDS: Final = {"name": "their name", "contact": "a phone number or an email"}
 
 
 @tool
@@ -79,12 +79,11 @@ async def get_deal_context(runtime: Runtime) -> str:
         exclude={
             "deal_id": True,
             "number": True,
-            "contact": {"contact_id", "email_ref", "phone_ref", "whatsapp_ref"},
+            "contact": {"contact_id", "email_ref", "phone_ref", "whatsapp_ref", "guest", "records"},
         },
     )
-    if product_named(fresh):  # #367 / #374: there is no number to tell before a product is saved
-        data = {"enquiry_reference_id": fresh.number, **data}
-    return json.dumps(data, ensure_ascii=False)
+    # 28 Dec (fix.md 27): always with its number; when to say it (#367 / #374) is in the facts of the turn
+    return json.dumps({"enquiry_reference_id": fresh.number, **data}, ensure_ascii=False)
 
 
 def _dated(ctx: AgentContext, patch: RequirementPatch, words: str) -> RequirementPatch:
@@ -250,32 +249,30 @@ async def shipping_cartons(
 
 
 @tool
-async def offer_telegram_link(runtime: Runtime, already_asked: bool = False) -> str:
+async def offer_telegram_link(runtime: Runtime) -> str:
     """Website chat only: the buyer wants to continue on Telegram (or to get the quotation there). Gives a
-    link for the buyer to tap: it opens our Telegram bot and joins their Telegram to this conversation. The
-    product, quantity, name and a phone or email come first: the answer says what is missing. already_asked:
-    true when you asked the buyer for those details before in this conversation, whatever they answered."""
+    link for the buyer to tap: it opens our Telegram bot and joins their Telegram to this conversation. When
+    we still have to ask for their name or a phone or email first, the answer says so."""
     ctx = runtime.context
     url = ctx.channel_links.telegram_url(ctx.deal_id) if ctx.channel_links is not None else None
     if ctx.channel not in WEBSITE_CHANNELS or url is None:
         return "Telegram is not available here: offer WhatsApp or email instead."
-    # 27 Dec (Hamthan): the details before the link, asked once; a buyer who would rather not gets it anyway
-    if (missing := missing_for_link(ctx.deal)) and not already_asked:
-        ctx.log.link_held = True
+    # 28 Dec (Hamthan, fix.md 25): only who is moving to Telegram is asked for, never the product or the
+    # quantity, and the system asks: the AI said it had asked visitors nobody had asked
+    ctx.log.link_held = ask_before_link(await ctx.gateway.deal_context(ctx.deal_id), ctx.link_asked)
+    if ctx.log.link_held:
+        what = " and ".join(_LINK_DETAIL_WORDS[d] for d in ctx.log.link_held)
         return (
-            f"The link comes right after one question. Still missing: {', '.join(missing)}. Say yes to "
-            "Telegram, then ask for these in ONE friendly question, with the reason: so our team knows who "
-            "they are and nothing gets lost when the chat moves. Do not mention a link yet. When they "
-            "answer, also when they would rather not say, save what they gave and call offer_telegram_link "
-            "with already_asked true. If you asked for these before in this conversation, call it with "
-            "already_asked true now"
+            f"The link comes right after one question: we still need {what}. The system puts that question "
+            "under your reply. Say yes to Telegram in a few warm words; ask nothing and do not mention a "
+            "link. When they answer, also when they would rather not say, save what they gave with "
+            "set_contact and call offer_telegram_link again."
         )
-    ctx.log.link_held = False
     return (
         f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens our "
-        "Telegram, shows their enquiries there (this one and their earlier ones) and lets them carry on, and "
-        "that the link works for 24 hours. Add one short line that whoever opens the link can see these "
-        "enquiries, so share it only with people who may (26 Dec, #365). Never change the link."
+        "Telegram, that this enquiry goes on there and that the link works for 24 hours. Add one short line "
+        "that whoever opens the link can see this enquiry, so share it only with people who may (26 Dec, "
+        "#365). Never change the link."
     )
 
 
@@ -342,7 +339,7 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
         # onto this one): the visitor checks it once, then hears the fixed line, never whose it is
         log.info("tool.set_contact_registered", phone=outcome.phone, email=outcome.email)
         return registered
-    also = "".join(f" {line}" for line in (*_name_stays(contact, outcome), *unread))
+    also = "".join(f" {line}" for line in (*_name_stays(contact, outcome), *_with_our_team(outcome), *unread))
     if contact.phone is not None and now.phone_kind in ("landline", "invalid"):  # §8.2 step 1
         ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
         return (
@@ -369,6 +366,20 @@ def _name_stays(contact: ContactPatch, outcome: ContactOutcome) -> tuple[str, ..
     return (
         f"The name is not changed: the first one they gave stays on record and our salesperson has a note. "
         f"Call them {contact.name} in this chat; never ask which is right.",
+    )
+
+
+def _with_our_team(outcome: ContactOutcome) -> tuple[str, ...]:
+    """28 Dec (fix.md 26): the buyer gave another phone or email than the one we have. It is not written over
+    the first one in a chat: our salesperson has it and checks."""
+    kept = [kind for kind in ("phone", "email") if getattr(outcome, kind) == "kept"]
+    if not kept:
+        return ()
+    what = " and ".join("phone number" if kind == "phone" else "email" for kind in kept)
+    return (
+        f"The {what} they gave now is with our sales team, who will check it before anything goes there. Say "
+        "in a few words that our team has it; never say that something was replaced or changed, or what we "
+        "had before.",
     )
 
 
@@ -650,6 +661,9 @@ _EMAIL_COPY: Final[dict[str, str]] = {
     "no_email": "We have no email address for them yet: ask for it and save it with set_contact, then call "
     "quote_by_email_too again. Until then never promise an email copy.",
     # #406 (27 Dec, Hamthan): "email always gets the double confirmation, after that we send"
+    # 28 Dec (fix.md 3): a website chat on a saved buyer's enquiry never decides where their quotation goes
+    "team_checks": "Our sales team has the request and checks the address before anything goes there. Say so "
+    "in one short sentence; never promise when, and never say what we have on record.",
     "unconfirmed": "Not sent yet: a quotation goes only to an email address the buyer has confirmed. The "
     "address is shown to them under your reply, with the question whether it is right: do not ask it "
     "yourself and do not repeat the address. Say in one short sentence that the email goes out as soon as "

@@ -253,8 +253,9 @@ async def test_a_past_delivery_date_is_refused_for_everyone(
 async def test_every_enquiry_of_the_visit_goes_with_the_recognised_buyer(
     databases: Databases, seed: Seed, deps: CrmDeps, known_by: str
 ) -> None:
-    """27 Dec: a returning buyer named three products (#371: three enquiries) and then gave the phone we have.
-    Only the last enquiry moved to them; the two others stayed on an empty visitor nobody could reach."""
+    """27 Dec: a returning buyer named three products (#371: three enquiries) and then proved who they are. Only
+    the last enquiry moved to them; the two others stayed on an empty visitor nobody could reach. 28 Dec: the
+    proof is a message from the phone they typed, or their yes on Telegram; typing alone moves nothing."""
     gw, phone, chat = CrmGatewayImpl(databases, deps), new_phone(), str(uuid.uuid4().int)[:10]
     if known_by == "phone":
         old = await gw.resolve_deal("whatsapp", phone, None)
@@ -270,10 +271,14 @@ async def test_every_enquiry_of_the_visit_goes_with_the_recognised_buyer(
     ]
     if known_by == "phone":
         await gw.set_contact(first, ContactPatch(phone=phone), AI)
-    else:
         async with databases.transaction(CRM) as s:
-            deal = await deals.get_deal(s, first, lock=True)
-            await deals.link_telegram(s, deal, chat, Actor.system("telegram_link"))
+            assert (await deals.get_deal(s, first)).primary_contact_id != (
+                await deals.get_deal(s, old)
+            ).primary_contact_id
+        await gw.resolve_deal("whatsapp", phone, None, current=old)  # they write from it
+    else:
+        assert (await gw.link_telegram(first, chat, AI)).ask_known
+        assert await gw.answer_known(first, "yes", AI)
     async with databases.transaction(CRM) as s:
         buyer = (await deals.get_deal(s, old)).primary_contact_id
         assert {(await deals.get_deal(s, d)).primary_contact_id for d in (first, *others)} == {buyer}
@@ -281,6 +286,11 @@ async def test_every_enquiry_of_the_visit_goes_with_the_recognised_buyer(
     assert any("8389" in p for p in listed) and any("baking paper" in p for p in listed)
     number = (await gw.deal_context(others[0])).number
     assert await gw.other_deal(first, number) == others[0]  # the AI can go to it again
+    # the website chat goes on with its own three, and hears nothing of the buyer's older one
+    site = gw.for_visit(visitor)
+    seen = {o.products for o in (await site.deal_context(first)).other_open_deals}
+    assert len(seen) == 2 and not any("foil" in p.lower() for p in seen)
+    assert await gw.resolve_deal("web_chat", None, visitor, current=others[1]) == others[1]
 
 
 # ---------------------------------------------------------------- #367 enquiries without a product

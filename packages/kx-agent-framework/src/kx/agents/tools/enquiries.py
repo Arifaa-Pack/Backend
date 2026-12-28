@@ -70,6 +70,14 @@ def refusal(exc: RuleViolation) -> str | None:
                 "the buyer one short question"
             )
         return "not saved: ask the buyer which product this is for, then save it with its requirement_id"
+    if reason == "no_product":  # 28 Dec (fix.md 47): "Quantity: 200 pcs" with no product was saved
+        return (
+            "not saved: this enquiry has no product yet, so nobody would know what this is for. When the "
+            "buyer named the product earlier in this conversation, save both together now: "
+            "update_requirement with product_text in their own words and what they just said. When it is "
+            "about a product of another of their enquiries (other_open_deals), call switch_deal with its "
+            "number first. Otherwise ask one short question: which product is it for?"
+        )
     if reason == "other_deal":  # 4 Dec: the product already has its own deal
         return (
             f"not saved: this product is already on the buyer's enquiry {exc.extra.get('deal_number')}. "

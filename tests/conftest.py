@@ -19,6 +19,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 DDL = ROOT / "db" / "ddl"
 ADMIN_DSN = os.environ.get("KX_TEST_PG_DSN")
 DBS = ("crm", "automation", "agents", "cms")
+# parts of the suite run at the same time on one server, each with its own databases (test_crm_a, test_crm_b)
+SUFFIX = os.environ.get("KX_TEST_DB_SUFFIX", "")
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -36,7 +38,7 @@ def _dsn(db: str, *, driver: str = "") -> str:
     head = base.rsplit("/", 1)[0]
     if driver:
         head = head.replace("postgresql://", f"postgresql+{driver}://", 1)
-    return f"{head}/test_{db}" + (f"?{query}" if query else "")
+    return f"{head}/test_{db}{SUFFIX}" + (f"?{query}" if query else "")
 
 
 def migrate(dsns: dict[str, str], revision: str = "head") -> None:
@@ -64,13 +66,13 @@ def pg_databases() -> Iterator[dict[str, str]]:
     with psycopg.connect(ADMIN_DSN, autocommit=True) as admin:
         admin.execute(roles)
         for name in DBS:
-            admin.execute(f'DROP DATABASE IF EXISTS "test_{name}" WITH (FORCE)')
-            admin.execute(f'CREATE DATABASE "test_{name}"')
+            admin.execute(f'DROP DATABASE IF EXISTS "test_{name}{SUFFIX}" WITH (FORCE)')
+            admin.execute(f'CREATE DATABASE "test_{name}{SUFFIX}"')
     migrate({name: _dsn(name) for name in DBS})
     yield {name: _dsn(name, driver="asyncpg") for name in DBS}
     with psycopg.connect(ADMIN_DSN, autocommit=True) as admin:
         for name in DBS:
-            admin.execute(f'DROP DATABASE IF EXISTS "test_{name}" WITH (FORCE)')
+            admin.execute(f'DROP DATABASE IF EXISTS "test_{name}{SUFFIX}" WITH (FORCE)')
 
 
 @pytest.fixture

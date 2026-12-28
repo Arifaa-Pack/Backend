@@ -343,7 +343,7 @@ async def test_the_enquiry_list_is_kept_once_in_the_ais_history(databases: Any) 
     )
     thread = f"telegram:{uuid.uuid4()}"
     for _ in range(2):
-        await svc.keep_sent(deal.deal_id, "telegram", thread, "Your latest enquiry ...", "en")
+        await svc.keep_sent(deal, "telegram", thread, "Your latest enquiry ...")
     async with databases.transaction(AGENTS) as s:
         rows = (
             await s.execute(

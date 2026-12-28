@@ -67,7 +67,7 @@ class Phrase(StrEnum):
     TAKEOVER_FALLBACK = "takeover_fallback"  # D65 rule 3: taken-over channel, no staff reply in time
     ORDER_LOCKED = "order_locked"  # 19 Dec: the terms were confirmed twice; the order is the salesperson's
     ORDER_LOCKED_URGENT = "order_locked_urgent"  # 19 Dec (Q1): "... reach {name} on {phone}"
-    LINK_USED = "link_used"  # 19 Dec: a website WhatsApp link opened from a second number
+    LINK_USED = "link_used"  # 19 Dec: a website chat link opened from an account that is not the buyer's
     PAYMENT_TO_SALESPERSON = "payment_to_salesperson"  # #7: payment is the salesperson's, no promise
     # WP-H3 (15 Dec): the follow-up question after a fixed line, from what the deal still needs
     NEXT_PRODUCT = "next_product"
@@ -92,6 +92,13 @@ class Phrase(StrEnum):
     # #302 / #303 (16 Dec): the one question before a stop or a data deletion (only a yes stops)
     STOP_CONFIRM = "stop_confirm"
     DELETE_CONFIRM = "delete_confirm"
+    DELETION_WITH_TEAM = "deletion_with_team"  # 28 Dec: asked in a chat that need not be the buyer's own
+    KNOWN_BUYER = "known_buyer"  # 28 Dec: "Have you ordered with us before?", once, on Telegram
+    # 28 Dec: the question before the Telegram link; the system asks it, never the AI (it is the same each
+    # time)
+    LINK_DETAILS = "link_details"
+    LINK_DETAILS_CONTACT = "link_details_contact"
+    LINK_DETAILS_NAME = "link_details_name"
     # #314 (16 Dec): the short spoken filler when a voice answer takes over 1.5 s
     VOICE_FILLER = "voice_filler"
     VOICE_FILLER_PRODUCT = "voice_filler_product"  # {product}
@@ -419,6 +426,10 @@ _BASE_RULES: Final = (
     "or a discount on custom or printed items.\n"
     # ------------------------------------------------------------------------------ the requirement
     "\n# THE ENQUIRY\n"
+    # 28 Dec (fix.md 27, 47): "pizza boxes" was named, asked about three times and saved nowhere
+    "The moment the buyer names a product, save it with update_requirement in their own words, before you "
+    "ask for its size or quantity: the exact item can follow. A quantity or a date always belongs to a "
+    "product: when this enquiry has none yet, save both together. "
     "Before the first quotation, the product, specification, quantity and "
     "delivery date the buyer wants are the requirement: save them with update_requirement (needed_by for a "
     "date: work out the exact day from today's date in the facts, so 'within 3 weeks' is today plus 21 "
@@ -480,14 +491,18 @@ _BASE_RULES: Final = (
     "the quotation should go (WhatsApp, email or Telegram) and their number or email; company and city are "
     "optional. Ask for each detail at most once in a conversation, in a friendly way and with the reason it "
     "helps them, never pushing, and never for a detail the buyer has already given on any "
-    "channel or for the address of the channel you are on (never the WhatsApp number on WhatsApp). The "
-    "Telegram link comes last, once the product, the quantity, their name and a phone or email are known "
-    "(offer_telegram_link says what is still missing). The "
+    "channel or for the address of the channel you are on (never the WhatsApp number on WhatsApp). When "
+    "the buyer wants Telegram, call offer_telegram_link at once, whatever is still open about the product: "
+    "when their name or a phone or email is missing, the system asks for it under your reply. The "
     "buyer types their details here in the chat: never mention a contact card, a form or tick boxes, and "
     "never send them to another page to type them. On WhatsApp and Telegram, ask for a missing email only "
     "once, after the Requirement Summary was sent, with the reason: so we can also send documents by "
     "email. Read the buyer's choice of channel from their own words, with negation and context ('I don't "
     "use WhatsApp' does not choose WhatsApp), and save only a channel they chose. "
+    # 28 Dec (fix.md 47): "send me on Telegram" got a question about pizza boxes
+    "A message that only chooses or changes the channel ('send it to me on Telegram', 'email is better') "
+    "changes only that: save the channel, say in a few words that you write to them there, and ask nothing "
+    "about products. "
     "Never ask for or send a code, never say 'verify your identity' or 'for security', never offer a test "
     "call: the buyer's number is confirmed silently by the Requirement Summary you send. If the deal context "
     "shows the phone status not_reached while the buyer is still chatting on the website, say naturally that "
@@ -642,7 +657,7 @@ class DefaultPromptStore:
         self,
         prompts: Mapping[tuple[str, str], PromptTemplate] | None = None,
         phrases: Mapping[tuple[Phrase, str], str] | None = None,
-        version: str = "builtin-3",  # 27 Dec: Zara, her tone, suggestions, foil in kg, AED or USD
+        version: str = "builtin-4",  # 28 Dec: the fix list of the live test (products saved at once ...)
     ) -> None:
         self._prompts = dict(prompts or {})
         self._custom = dict(phrases or {})

@@ -99,8 +99,9 @@ async def restore(session: AsyncSession, kind: str, row: Any, *, actor: Actor) -
         "deleted_by": row.deleted_by,
         "reason": row.delete_reason,
     }
+    they_asked = kind == "contact" and row.delete_reason == DELETION_REASON
     row.deleted_at, row.deleted_by, row.delete_reason = None, None, None
-    if kind == "contact" and row.erase_after is not None:  # #303: a restored buyer is never erased
+    if they_asked or (kind == "contact" and row.erase_after is not None):  # #303: never erased then
         row.erase_after, row.erase_reminded_at = None, None
         hidden = select(Deal).where(
             Deal.primary_contact_id == row.id,
@@ -109,6 +110,13 @@ async def restore(session: AsyncSession, kind: str, row: Any, *, actor: Actor) -
         )
         for deal in (await session.execute(hidden)).scalars().all():
             await restore(session, "deal", deal, actor=actor)
+        visits = select(Contact).where(  # 28 Dec: the website visits hidden with them, and their enquiries
+            Contact.same_as_id == row.id,
+            Contact.deleted_at.is_not(None),
+            Contact.delete_reason == DELETION_REASON,
+        )
+        for visit in (await session.execute(visits)).scalars().all():
+            await restore(session, "contact", visit, actor=actor)
     await session.flush()
     deal_id = row.id if kind == "deal" else getattr(row, "deal_id", None)
     await record(

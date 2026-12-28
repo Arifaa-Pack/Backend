@@ -23,7 +23,7 @@ from kx.agents.memory.service import TurnStore
 from kx.agents.orm import SCHEMA
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
-from kx.agents.runtime.enquiry_list import ENQUIRY_LIST_SENT, enquiry_list, sent_prices, without_prices
+from kx.agents.runtime.enquiry_list import SAID_NO, enquiry_list, link_note, sent_prices, without_prices
 from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
@@ -32,7 +32,9 @@ from kx.core.contracts import (
     TRANSIENT_REFUSALS,
     AiRole,
     BuyerChannel,
+    BuyerEnquiries,
     ChannelLink,
+    DealContext,
     MessageSender,
     OutboundKind,
     OutboundRequest,
@@ -79,6 +81,7 @@ DECLINE_INSTRUCTION = (
     "quotation terms. End with one short follow-up question. Never offer a price, discount, delivery date or "
     "anything the team did not approve."
 )
+_CHANNEL_NAMES: Final[dict[str, str]] = {"whatsapp": "WhatsApp", "telegram": "Telegram"}
 EventHandler = Callable[[Event], Awaitable[None]]
 
 # #156 (decided 4 Dec, Hamthan): the manager's special price goes to the buyer straight away (no salesperson
@@ -251,30 +254,45 @@ class AgentHandlers:
     async def _link_notice(
         self, link: ChannelLink | None, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, text: str
     ) -> None:
-        """19 Dec (Hamthan): a buyer whose WhatsApp link opened a separate chat reads why, before the AI's
+        """19 Dec (Hamthan): a buyer whose website link opened a separate chat reads why, before the AI's
         answer, so nobody thinks the earlier conversation was lost (or that it is someone else's)."""
         if link is None or link.outcome == "linked":
             return
         language = reply_language(text, None)
-        line = self.service.prompts.phrase(Phrase.LINK_USED, language).format(channel="WhatsApp")
+        channel = _CHANNEL_NAMES.get(addr.channel, addr.channel)
+        line = self.service.prompts.phrase(Phrase.LINK_USED, language).format(channel=channel)
         await self._deliver(addr, deal_ref, f"link-notice:{event.event_id}")(line, language)
         log.info("agents.link_notice_sent", outcome=link.outcome, channel=addr.channel)
 
     async def _enquiry_list(
-        self, link: ChannelLink | None, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, thread_key: str
+        self,
+        addr: ReplyAddress,
+        deal_ref: uuid.UUID,
+        event: Event,
+        thread_key: str,
+        *,
+        said_yes: bool = False,
     ) -> tuple[str, ...]:
         """26 Dec (Hamthan, #365): the phone that opened the website's Telegram link gets the buyer's earlier
-        enquiries (up to five, one line each) and the latest one in full, before the AI's answer. The list is
-        written by the backend from the CRM, and its only amounts are of quotations this buyer was already
-        sent; the price guard checks them all the same, and without its yes the list goes out without any
-        amount. The AI is told it went out (the note returned), and its history keeps it."""
-        if link is None or link.outcome != "linked" or addr.channel != "telegram":
-            return ()
-        found = await self.service.gateway.buyer_enquiries(deal_ref)
-        language = (await self.service.gateway.deal_context(deal_ref)).contact.language or "en"
+        enquiries (up to five, one line each) and the one of the link in full, before the AI's answer. The
+        list is written by the backend from the CRM, and its only amounts are of quotations this buyer was
+        already sent; the price guard checks them all the same, and without its yes the list goes out without
+        any amount. The AI is told what went out (the note returned), and its history keeps it. 28 Dec (fix.md
+        1): when they have just said that they ordered before (`said_yes`), only the earlier ones: they have
+        read this one."""
+        gateway = self.service.gateway
+        found, deal = await gateway.buyer_enquiries(deal_ref), await gateway.deal_context(deal_ref)
+        shown = found.model_copy(update={"latest": None}) if said_yes else found
+        sent = await self._send_list(shown, deal, addr, event, thread_key)
+        return (link_note(found, listed=sent, said_yes=said_yes),)
+
+    async def _send_list(
+        self, found: BuyerEnquiries, deal: DealContext, addr: ReplyAddress, event: Event, thread_key: str
+    ) -> bool:
+        language, deal_ref = deal.contact.language or "en", deal.deal_id
         body = enquiry_list(found, language)
         if body is None:
-            return ()
+            return False
         if not check_prices(body, sent_prices(found)).ok:
             log.error(
                 "agents.enquiry_list_price_refused",
@@ -284,10 +302,24 @@ class AgentHandlers:
             )
             body = enquiry_list(without_prices(found), language) or ""
         if await self._deliver(addr, deal_ref, f"enquiry-list:{event.event_id}")(body, language) is False:
-            return ()  # #382: the buyer has no list, so the AI is not told that they do
-        await self.service.keep_sent(deal_ref, addr.channel, thread_key, body, language)
+            return False  # #382: the buyer has no list, so the AI is not told that they do
+        await self.service.keep_sent(deal, addr.channel, thread_key, body)
         log.info("agents.enquiry_list_sent", earlier=len(found.earlier), more=found.more)
-        return (ENQUIRY_LIST_SENT,)
+        return True
+
+    async def _known_answer(
+        self, addr: ReplyAddress, deal_ref: uuid.UUID, event: Event, thread_key: str, text: str
+    ) -> tuple[str, ...]:
+        """28 Dec (Hamthan, fix.md 1): the answer to "Have you ordered with us before?". Yes: the enquiry
+        joins the saved buyer of this Telegram account, who reads their earlier enquiries. No: a separate
+        buyer from now on. Neither: nothing is joined, and it is not asked again."""
+        answer = await self.service.known_answer(thread_key, text, deal_ref)
+        if answer is None:
+            return ()
+        await self.service.gateway.answer_known(deal_ref, answer, AiRole.ORCHESTRATOR)
+        if answer == "no":
+            return (SAID_NO,)
+        return await self._enquiry_list(addr, deal_ref, event, thread_key, said_yes=True)
 
     async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
         """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
@@ -325,8 +357,12 @@ class AgentHandlers:
         if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
             log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
             return
-        thread_key = f"{m.channel}:{m.thread_ref}"
-        notes = await self._enquiry_list(link, addr, deal_ref, event, thread_key) if addr is not None else ()
+        # 28 Dec (fix.md 30): this buyer's own memory of the chat (a colleague may use the same account)
+        thread_key = await self.service.memory_key(f"{m.channel}:{m.thread_ref}", deal_ref)
+        notes: tuple[str, ...] = ()
+        opened = link is not None and link.outcome == "linked"
+        if addr is not None and opened and addr.channel == "telegram":
+            notes = await self._enquiry_list(addr, deal_ref, event, thread_key)
         text = m.text
         if self.burst is not None and self.merge_seconds > 0:
             # wait out the rest of the merge window, counted from the message: under load the queue has
@@ -342,6 +378,8 @@ class AgentHandlers:
             text = "\n".join(t for t in texts if t.strip()) or m.text
             if len(texts) > 1:
                 log.info("agents.messages_merged", message_ref=str(m.message_ref), count=len(texts))
+        if addr is not None and link is None and addr.channel == "telegram":
+            notes = await self._known_answer(addr, deal_ref, event, thread_key, text)
         key = f"agent-reply:{event.event_id}"
         deliver = self._deliver(addr, deal_ref, key) if addr else None
         if deliver is None:  # the AI still answers (timeline), but nothing can be sent
@@ -359,6 +397,7 @@ class AgentHandlers:
                 # #115 (D6b): the same reply (same key) with the deal the AI moved to
                 retarget=(lambda moved: self._deliver(addr, moved, key)) if addr else None,
                 contact_notes=notes,
+                ask_known=link is not None and link.ask_known,
             ),
             deliver,
         )

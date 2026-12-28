@@ -80,9 +80,9 @@ async def test_the_website_gives_a_telegram_link_that_names_this_deal() -> None:
             gateway=gw,
             prompts=DefaultPromptStore(),
             channel_links=links,
+            link_asked=("name,contact",),  # 27 Dec: the details come first, asked for once
         )
-        asked = tool_call("offer_telegram_link", {"already_asked": True})  # 27 Dec: the details come first
-        model = ScriptedChatModel(script=[asked, "Here you go."])
+        model = ScriptedChatModel(script=[tool_call("offer_telegram_link", {}), "Here you go."])
         out = await build_conversation_agent(ModelSet(model)).ainvoke(
             {"messages": [HumanMessage("telegram?")]}, context=ctx
         )

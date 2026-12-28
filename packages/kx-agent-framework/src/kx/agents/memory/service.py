@@ -10,18 +10,18 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Collection
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, NamedTuple
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -51,6 +51,20 @@ def deal_summary_due(turn_count: int, *, handoff: bool) -> bool:
     """§7A.2: the deal-page summary is written after the first exchange, refreshed every third exchange,
     and at every hand-over (the moment the salesperson opens the deal)."""
     return turn_count >= 2 and (handoff or turn_count == 2 or turn_count % 6 == 0)
+
+
+class Memory(NamedTuple):
+    """One buyer's memory of a chat: its key, and the enquiry and buyer it was on last."""
+
+    key: str
+    deal_ref: uuid.UUID | None
+    contact_ref: uuid.UUID | None
+
+
+def _of_chat(chat: str) -> ColumnElement[bool]:
+    """Every memory of one chat: its own key and, for each further buyer who used it, "<chat>#<buyer>"."""
+    key = Conversation.langgraph_thread_id
+    return or_(key == chat, key.startswith(f"{chat}#", autoescape=True))
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,9 +106,39 @@ class TurnStore:
         )
         stmt = stmt.on_conflict_do_update(
             index_elements=["langgraph_thread_id"],
-            set_={"last_activity_at": func.now(), "deal_ref": deal_ref, "language": language},
+            set_={
+                "last_activity_at": func.now(),
+                "deal_ref": deal_ref,
+                "language": language,
+                # the visitor may have become a saved buyer since (28 Dec); None: not known here
+                "contact_ref": func.coalesce(stmt.excluded.contact_ref, Conversation.contact_ref),
+            },
         )
         return (await s.execute(stmt.returning(Conversation.id))).scalar_one()
+
+    @staticmethod
+    async def memories(s: AsyncSession, chat: str) -> list[Memory]:
+        """The AI's memories of one chat, the one used last first (28 Dec, fix.md 30: one per buyer)."""
+        stmt = (
+            select(Conversation.langgraph_thread_id, Conversation.deal_ref, Conversation.contact_ref)
+            .where(_of_chat(chat))
+            .order_by(Conversation.last_activity_at.desc())
+        )
+        return [Memory(*row) for row in (await s.execute(stmt)).tuples()]
+
+    @staticmethod
+    async def tagged(s: AsyncSession, conversation_id: uuid.UUID, tag: str) -> tuple[str, ...]:
+        """What our own replies in this conversation were tagged with after "<tag>:", oldest first."""
+        stmt = (
+            select(Turn.ai_role)
+            .where(
+                Turn.conversation_id == conversation_id,
+                Turn.speaker == "ai",
+                Turn.ai_role.startswith(f"{tag}:", autoescape=True),
+            )
+            .order_by(Turn.turn_no)
+        )
+        return tuple(role.partition(":")[2] for role in (await s.execute(stmt)).scalars() if role)
 
     @staticmethod
     async def last_reply(s: AsyncSession, thread_key: str) -> tuple[str | None, str | None]:
@@ -130,7 +174,12 @@ class TurnStore:
     async def deal_of_thread(s: AsyncSession, thread_key: str) -> uuid.UUID | None:
         """The deal this buyer thread is on now (#115: the AI may have moved it to another of the buyer's
         deals); None before the first turn."""
-        stmt = select(Conversation.deal_ref).where(Conversation.langgraph_thread_id == thread_key)
+        stmt = (
+            select(Conversation.deal_ref)
+            .where(_of_chat(thread_key))
+            .order_by(Conversation.last_activity_at.desc())
+            .limit(1)
+        )
         return (await s.execute(stmt)).scalar_one_or_none()
 
     @staticmethod
@@ -140,6 +189,13 @@ class TurnStore:
         conv = await s.get(Conversation, conversation_id)
         if conv is not None:
             conv.deal_ref = deal_ref
+
+    @staticmethod
+    async def set_buyer(s: AsyncSession, conversation_id: uuid.UUID, contact_ref: uuid.UUID) -> None:
+        """Whose memory this is now: the details they gave may have shown that they are a saved buyer."""
+        conv = await s.get(Conversation, conversation_id)
+        if conv is not None:
+            conv.contact_ref = contact_ref
 
     @staticmethod
     async def append(
@@ -197,18 +253,29 @@ class TurnStore:
 
     @staticmethod
     async def other_channels(
-        s: AsyncSession, deal_ref: uuid.UUID, conversation_id: uuid.UUID, limit: int = 6
+        s: AsyncSession,
+        deal_ref: uuid.UUID,
+        conversation_id: uuid.UUID,
+        buyer: Collection[uuid.UUID],
+        *,
+        limit: int = 6,
+        only: str | None = None,
     ) -> str | None:
         """#113 rule 7: the buyer's latest turns on the deal's OTHER channels (a quantity given on WhatsApp is
-        known on Telegram or email), oldest first, each clipped. Only conversations of the same deal count: a
-        website visitor has a deal of its own until confirmed as that buyer (phone and email both match), so
-        an unconfirmed visitor never sees another channel. Turns are what the buyer and we said to the buyer;
-        staff-only notes, cost and the minimum are not turns."""
+        known on Telegram or email), oldest first, each clipped. Only conversations of the same deal count,
+        and only the buyer's own (28 Dec, fix.md 30; `buyer`: their records): a colleague may have found that
+        the enquiry is another buyer's. `only`: this one chat, for a website chat that need not be the buyer's
+        own (`ContactView.guest`): their Telegram chat holds the list of their earlier enquiries with prices.
+        Turns are what the buyer and we said to the buyer; staff-only notes, cost and the minimum are not
+        turns."""
+        whose = or_(Conversation.contact_ref.is_(None), Conversation.contact_ref.in_(buyer))
+        if only is not None:
+            whose = Conversation.langgraph_thread_id == only
         rows = (
             await s.execute(
                 select(Conversation.channel, Turn.speaker, Turn.text)
                 .join(Turn, Turn.conversation_id == Conversation.id)
-                .where(Conversation.deal_ref == deal_ref, Conversation.id != conversation_id)
+                .where(Conversation.deal_ref == deal_ref, Conversation.id != conversation_id, whose)
                 .order_by(Turn.created_at.desc())
                 .limit(limit)
             )

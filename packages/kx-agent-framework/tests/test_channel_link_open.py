@@ -1,7 +1,8 @@
 """What the buyer reads when they open a website link. 26 Dec (Hamthan, #365): every phone that opens the
-Telegram link first gets the buyer's enquiries (up to five earlier ones, one line each, then the latest in
-full), then the AI's answer. 19 Dec: a WhatsApp link still belongs to one number; a second one reads why its chat
-is a new one. No database here; the CRM side is in test_channel_links_db.py."""
+Telegram link first gets the buyer's enquiries (up to five earlier ones, one line each, then the one of the link
+in full), then the AI's answer. 28 Dec (fix.md 1-2): a saved buyer's account is asked "have you ordered with us
+before?" first. 19 Dec: a link opened from an account that is not the buyer's: they read why the chat is a new one.
+No database here; the CRM side is in test_channel_links_db.py and test_who_a_visitor_is_db.py."""
 
 from __future__ import annotations
 
@@ -14,11 +15,12 @@ import pytest
 from test_telegram_channel import CHAT_ID, LinkedGateway, telegram_message, wired
 
 from kx.agents.handlers import ReplyAddress
-from kx.agents.runtime.enquiry_list import ENQUIRY_LIST_SENT, enquiry_list, sent_prices, without_prices
+from kx.agents.runtime.enquiry_list import SAID_NO, enquiry_list, sent_prices, without_prices
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.service import InboundTurn
 from kx.agents.testing import FakeCrmGateway, make_deal
 from kx.core.contracts import (
+    BuyerChannel,
     BuyerEnquiries,
     ChannelLink,
     DealStage,
@@ -72,15 +74,15 @@ FOUND = BuyerEnquiries(latest=LATEST, earlier=(EARLIER,), more=2)
 def test_the_list_shows_earlier_enquiries_in_one_line_and_the_latest_in_full() -> None:
     assert enquiry_list(FOUND, "en") == (
         "Your earlier enquiries:\n"
-        "1. D-2026-000201 (3 Dec 2026): cling film x 50 rolls - closed\n"
+        "1. D-2026-000201 (3 December 2026): cling film x 50 rolls - closed\n"
         "and 2 older\n"
         "\n"
         "Your latest enquiry\n"
-        "Enquiry reference ID: D-2026-000215 (24 Dec 2026)\n"
+        "Enquiry reference ID: D-2026-000215 (24 December 2026)\n"
         "Products:\n"
         "- 8325 container x 6 units (6,000 pcs)\n"
         "Delivery to: Dubai, AE\n"
-        "Needed by: 5 Jan 2027\n"
+        "Needed by: Tuesday 5 January 2027\n"
         "Quotation Q-2026-0101:\n"
         "- 8325 container: 6 units x AED 320.00 = AED 1,920.00\n"
         "Total: AED 1,920.00\n"
@@ -142,7 +144,9 @@ async def test_the_phone_that_opens_the_link_gets_the_list_and_then_the_answer(
     assert reply.idempotency_key == f"agent-reply:{event.event_id}"
     (turn,) = turns
     assert turn.deal_id == deal.deal_id  # the conversation continues on the website buyer's deal
-    assert turn.contact_notes == (ENQUIRY_LIST_SENT,)  # the AI does not repeat it
+    (note,) = turn.contact_notes  # the AI knows why they are here, and does not repeat the list
+    assert "goes on with the conversation they had there" in note and "never repeat it" in note
+    assert "their earlier enquiries and this one in full" in note and not turn.ask_known
 
 
 async def test_an_amount_that_was_never_sent_leaves_the_list_without_amounts(
@@ -168,18 +172,90 @@ async def test_a_first_visit_with_no_product_yet_gets_only_the_answer(
     monkeypatch.setattr(svc, "handle_turn", handle_turn)
     payload = link_token(SECRET, deal.deal_id, now=datetime.now(UTC))
     await handlers._message(telegram_message(None, "Hello", start_payload=payload))
-    assert len(sender.sent) == 1 and turns[0].contact_notes == ()
+    assert len(sender.sent) == 1
+    (note,) = turns[
+        0
+    ].contact_notes  # 28 Dec (fix.md 2, 47): never an old enquiry in its place, never from zero
+    assert "no product on file yet" in note and "save it now with update_requirement" in note
+    assert "never with one of an earlier enquiry" in note and "never repeat it" not in note
 
 
-async def test_a_second_whatsapp_number_reads_why_its_chat_is_new() -> None:
-    """The wa.me link belongs to one number (19 Dec): the note goes out before the AI's answer."""
+async def test_a_product_not_saved_yet_still_shows_the_earlier_enquiries(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gw = LinkedGateway(deal := make_deal(DealStage.NEW))
+    gw.enquiries = BuyerEnquiries(earlier=(EARLIER,))
+    svc, handlers, sender, turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    payload = link_token(SECRET, deal.deal_id, now=datetime.now(UTC))
+    await handlers._message(telegram_message(None, "Hello", start_payload=payload))
+    assert sender.sent[0].body == (
+        "Your earlier enquiries:\n1. D-2026-000201 (3 December 2026): cling film x 50 rolls - closed"
+    )
+    (note,) = turns[0].contact_notes
+    assert "A message with their earlier enquiries went out" in note and "no product on file yet" in note
+
+
+# ------------------------------------------------------------------- "have you ordered with us before?" (fix.md 1)
+async def test_a_saved_buyers_account_is_asked_and_shown_only_this_enquiry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    gw = LinkedGateway(deal := make_deal(DealStage.QUALIFIED))
+    gw.ask_known, gw.enquiries = True, BuyerEnquiries(latest=LATEST)
+    svc, handlers, sender, turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    payload = link_token(SECRET, deal.deal_id, now=datetime.now(UTC))
+    await handlers._message(telegram_message(None, "Hello", start_payload=payload))
+    assert sender.sent[0].body == enquiry_list(BuyerEnquiries(latest=LATEST), "en")
+    assert turns[0].ask_known and not [c for c in gw.calls if c[0] == "answer_known"]
+
+
+@pytest.mark.parametrize("answer", ["yes", "no", None])
+async def test_the_answer_joins_the_saved_buyer_or_keeps_them_apart(
+    monkeypatch: pytest.MonkeyPatch, answer: str | None
+) -> None:
+    gw = LinkedGateway(deal := make_deal(DealStage.QUALIFIED))
+    gw.enquiries = FOUND
+    svc, handlers, sender, turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+
+    async def known_answer(thread_key: str, text: str, deal_ref: uuid.UUID) -> str | None:
+        return answer
+
+    monkeypatch.setattr(svc, "known_answer", known_answer)
+    await handlers._message(telegram_message(deal.deal_id, "their words"))
+    told = [c[1] for c in gw.calls if c[0] == "answer_known"]
+    notes = turns[0].contact_notes
+    if answer == "yes":  # only the earlier ones: they have read this one already
+        assert told == ["yes"] and sender.sent[0].body == enquiry_list(
+            BuyerEnquiries(earlier=(EARLIER,), more=2), "en"
+        )
+        assert (
+            "ordered with us before" in notes[0]
+            and "A message with their earlier enquiries went out" in notes[0]
+        )
+    elif answer == "no":
+        assert told == ["no"] and notes == (SAID_NO,) and len(sender.sent) == 1
+    else:  # something else: nobody is joined, and nothing is said about it
+        assert told == [] and notes == () and len(sender.sent) == 1
+
+
+@pytest.mark.parametrize(
+    ("channel", "address", "name"),
+    [("whatsapp", "+971500000001", "WhatsApp"), ("telegram", CHAT_ID, "Telegram")],
+)
+async def test_an_account_that_is_not_the_buyers_reads_why_its_chat_is_new(
+    channel: BuyerChannel, address: str, name: str
+) -> None:
+    """The wa.me link belongs to one number (19 Dec), and a Telegram link to the saved buyer it turned out to be
+    (28 Dec): the note goes out before the AI's answer."""
     gw = LinkedGateway(make_deal(DealStage.NEW))
     _svc, handlers, sender, _turns, _handle = _start(gw)
     event = telegram_message(None, "Hello")
-    addr = ReplyAddress(channel="whatsapp", address="+971500000001")
+    addr = ReplyAddress(channel=channel, address=address)
     await handlers._link_notice(ChannelLink(outcome="link_used"), addr, gw.deal.deal_id, event, "Hello")
     (notice,) = sender.sent
-    assert "already connected to another WhatsApp number" in notice.body
+    assert f"already connected to another {name} account" in notice.body
     assert notice.idempotency_key == f"link-notice:{event.event_id}"
 
 

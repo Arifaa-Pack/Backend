@@ -1,6 +1,7 @@
 """What opening a website link does. 26 Dec (Hamthan, #365): every phone that opens the Telegram link joins the
 website buyer and gets their enquiries (it replaces the 19 Dec rule of one Telegram account per link). The
-WhatsApp link still belongs to one number (19 Dec): a second number goes on as its own buyer."""
+WhatsApp link still belongs to one number (19 Dec): a second number goes on as its own buyer. An account that
+already belongs to a saved buyer joins nothing by itself (28 Dec): `test_who_a_visitor_is_db.py`."""
 
 from __future__ import annotations
 
@@ -96,11 +97,11 @@ async def test_a_chat_of_another_buyer_follows_the_link(databases: Databases, de
     assert any("continues there" in n for n in await _notes(databases, theirs))
 
 
-async def test_a_saved_buyer_who_opens_the_link_as_an_unknown_visitor_keeps_their_deals(
+async def test_a_saved_buyers_account_on_an_unknown_visitors_link_is_asked_first(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """A Telegram buyer comes back on the website without saying who they are and opens the link: the visit
-    joins their record, so their earlier enquiry is in the list."""
+    """28 Dec (Hamthan, fix.md 1): it may be that buyer, or somebody else's link. Nothing of theirs is shown
+    before they say they have ordered with us; then their earlier enquiry is in the list."""
     gw = CrmGatewayImpl(databases, deps)
     chat = _chat()
     earlier = await gw.resolve_deal("telegram", chat, None)
@@ -109,13 +110,19 @@ async def test_a_saved_buyer_who_opens_the_link_as_an_unknown_visitor_keeps_thei
     web = await gw.resolve_deal("web_chat", None, uuid.uuid4())
     await gw.update_requirement(web, RequirementPatch(product_text="foil roll"), ROLE)
 
-    assert (await gw.link_telegram(web, chat, ROLE)).deal_id == web
-
+    for _ in range(2):  # a second tap asks again, until they answer
+        linked = await gw.link_telegram(web, chat, ROLE)
+        assert (linked.deal_id, linked.ask_known) == (web, True)
     found = await gw.buyer_enquiries(web)
-    assert found.latest is not None
-    assert found.latest.products == ("foil roll",)
+    assert found.latest is not None and found.latest.products == ("foil roll",) and found.earlier == ()
+    assert (await gw.deal_context(web)).contact.name is None
+
+    assert await gw.answer_known(web, "yes", ROLE)
+    found = await gw.buyer_enquiries(web)
+    assert found.latest is not None and found.latest.products == ("foil roll",)
     assert [e.products for e in found.earlier] == [("cling film",)]
     assert (await _contact_of(databases, web)).full_name == "Rania"
+    assert not (await gw.link_telegram(web, chat, ROLE)).ask_known  # known by now
 
 
 async def test_the_list_holds_five_earlier_enquiries_and_never_an_empty_or_deleted_one(

@@ -39,7 +39,9 @@ class Enquiry:
 
 
 async def buyer_enquiries(session: AsyncSession, deal: Deal) -> tuple[Enquiry | None, list[Enquiry], int]:
-    """(the enquiry the buyer is on, up to five earlier ones the newest first, how many more there are)."""
+    """(the enquiry the buyer is on, up to five earlier ones the newest first, how many more there are). 28
+    Dec (fix.md 2): the enquiry they are on is only ever their own one, never another in its place: a visitor
+    who had asked for cups on the website read "your latest enquiry: foil, AED 301" of a saved buyer."""
     deals = list(
         (
             await session.execute(
@@ -51,13 +53,17 @@ async def buyer_enquiries(session: AsyncSession, deal: Deal) -> tuple[Enquiry | 
     )
     lines = await _requirements(session, [d.id for d in deals])
     listed = [d for d in deals if lines.get(d.id)]
-    if not listed:
-        return None, [], 0
-    latest = next((d for d in listed if d.id == deal.id), listed[0])
-    earlier = [d for d in listed if d.id != latest.id]
-    shown = [latest, *earlier[:EARLIER_SHOWN]]
-    found = [Enquiry(d, lines[d.id], await _sent_quote(session, d.id)) for d in shown]
-    return found[0], found[1:], max(0, len(earlier) - EARLIER_SHOWN)
+    earlier = [d for d in listed if d.id != deal.id]
+    found = {
+        d.id: Enquiry(d, lines[d.id], await _sent_quote(session, d.id))
+        for d in listed
+        if d.id == deal.id or d in earlier[:EARLIER_SHOWN]
+    }
+    return (
+        found.get(deal.id),
+        [found[d.id] for d in earlier[:EARLIER_SHOWN]],
+        max(0, len(earlier) - EARLIER_SHOWN),
+    )
 
 
 async def _requirements(

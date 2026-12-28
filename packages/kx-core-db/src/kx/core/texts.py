@@ -215,6 +215,74 @@ _define(
     zh="您希望我们删除您的数据并停止联系您吗\uff1f",
     si="ඔබගේ දත්ත මකා දමා ඔබ හා සම්බන්ධ වීම නවත්වන්නද?",
 )
+_define(
+    "ai.deletion_with_team",
+    "ai",
+    "Our team has your request and will take care of it.",
+    "28 Dec: a data-deletion request from a website chat that need not be the buyer's own (its enquiry "
+    "belongs to a buyer we know from elsewhere): nothing is deleted yet, the manager checks it with the "
+    "buyer.",
+    ar="وصل طلبك إلى فريقنا وسيتولى متابعته.",
+    hi="आपका अनुरोध हमारी टीम को मिल गया है और वह इस पर कार्रवाई करेगी।",
+    ta="உங்கள் கோரிக்கை எங்கள் குழுவிடம் உள்ளது; அவர்கள் அதைக் கவனித்துக்கொள்வார்கள்.",
+    zh="我们的团队已收到您的请求\uff0c会尽快处理。",
+    si="ඔබගේ ඉල්ලීම අපගේ කණ්ඩායම වෙත ලැබී ඇති අතර ඔවුන් එය බලා ගනු ඇත.",
+)
+_define(
+    "ai.known_buyer",
+    "ai",
+    "Have you ordered with us before?",
+    "28 Dec (Hamthan): asked once on Telegram, when a new website visitor opens their chat link from a "
+    "Telegram account that already belongs to a saved buyer. It names nobody. Yes: the enquiry joins that "
+    "buyer and their earlier enquiries are shown; anything else: a separate buyer.",
+    ar="هل سبق لك أن طلبت منا؟",
+    hi="क्या आपने पहले कभी हमसे ऑर्डर किया है?",
+    ta="இதற்கு முன் எங்களிடம் ஆர்டர் செய்திருக்கிறீர்களா?",
+    zh="您以前向我们订购过吗\uff1f",
+    si="ඔබ මීට පෙර අපෙන් ඇණවුම් කර තිබේද?",
+)
+_LINK_DETAILS = (
+    "28 Dec (Hamthan): before the website chat moves to Telegram we ask for the buyer's name and a phone "
+    "number or an email, once more when only one of them came; whoever prefers not to say gets the link all "
+    "the same. The system adds this question to the AI's reply, always in these words."
+)
+_define(
+    "ai.link_details",
+    "ai",
+    "May I have your name and a phone number or email first? Then our team knows who you are and nothing "
+    "gets lost when we move.",
+    _LINK_DETAILS,
+    ar="هل لي باسمك ورقم هاتفك أو بريدك الإلكتروني أولاً؟ هكذا يعرف فريقنا من أنت ولا يضيع شيء عند الانتقال.",
+    hi="पहले क्या मुझे आपका नाम और फ़ोन नंबर या ईमेल मिल सकता है? इससे हमारी टीम आपको पहचान पाएगी और बातचीत "
+    "आगे बढ़ाते समय कुछ छूटेगा नहीं।",
+    ta="முதலில் உங்கள் பெயரும் தொலைபேசி எண் அல்லது மின்னஞ்சலும் கிடைக்குமா? அப்போது நீங்கள் யார் என்று "
+    "எங்கள் குழுவுக்குத் தெரியும், மாறும்போது எதுவும் தவறாது.",
+    zh="可以先告诉我您的姓名\uff0c以及电话号码或邮箱吗\uff1f这样我们的团队就知道您是谁\uff0c转过去时也不会遗漏任何内容。",
+    si="පළමුව ඔබගේ නම සහ දුරකථන අංකය හෝ ඊමේල් ලිපිනය ලබා දිය හැකිද? එවිට අපගේ කණ්ඩායම ඔබව හඳුනාගන්නා අතර "
+    "මාරු වන විට කිසිවක් මග නොහැරේ.",
+)
+_define(
+    "ai.link_details_contact",
+    "ai",
+    "May I have a phone number or email too? Then our team can reach you if the chat gets lost.",
+    _LINK_DETAILS + " This one: the name is known, the phone or email is not.",
+    ar="هل لي برقم هاتفك أو بريدك الإلكتروني أيضاً؟ هكذا يستطيع فريقنا الوصول إليك إذا انقطعت المحادثة.",
+    hi="क्या मुझे आपका फ़ोन नंबर या ईमेल भी मिल सकता है? चैट छूट जाए तो हमारी टीम आप तक पहुँच सकेगी।",
+    ta="உங்கள் தொலைபேசி எண் அல்லது மின்னஞ்சலும் கிடைக்குமா? அரட்டை தடைபட்டால் எங்கள் குழு உங்களைத் தொடர்புகொள்ள முடியும்.",
+    zh="可以再留一个电话号码或邮箱吗\uff1f万一聊天中断\uff0c我们的团队也能联系到您。",
+    si="දුරකථන අංකයක් හෝ ඊමේල් ලිපිනයක් ද ලබා දිය හැකිද? සංවාදය නැති වුවහොත් අපගේ කණ්ඩායමට ඔබව සම්බන්ධ කරගත හැක.",
+)
+_define(
+    "ai.link_details_name",
+    "ai",
+    "May I have your name first? Then our team knows who you are when we move.",
+    _LINK_DETAILS + " This one: the phone or email is known, the name is not.",
+    ar="هل لي باسمك أولاً؟ هكذا يعرف فريقنا من أنت عند الانتقال.",
+    hi="पहले क्या मुझे आपका नाम मिल सकता है? इससे आगे बढ़ते समय हमारी टीम आपको पहचान पाएगी।",
+    ta="முதலில் உங்கள் பெயர் கிடைக்குமா? மாறும்போது நீங்கள் யார் என்று எங்கள் குழுவுக்குத் தெரியும்.",
+    zh="可以先告诉我您的姓名吗\uff1f这样转过去时我们的团队就知道您是谁。",
+    si="පළමුව ඔබගේ නම ලබා දිය හැකිද? එවිට මාරු වන විට අපගේ කණ්ඩායම ඔබව හඳුනාගනී.",
+)
 _CHECK_LABEL = "#179: a label in the contact check, before the stored value."
 _define("ai.check_name", "ai", "Name", _CHECK_LABEL, ar="الاسم", hi="नाम", ta="பெயர்", zh="姓名", si="නම")
 _define(
@@ -623,13 +691,13 @@ _define(
 _define(
     "ai.link_used",
     "ai",
-    "Please note: this link is already connected to another {channel} number (each link works for one "
-    "number only), so we have started a new, separate chat for you here.",
+    "Please note: this link is already connected to another {channel} account, so we have started a new, "
+    "separate chat for you here.",
     "19 Dec (Hamthan: one phone, one chat): a website buyer's WhatsApp link was opened from a second number. "
-    "Sent before the AI's first answer in the new chat. {channel} = WhatsApp. A Telegram link is open to "
-    "every phone (26 Dec, #365), so this line is never sent there.",
-    ar="يرجى الملاحظة: هذا الرابط مرتبط بالفعل برقم {channel} آخر (كل رابط يعمل لرقم واحد فقط)، لذلك "
-    "بدأنا لك محادثة جديدة ومنفصلة هنا.",
+    "28 Dec: also on Telegram, when the enquiry of the link belongs to a saved buyer by now and the account "
+    "that opened it is not theirs. Sent before the AI's first answer in the new chat. {channel} = WhatsApp "
+    "or Telegram.",
+    ar="يرجى الملاحظة: هذا الرابط مرتبط بالفعل بحساب {channel} آخر، لذلك بدأنا لك محادثة جديدة ومنفصلة هنا.",
 )
 _define(
     "ai.handover_ack",

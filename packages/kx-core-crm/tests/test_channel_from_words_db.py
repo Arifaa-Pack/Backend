@@ -120,22 +120,41 @@ async def test_the_email_gets_the_quotation_only_once_the_buyer_confirmed_it(
     assert len(await outbox(databases, ev.QUOTE_RESEND_REQUESTED, late)) == 1
 
 
-async def test_a_wrong_or_a_saved_email_never_gets_the_quotation(databases: Databases, deps: CrmDeps) -> None:
+async def test_an_email_the_buyer_calls_wrong_never_gets_the_quotation(
+    databases: Databases, deps: CrmDeps
+) -> None:
     gw = CrmGatewayImpl(databases, deps)
-    for state in ("wrong", "saved"):
-        deal_id, _ = await _typed_email(databases, deps)
-        if state == "wrong":
-            await gw.contact_check(deal_id, AiRole.CONTACT_CAPTURE)
-            await gw.confirm_contact(deal_id, ("email",), AiRole.CONTACT_CAPTURE)
-        else:  # a known buyer recognised by phone: whoever typed the phone never typed this email
-            async with databases.transaction(CRM) as s:
-                contact = await deals.contact_of(s, await deals.get_deal(s, deal_id))
-                identity.recognised(contact, {"phone"})
-            assert await gw.quote_by_email_too(deal_id, ROLE) == "no_email", "never shown, so ask for theirs"
-            shown = (await gw.contact_check(deal_id, AiRole.CONTACT_CAPTURE)).details
-            assert "email" not in dict(shown)
-        await approve_and_send(databases, deps, deal_id, SARA)
-        assert await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id) == [], state
+    deal_id, _ = await _typed_email(databases, deps)
+    await gw.contact_check(deal_id, AiRole.CONTACT_CAPTURE)
+    await gw.confirm_contact(deal_id, ("email",), AiRole.CONTACT_CAPTURE)
+    await approve_and_send(databases, deps, deal_id, SARA)
+    assert await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id) == []
+
+
+async def test_a_website_chat_never_redirects_a_saved_buyers_quotation(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """28 Dec (Hamthan, fix.md 3): somebody starts a website chat and sends the link to a real buyer, who opens
+    it and has ordered before. An email typed in that chat, and "send it by email", change nothing about where
+    this buyer's quotations go; what we hold of theirs is not shown there either."""
+    gw, visit, chat = CrmGatewayImpl(databases, deps), uuid.uuid4(), _chat()
+    known = await gw.resolve_deal("telegram", chat, None)
+    await gw.set_contact(known, ContactPatch(name="Sophina"), AiRole.CONTACT_CAPTURE)
+    await gw.update_requirement(known, RequirementPatch(product_text="foil", delivery_country="AE"), ROLE)
+    web = await gw.resolve_deal("web_chat", None, visit)
+    await gw.link_telegram(web, chat, ROLE)
+    assert await gw.answer_known(web, "yes", ROLE)
+
+    site = gw.for_visit(visit)
+    typed = f"{uuid.uuid4().hex[:8]}@example.com"
+    await site.set_contact(web, ContactPatch(email=typed, preferred_channel="email"), AiRole.CONTACT_CAPTURE)
+    assert await site.quote_by_email_too(web, ROLE) == "team_checks"
+    seen = (await site.deal_context(web)).contact
+    assert (seen.guest, seen.name, seen.quote_channel) == (True, None, "telegram")
+    async with databases.transaction(CRM) as s:
+        buyer = await deals.contact_of(s, await deals.get_deal(s, web))
+        assert (buyer.full_name, buyer.preferred_channel) == ("Sophina", None)
+        assert not await identity.email_trusted(s, buyer)
 
 
 async def test_asked_for_by_email_shows_the_unconfirmed_address_once_more(
@@ -205,15 +224,15 @@ async def test_opening_the_telegram_link_late_brings_the_approved_quotation(
 async def test_a_link_of_another_order_never_brings_this_orders_prices(
     databases: Databases, deps: CrmDeps
 ) -> None:
-    """#366: one matching detail makes a visitor the saved buyer. Whoever typed that buyer's email and opens
-    their own link must not get the quotation of the buyer's earlier order."""
+    """Whoever typed a saved buyer's email and opens their own link never gets the quotation of that buyer's
+    order: they stay a visitor of their own (28 Dec)."""
     gw = CrmGatewayImpl(databases, deps)
     quoted, email = await _typed_email(databases, deps)
     await gw.set_contact(quoted, ContactPatch(preferred_channel="telegram"), AiRole.CONTACT_CAPTURE)
     await approve_and_send(databases, deps, quoted, SARA)
     visit = await gw.resolve_deal("web_chat", None, uuid.uuid4())
     await gw.set_contact(visit, ContactPatch(name="Lena", email=email), AiRole.CONTACT_CAPTURE)
-    assert await _contact_id(databases, visit) == await _contact_id(databases, quoted)
+    assert await _contact_id(databases, visit) != await _contact_id(databases, quoted)
     await gw.link_telegram(visit, _chat(), ROLE)
     assert await outbox(databases, ev.QUOTE_RESEND_REQUESTED, quoted) == []
 

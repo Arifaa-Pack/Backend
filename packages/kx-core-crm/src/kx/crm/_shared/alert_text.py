@@ -28,7 +28,7 @@ async def deal_facts(session: AsyncSession, deal: Deal, version: QuoteVersion | 
     contact = await session.get(Contact, deal.primary_contact_id)
     company = await session.get(Company, deal.company_id) if deal.company_id is not None else None
     who = [contact.full_name if contact else None, company.name if company else None]
-    facts = [f"Buyer: {_joined(who) or 'not named yet'}"]
+    facts = [f"Buyer: {_joined(who) or 'not named yet'}{await _perhaps(session, contact)}"]
     if contact is not None and (reach := _joined([contact.phone_e164, contact.email])):
         facts.append(f"Contact: {reach}")
     lines = await _quoted(session, version) if version is not None else await _asked(session, deal)
@@ -38,6 +38,15 @@ async def deal_facts(session: AsyncSession, deal: Deal, version: QuoteVersion | 
     if version is not None:
         facts.append(f"Total: {version.currency} {display(version.total, version.currency):,}")
     return facts
+
+
+async def _perhaps(session: AsyncSession, contact: Contact | None) -> str:
+    """28 Dec: a visitor who typed a saved buyer's phone or email is shown under that buyer, but not
+    proven."""
+    if contact is None or contact.same_as_id is None or contact.same_as_why != "typed":
+        return ""
+    saved = await session.get(Contact, contact.same_as_id)
+    return f" (gave the phone or email of {(saved.full_name if saved else None) or 'a saved buyer'})"
 
 
 async def _quoted(session: AsyncSession, version: QuoteVersion) -> list[str]:

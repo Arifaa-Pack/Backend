@@ -23,6 +23,7 @@ from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts, line_figures
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
+from kx.agents.tools.enquiries import refusal
 from kx.core.contracts import AiRole, DealStage, OtherDeal, RequirementPatch, RequirementView
 from kx.core.errors import RuleViolation
 
@@ -238,15 +239,25 @@ async def test_when_nothing_else_was_said_nothing_is_saved() -> None:
 
 
 # ---------------------------------------------------------------- #374 / #367
-async def test_the_ai_has_no_number_to_tell_before_a_product_is_saved() -> None:
+async def test_the_ai_always_knows_the_number_and_offers_it_only_with_a_product() -> None:
+    """28 Dec (fix.md 27): "I don't see an enquiry with reference D-2026-00091", on that very enquiry."""
     empty, named = _gateway(), _gateway(_line())
-    assert "no enquiry reference ID to tell" in deal_facts(_ctx(empty))
-    assert "D-1001" not in deal_facts(_ctx(empty)).split("Stage")[0]
-    assert "This enquiry's reference ID: D-1001." in deal_facts(_ctx(named))
-    _, nothing = await _turn(empty, "get_deal_context", {})
-    _, known = await _turn(named, "get_deal_context", {})
-    assert "enquiry_reference_id" not in json.loads(nothing) and "D-1001" not in nothing
-    assert json.loads(known)["enquiry_reference_id"] == "D-1001"
+    empty.deal = empty.deal.model_copy(update={"number": "D-2026-00091"})
+    facts = deal_facts(_ctx(empty))
+    assert "This enquiry's reference ID: D-2026-00091." in facts and "do not offer the number" in facts
+    assert "in short (091 or 91), they mean this very enquiry" in facts  # "you have the 091 enquiry?"
+    assert "save it at once with update_requirement in their own words" in facts
+    assert "do not offer the number" not in deal_facts(_ctx(named))
+    for gw in (empty, named):
+        _, known = await _turn(gw, "get_deal_context", {})
+        assert json.loads(known)["enquiry_reference_id"] == gw.deal.number
+        assert "guest" not in json.loads(known)["contact"] and "records" not in json.loads(known)["contact"]
+
+
+async def test_a_quantity_without_a_product_is_saved_with_the_product_they_named() -> None:
+    """28 Dec (fix.md 47): "Quantity: 200 pcs" stood alone on 091; the pizza boxes were only in the chat."""
+    told = refusal(RuleViolation("which product is this for?", reason="no_product"))
+    assert told is not None and "save both together now" in told and "switch_deal" in told
 
 
 @pytest.mark.parametrize(

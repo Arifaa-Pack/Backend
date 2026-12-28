@@ -283,13 +283,17 @@ def team_facts(d: DealContext) -> list[str]:
 
 def _enquiry_fact(ctx: AgentContext) -> str:
     """#367 / #374 (26 Dec, Hamthan: "give no number until something is saved"; the buyer hears "enquiry
-    reference ID", never "order number"). 27 Dec: only after the first messages, and once."""
+    reference ID", never "order number"). 27 Dec: only after the first messages, and once. 28 Dec (fix.md 27:
+    "I don't see D-2026-00091", on that very enquiry): the AI always knows the number of its own enquiry."""
     d = ctx.deal
+    fact = f"This enquiry's reference ID: {d.number}."
     if not any(r.product_sku or r.product_text for r in d.requirements):
         return (
-            "A new enquiry: no product is saved yet, so there is no enquiry reference ID to tell the buyer."
+            f"{fact} It is new and no product is saved yet, so do not offer the number; but when the buyer "
+            f"names it, also in short ({_short_number(d.number)}), they mean this very enquiry: say yes and "
+            "go on with it. When they name a product, or named one earlier in this conversation, save it at "
+            "once with update_requirement in their own words, before you ask for its size or quantity."
         )
-    fact = f"This enquiry's reference ID: {d.number}."
     if ctx.told_reference:
         return f"{fact} The buyer has it already: repeat it only when they ask."
     if ctx.reference_due:
@@ -297,6 +301,31 @@ def _enquiry_fact(ctx: AgentContext) -> str:
             f"{fact} The buyer does not have it yet: tell it in this reply with its product, briefly, once."
         )
     return f"{fact} It is too early in the chat to give it: tell it now only when they ask for it."
+
+
+def _short_number(number: str) -> str:
+    """ "D-2026-00091" as buyers type it: 091 or 91."""
+    digits = number.rsplit("-", 1)[-1]
+    return " or ".join(dict.fromkeys((digits[-3:], digits.lstrip("0") or digits)))
+
+
+def _whose_chat(ctx: AgentContext) -> list[str]:
+    """28 Dec (fix.md 1 and 3): what the AI must keep to itself about who is writing."""
+    lines = []
+    if ctx.deal.contact.guest:
+        lines.append(
+            "This enquiry is on the record of a buyer we already have: their contact details are known. "
+            "Never ask for a name, phone, email or company, and never say or hint what we have on record, "
+            "that they are known to us, or that they have other enquiries."
+        )
+    if ctx.ask_known:
+        lines.append(
+            "Welcome the buyer in one short line and say in a few words what you go on with here. Ask "
+            "nothing: the system puts our one question for this turn under your reply (whether they have "
+            "ordered with us before). Never say or hint that this account, a name or an earlier enquiry is "
+            "known to us."
+        )
+    return lines
 
 
 def _salesperson_fact(d: DealContext) -> str:
@@ -325,7 +354,8 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         lines.append(person)
     if d.missing_fields:
         lines.append("Still missing for the quotation: " + ", ".join(d.missing_fields) + ".")
-    if known := _known_contact(d):
+    lines.extend(_whose_chat(ctx))
+    if (known := _known_contact(d)) and not d.contact.guest:
         # WP-H2 (live website test, 15 Dec): the AI asked again for an email the visitor had given
         lines.append(f"We already have the buyer's {known}: never ask for it again.")
     # 4 Dec: the line ids and the buyer's other deals are in every turn (before, only get_deal_context had

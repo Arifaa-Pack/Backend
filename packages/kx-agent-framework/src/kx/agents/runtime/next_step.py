@@ -19,6 +19,7 @@ from difflib import SequenceMatcher
 from typing import Final, NamedTuple
 
 from kx.agents.roles.registry import Phrase, PromptStore
+from kx.agents.runtime.context import LinkDetail
 from kx.agents.site.models import ShowProduct, SiteAction, SiteContext
 from kx.core.contracts import (
     ContactPatch,
@@ -144,17 +145,35 @@ def by_weight(r: RequirementView) -> bool:
     return r.unit == "kg" or str(r.spec.get("website_product") or "").startswith(_FOIL)
 
 
-def missing_for_link(deal: DealContext) -> list[str]:
-    """27 Dec (Hamthan): what we ask for, once, before the website chat moves to Telegram: the product, its
-    quantity, the buyer's name and a phone or email."""
-    lines = deal.requirements
-    have = (
-        ("the product they are interested in", any(_product(r) for r in lines)),
-        ("the quantity", any(r.quantity is not None or r.units is not None for r in lines)),
-        ("their name", bool(deal.contact.name)),
-        ("a phone number or email", deal.contact.has_phone or deal.contact.has_email),
+def missing_for_link(deal: DealContext) -> tuple[LinkDetail, ...]:
+    """28 Dec (Hamthan, fix.md 25): who is moving to Telegram: the buyer's name, and a phone number or an
+    email. A website chat on a saved buyer's enquiry has them on record and is never asked."""
+    contact = deal.contact
+    if contact.guest:
+        return ()
+    have: tuple[tuple[LinkDetail, bool], ...] = (
+        ("name", bool(contact.name)),
+        ("contact", contact.has_phone or contact.has_email),
     )
-    return [what for what, known in have if not known]
+    return tuple(what for what, known in have if not known)
+
+
+def ask_before_link(deal: DealContext, asked: Sequence[str]) -> tuple[LinkDetail, ...]:
+    """What to ask for before the link goes out now; empty: give the link. Strongly recommended, never a
+    block: everything missing is asked for once, and the rest once more when only a part of it came. `asked`:
+    what was missing each time we asked ("name,contact"), from the chat history, never the AI's word for it
+    (it said "already asked" to a visitor nobody had asked)."""
+    missing = missing_for_link(deal)
+    if len(asked) > 1 or (asked and len(missing) >= len(asked[0].split(","))):
+        return ()
+    return missing
+
+
+LINK_QUESTIONS: Final[dict[tuple[LinkDetail, ...], Phrase]] = {
+    ("name", "contact"): Phrase.LINK_DETAILS,
+    ("contact",): Phrase.LINK_DETAILS_CONTACT,
+    ("name",): Phrase.LINK_DETAILS_NAME,
+}
 
 
 def summary_sent(deal: DealContext) -> bool:

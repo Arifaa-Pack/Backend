@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from kx.agents.guard import claims, specs
 from kx.agents.guard.service import PriceGuard
+from kx.agents.guard.text import pieces
 from kx.agents.llm.service import ModelRouter
 from kx.agents.roles.language import detect_script_language, language_name
 from kx.agents.roles.registry import ModelTier
@@ -68,10 +69,16 @@ def without_closing_question(text: str) -> str:
     """The reply without its closing question sentence, when it has other sentences: another question (a
     contact in doubt, the contact check, a new one instead of a repeated one) is then its one question."""
     head = without_last_emojis(text)
-    pieces = [p for p in SENTENCE_END.split(head) if p.strip()]
-    if len(pieces) > 1 and pieces[-1].rstrip().endswith(QUESTION_MARKS):
-        return head[: head.rfind(pieces[-1])].rstrip()
+    said = [p for p in SENTENCE_END.split(head) if p.strip()]
+    if len(said) > 1 and said[-1].rstrip().endswith(QUESTION_MARKS):
+        return head[: head.rfind(said[-1])].rstrip()
     return text.rstrip()
+
+
+def without_questions(text: str) -> str:
+    """The reply without any question of its own: the system asks this turn's one question in fixed words."""
+    kept = [p for p in pieces(text) if not without_last_emojis(p).endswith(QUESTION_MARKS)]
+    return "".join(kept).strip()
 
 
 async def with_fresh_question(
@@ -153,4 +160,4 @@ def _may_be_sent(ctx: AgentContext, question: str, facts: str) -> bool:
     return not claims.unsupported(question, facts.lower()) and not specs.unsupported(question, facts)
 
 
-__all__ = ["QuestionRead", "with_fresh_question", "without_closing_question"]
+__all__ = ["QuestionRead", "with_fresh_question", "without_closing_question", "without_questions"]

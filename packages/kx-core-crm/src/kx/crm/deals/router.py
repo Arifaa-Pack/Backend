@@ -40,7 +40,7 @@ from kx.crm._shared.schemas import (
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.change_requests import api as change_requests
-from kx.crm.deals import followups, identity, takeover
+from kx.crm.deals import followups, identity, takeover, visitors
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals.views import deal_detail, visible_to
 from kx.crm.models import (
@@ -139,7 +139,7 @@ def filtered(stmt: Select[tuple[Deal]], f: DealFilters) -> Select[tuple[Deal]]:
     if f.owner_user_id is not None:
         stmt = stmt.where(Deal.owner_user_id == f.owner_user_id)
     if f.contact_id is not None:
-        stmt = stmt.where(Deal.primary_contact_id == f.contact_id)
+        stmt = stmt.where(visitors.deals_of(f.contact_id))  # 28 Dec: with the visitors shown under them
     if f.company_id is not None:
         stmt = stmt.where(Deal.company_id == f.company_id)
     if f.opted_out is not None:
@@ -180,7 +180,7 @@ def _matches(q: str, req: Select[Any]) -> Any:
         return col.ilike(like, escape="\\")
 
     buyer = select(Contact.id).where(
-        Contact.id == Deal.primary_contact_id,
+        or_(Contact.id == Deal.primary_contact_id, Contact.id == visitors.buyer_of_deal()),
         or_(has(Contact.full_name), has(Contact.email), has(Contact.phone_e164), has(Contact.whatsapp_e164)),
     )
     company = select(Company.id).where(Company.id == Deal.company_id, has(Company.name))
@@ -188,6 +188,12 @@ def _matches(q: str, req: Select[Any]) -> Any:
         or_(has(DealRequirement.product_text), has(Product.name), has(Product.sku))
     )
     return or_(has(Deal.number), exists(buyer), exists(company), exists(products))
+
+
+def _card_of(deal: DealSummary) -> uuid.UUID | None:
+    """The card a deal is on: its buyer's, or the saved buyer's whose detail the visitor typed (28 Dec)."""
+    shown = deal.same_as is not None and deal.same_as.why in visitors.SHOWN_UNDER
+    return deal.same_as.id if shown and deal.same_as is not None else deal.contact_id
 
 
 async def records_companies(s: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, CompanyRef]:
@@ -281,19 +287,21 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         """#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once
         they confirmed their details, #179) holding their deals, one per product (#115), each with its stage.
         A website visitor not identified yet has `identified` false ("Website visitor (not identified)"); once
-        identified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts
-        cards, newest activity first. A salesperson sees only the buyers of their own deals (§3)."""
-        deals_q = filtered(visible_to(select(Deal), p), f).subquery()
+        identified, the deal moves under the buyer's card. 28 Dec: so does the enquiry of a visitor who typed
+        a saved buyer's phone or email, with `same_as` on it. The same filters as the deals board; `limit`
+        counts cards, newest activity first. A salesperson sees only the buyers of their own deals (§3)."""
+        buyer = visitors.buyer_of_deal().label("buyer_id")
+        deals_q = filtered(visible_to(select(Deal), p), f).add_columns(buyer).subquery()
         last = func.max(deals_q.c.updated_at)
-        stmt = select(deals_q.c.primary_contact_id, last).group_by(deals_q.c.primary_contact_id)
+        stmt = select(deals_q.c.buyer_id, last).group_by(deals_q.c.buyer_id)
         if f.cursor:
             at, cid = decode_cursor(f.cursor, 2)
-            key = tuple_(last, deals_q.c.primary_contact_id)
+            key = tuple_(last, deals_q.c.buyer_id)
             stmt = stmt.having(key < tuple_(datetime.fromisoformat(at), uuid.UUID(cid)))
-        stmt = stmt.order_by(last.desc(), deals_q.c.primary_contact_id.desc()).limit(f.limit + 1)
+        stmt = stmt.order_by(last.desc(), deals_q.c.buyer_id.desc()).limit(f.limit + 1)
         page, nxt = page_of(list((await s.execute(stmt)).tuples()), f.limit, lambda row: (row[1], row[0]))
         ids = [cid for cid, _ in page]
-        rows = filtered(visible_to(select(Deal), p), f).where(Deal.primary_contact_id.in_(ids))
+        rows = filtered(visible_to(select(Deal), p), f).where(visitors.buyer_of_deal().in_(ids))
         found = await s.execute(rows.order_by(Deal.updated_at.desc(), Deal.id.desc()))
         deals = cast(list[Deal], list(found.scalars()))
         summaries = await _summaries(s, deals, visits=f.visits)
@@ -312,7 +320,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
                     confirmed=identity.is_confirmed(b),
                     identified=identity.identified(b),
                     last_activity_at=at,
-                    deals=[x for x in summaries if x.contact_id == cid],
+                    deals=[x for x in summaries if _card_of(x) == cid],
                 )
             )
         return Page(items=cards, next_cursor=nxt)

@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
+from kx.core.contracts import QuoteEmailCopy
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import QuoteApproved, QuoteNotDelivered, QuoteResendRequested
 from kx.core.identity import phone_kind, priced_content_sha256, sha256_hex
@@ -448,15 +449,18 @@ async def _send_copy(
 
 
 async def quote_by_email_too(
-    session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor
-) -> Literal["now", "on_approval", "already", "no_email", "unconfirmed"]:
+    session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor, *, guest: bool = False
+) -> QuoteEmailCopy:
     """#148 (16 Dec): the buyer asked, in any words, for the quotation by email as well. From now on every
     approved version of the deal also goes by email; one already approved goes by email at once (the same
     PDF and message, its own email grant). #406 (27 Dec): only to an address they confirmed; one they did not
-    is shown to them once more, and their yes sends it."""
+    is shown to them once more, and their yes sends it. `guest` (28 Dec): a website chat on the enquiry of a
+    buyer we know from elsewhere: only that buyer's own confirmed email counts, else our team checks."""
     deal.quote_also_email = True
     contact = await deal_svc.contact_of(session, deal)
     if not await deal_svc.email_trusted(session, contact):
+        if guest:
+            return "team_checks"
         return "unconfirmed" if deal_svc.ask_email_again(contact) else "no_email"
     return await _copy_issued(session, deps, deal, contact, actor)
 
@@ -484,9 +488,8 @@ async def copy_once_confirmed(session: AsyncSession, deps: CrmDeps, contact: Con
 async def send_once_linked(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> bool:
     """27 Dec (live check): the AI tells a buyer who chose Telegram "on Telegram once you open the link, until
     then by email". The link was opened after the approval, and nothing came: now this order's approved
-    quotation goes to the chat, once. Only the order the link was made for: a visitor counts as a saved buyer
-    after one matching detail (#366), and whoever typed another buyer's email must never get the prices of
-    that buyer's other orders. Not for a buyer who chose another channel, nor after a stop on Telegram."""
+    quotation goes to the chat, once. Only the order the link was made for, never the buyer's other orders.
+    Not for a buyer who chose another channel, nor after a stop on Telegram."""
     contact = await deal_svc.contact_of(session, deal)
     if contact.preferred_channel != "telegram" or not contact.telegram_chat_id:
         return False

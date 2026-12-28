@@ -21,8 +21,9 @@ from typing import Annotated, Any, Final, Literal, Self
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import ColumnElement, Select, and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from kx.core.auth import Principal, Role
 from kx.core.currencies import QUOTE_CURRENCIES
@@ -32,7 +33,7 @@ from kx.core.timewindow import language_tag, valid_timezone
 from kx.crm._shared.api_context import ApiContext, HumanManager, Manager, Staff
 from kx.crm._shared.journal import Actor, record
 from kx.crm._shared.pagination import Page, keyset, page_of
-from kx.crm._shared.schemas import CompanyRef
+from kx.crm._shared.schemas import CompanyRef, SavedBuyerRef
 from kx.crm.catalogue import api as catalogue
 from kx.crm.deals import api as deals
 from kx.crm.deals.api import visible_to
@@ -88,8 +89,23 @@ class ExpiredDetailOut(_Row):
     at: datetime
 
 
+class VisitorOut(_Row):
+    """28 Dec: a record that points to this buyer: a website visitor who typed this buyer's phone or email
+    ("typed": shown under them, no proof), one who opened a link from this buyer's Telegram account and has
+    not said whether they ordered before ("asked"), or one that is this buyer ("joined")."""
+
+    id: uuid.UUID
+    full_name: str | None
+    phone_e164: str | None
+    email: str | None
+    why: str = Field(validation_alias="same_as_why")
+    created_at: datetime
+
+
 class ContactDetailRow(ContactRow):
     expired_details: list[ExpiredDetailOut] = []  # newest first
+    same_as: SavedBuyerRef | None = None  # 28 Dec: the saved buyer this record points to
+    visitors: list[VisitorOut] = []  # 28 Dec: the records that point to this buyer, the newest first
 
 
 async def _contact_rows(s: AsyncSession, contacts: list[Contact]) -> list[ContactRow]:
@@ -153,6 +169,12 @@ class ClaimDetailsIn(BaseModel):
     email: str | None = Field(default=None, max_length=320)
     telegram_chat_id: str | None = Field(default=None, max_length=40)
     note: str = Field(min_length=3, max_length=500)
+
+
+class SameBuyerIn(BaseModel):
+    """28 Dec: which buyer this record is; empty: the one it points to already (`same_as`)."""
+
+    buyer_id: uuid.UUID | None = None
 
 
 _IDENTITY: Final = {"phone": "phone", "email": "email", "telegram_chat_id": "telegram"}
@@ -393,10 +415,28 @@ async def _order_details(s: AsyncSession, rows: list[Order]) -> dict[uuid.UUID, 
 
 
 def _own_contacts[S: Select[Any]](stmt: S, p: Principal) -> S:
+    """The buyers of the salesperson's own deals; 28 Dec: with the saved buyer a visitor is shown under, and
+    the visitors shown under those buyers."""
     if p.role is not Role.SALES:
         return stmt
-    deals = visible_to(select(Deal.primary_contact_id), p)
-    return stmt.where(Contact.id.in_(deals))
+    theirs = visible_to(select(Deal.primary_contact_id), p)
+    shown_under = visible_to(select(deals.buyer_of_deal()).select_from(Deal), p)
+    visitor = and_(
+        deals.only_repeats(), or_(Contact.same_as_id.in_(theirs), Contact.same_as_id.in_(shown_under))
+    )
+    return stmt.where(or_(Contact.id.in_(theirs), Contact.id.in_(shown_under), visitor))
+
+
+def _found(q: str) -> ColumnElement[bool]:
+    """A buyer by name, email or phone digits, also by what a visitor shown under them typed (28 Dec)."""
+    like = f"%{q.strip()}%"
+
+    def has(who: Any) -> ColumnElement[bool]:
+        return or_(who.full_name.ilike(like), who.email.ilike(like), who.phone_e164.like(like))
+
+    visitor = aliased(Contact)
+    under = exists().where(visitor.same_as_id == Contact.id, visitor.anonymised_at.is_(None), has(visitor))
+    return or_(has(Contact), under)
 
 
 def _own_companies[S: Select[Any]](stmt: S, p: Principal) -> S:
@@ -419,15 +459,13 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     async def contacts(
         s: Session, p: Staff, q: str | None = None, cursor: str | None = None, limit: Limit = 50
     ) -> Page[ContactRow]:
-        """Search by name, email or phone digits. A salesperson sees the contacts of their own deals."""
-        stmt = _own_contacts(
-            select(Contact).where(Contact.anonymised_at.is_(None), Contact.deleted_at.is_(None)), p
-        )
+        """Search by name, email or phone digits. A salesperson sees the contacts of their own deals. 28 Dec:
+        a visitor who typed a saved buyer's phone or email is on that buyer's page (`visitors`), not in this
+        list."""
+        listed = (Contact.anonymised_at.is_(None), Contact.deleted_at.is_(None), ~deals.only_repeats())
+        stmt = _own_contacts(select(Contact).where(*listed), p)
         if q:
-            like = f"%{q.strip()}%"
-            stmt = stmt.where(
-                or_(Contact.full_name.ilike(like), Contact.email.ilike(like), Contact.phone_e164.like(like))
-            )
+            stmt = stmt.where(_found(q))
         stmt = keyset(
             stmt, cursor, limit, Contact.created_at, Contact.id, parse=(datetime.fromisoformat, uuid.UUID)
         )
@@ -442,14 +480,47 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     async def _detail_row(s: AsyncSession, c: Contact) -> ContactDetailRow:
         (row,) = await _contact_rows(s, [c])
-        expired = [ExpiredDetailOut.model_validate(x) for x in await deals.expired_details(s, c.id)]
-        return ContactDetailRow.model_validate({**row.model_dump(), "expired_details": expired})
+        saved = await s.get(Contact, c.same_as_id) if c.same_as_id is not None else None
+        return ContactDetailRow(
+            **row.model_dump(),
+            expired_details=[
+                ExpiredDetailOut.model_validate(x) for x in await deals.expired_details(s, c.id)
+            ],
+            same_as=deals.saved_buyer_ref(c, saved),
+            visitors=[VisitorOut.model_validate(v) for v in await deals.shown_with(s, c)],
+        )
 
     @r.get("/contacts/{contact_id}", response_model=ContactDetailRow)
     async def contact(contact_id: uuid.UUID, s: Session, p: Staff) -> ContactDetailRow:
         """§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the
-        ✓✓ (#179) and the expired details (#216 / #297)."""
+        ✓✓ (#179), the expired details (#216 / #297) and (28 Dec) the saved buyer this record points to
+        (`same_as`) or the records that point to this buyer (`visitors`)."""
         return await _detail_row(s, await _contact(s, p, contact_id))
+
+    @r.post("/contacts/{contact_id}/same-buyer", response_model=ContactDetailRow)
+    async def same_buyer(contact_id: uuid.UUID, body: SameBuyerIn, s: Session, p: Staff) -> ContactDetailRow:
+        """28 Dec (Hamthan): a person joins two records by hand; the system never does it on a guess. This
+        record's enquiries go to the buyer `buyer_id` (empty: the one it points to), and what that buyer's
+        record lacks is taken over; nothing saved is replaced. A website chat goes on with its own enquiries
+        only. A salesperson joins records of their own deals. 409 when it is joined to another buyer already.
+        Answers the buyer."""
+        if p.role is Role.ADMIN:
+            raise Forbidden("Admin / IT accounts cannot join buyers")
+        c = await _contact(s, p, contact_id)
+        if body.buyer_id is not None and body.buyer_id != c.same_as_id:
+            await _contact(s, p, body.buyer_id)  # only a buyer they may see
+        return await _detail_row(s, await deals.same_buyer(s, c, body.buyer_id, Actor.user(p)))
+
+    @r.post("/contacts/{contact_id}/not-same-buyer", response_model=ContactDetailRow)
+    async def not_same_buyer(contact_id: uuid.UUID, s: Session, p: Staff) -> ContactDetailRow:
+        """28 Dec (Hamthan): this visitor is not the saved buyer the record points to: a buyer of their own
+        again, with their enquiries. A phone or email that is the saved buyer's is taken off this record. A
+        record that points to nobody comes back unchanged."""
+        if p.role is Role.ADMIN:
+            raise Forbidden("Admin / IT accounts cannot separate buyers")
+        c = await _contact(s, p, contact_id)
+        await deals.not_the_same(s, c, Actor.user(p))
+        return await _detail_row(s, c)
 
     @r.patch("/contacts/{contact_id}", response_model=ContactDetailRow)
     async def edit_contact(

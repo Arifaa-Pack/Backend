@@ -24,7 +24,9 @@ from kx.core.events import Event
 from kx.core.identity import new_id, recipient_hash
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
+from kx.crm._shared.journal import Actor
 from kx.crm.deals import service as deals
+from kx.crm.deals import visitors
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 from kx.crm.jobs import CrmRuntime, dispatch
@@ -215,11 +217,12 @@ async def test_anonymising_a_telegram_buyer_clears_the_chat_and_the_profile_name
     assert gone["recipient_hashes"] == [recipient_hash("telegram", chat)]
 
 
-async def test_a_telegram_buyer_who_proves_to_be_a_known_buyer_brings_the_chat(
+async def test_a_telegram_buyer_who_types_a_known_buyers_details_is_shown_under_them(
     databases: Databases, seed: Seed, deps: CrmDeps
 ) -> None:
-    """D-4: the phone AND the email both match a known buyer, so the Telegram deal moves to them; the chat id
-    moves too, so the buyer's next Telegram message finds the known buyer (one person = one record)."""
+    """28 Dec (Hamthan): typed details prove nothing, also on Telegram: staff read the deal under the known
+    buyer, the chat stays on its own record. A colleague who knows better joins the two; then the chat moves too,
+    and the buyer's next Telegram message finds them (one person = one record)."""
     gw, phone, email, chat = (
         CrmGatewayImpl(databases, deps),
         new_phone(),
@@ -231,6 +234,10 @@ async def test_a_telegram_buyer_who_proves_to_be_a_known_buyer_brings_the_chat(
     tg = await gw.resolve_deal("telegram", chat, None)
     stub_id = (await _contact_of(databases, tg)).id
     await gw.set_contact(tg, ContactPatch(name="Omar", phone=phone, email=email), AiRole.CONTACT_CAPTURE)
+    async with databases.transaction(CRM) as s:
+        stub = await deals.contact_of(s, await deals.get_deal(s, tg))
+        assert (stub.id, stub.telegram_chat_id, stub.same_as_why) == (stub_id, chat, "typed")
+        await visitors.same_buyer(s, stub, None, Actor.system("test"))
     async with databases.transaction(CRM) as s:
         buyer = await deals.contact_of(s, await deals.get_deal(s, tg))
         assert buyer.id == (await deals.contact_of(s, await deals.get_deal(s, known))).id != stub_id

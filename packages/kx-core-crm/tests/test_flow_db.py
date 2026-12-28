@@ -182,7 +182,8 @@ async def test_orm_matches_ddl(databases: Databases) -> None:
     # + erp_costs, erp_link_rules (2 Dec, WP-D12: the ERP cost #112 and the client's link rules #110, crm_0026)
     # + contact_expired_details (16 Dec, #216 / #297: a buyer's old phone, email or Telegram id, crm_0034)
     # + contact_telegram_chats (26 Dec, #365: a buyer's other Telegram phones, crm_0048)
-    assert len(m.metadata.tables) == 60
+    # + deal_visits (28 Dec: the enquiries a website visit may see beside those of its own record, crm_0053)
+    assert len(m.metadata.tables) == 61
     problems = []
     for table in m.metadata.tables.values():
         cols = db[table.name]
@@ -648,50 +649,34 @@ async def _known_buyer(gw: CrmGatewayImpl, phone: str, email: str) -> uuid.UUID:
     return deal
 
 
-async def test_contact_merge_needs_phone_and_email(databases: Databases, seed: Seed, deps: CrmDeps) -> None:
-    """D-4 (client rule 18 Nov): a website visitor joins an existing buyer only when the phone AND the email
-    both match; the existing buyer's details are never overwritten."""
+@pytest.mark.parametrize("given", ["both", "phone_only", "phone_and_other_email"])
+async def test_typed_details_of_a_saved_buyer_prove_nothing(
+    databases: Databases, seed: Seed, deps: CrmDeps, given: str
+) -> None:
+    """D-4 (live test 18 Nov): an anonymous visitor typed a real buyer's phone and overwrote their name and
+    email, so the buyer's next quote would go to the attacker. 28 Dec (Hamthan; replaces #366): anyone can type
+    an address, so the visitor keeps a record of their own, staff read the enquiry under the saved buyer, and
+    nothing on that buyer's record changes."""
     gw, phone, email = CrmGatewayImpl(databases, deps), new_phone(), f"{uuid.uuid4().hex[:8]}@buyer.ae"
     known = await _known_buyer(gw, phone, email)
     visitor = uuid.uuid4()
     web = await gw.resolve_deal("web_chat", None, visitor)
-    await gw.set_contact(
-        web, ContactPatch(name="Ravi", phone=phone, email=email.upper()), AiRole.CONTACT_CAPTURE
+    typed = {"both": email.upper(), "phone_only": None, "phone_and_other_email": "attacker@evil.example"}
+    await gw.for_visit(visitor).set_contact(
+        web, ContactPatch(name="Mallory", phone=phone, email=typed[given]), AiRole.CONTACT_CAPTURE
     )
     async with databases.transaction(CRM) as s:
         a, b = await deals.get_deal(s, known), await deals.get_deal(s, web)
-        assert a.primary_contact_id == b.primary_contact_id
-        contact = await deals.contact_of(s, b)
-        assert (contact.full_name, contact.email, contact.visitor_ref) == ("Real Buyer", email, visitor)
-    # 4 Dec: the visit's next message stays on the buyer's deal (it found the empty stub and opened a new one)
-    assert await gw.resolve_deal("web_chat", None, visitor, current=web) == web
-    second_visit = uuid.uuid4()  # a returning buyer whose contact already has a visit
-    again = await gw.resolve_deal("web_chat", None, second_visit)
-    await gw.set_contact(again, ContactPatch(phone=phone, email=email), AiRole.CONTACT_CAPTURE)
-    assert await gw.resolve_deal("web_chat", None, second_visit, current=again) == again
-
-
-@pytest.mark.parametrize("given", ["phone_only", "phone_and_other_email"])
-async def test_a_known_phone_alone_recognises_the_buyer_and_overwrites_nothing(
-    databases: Databases, seed: Seed, deps: CrmDeps, given: str
-) -> None:
-    """D-4 (live test 18 Nov): an anonymous visitor typed a real buyer's phone and overwrote their name and
-    email, so the buyer's next quote would go to the attacker. 26 Dec (Hamthan, #366): one matching detail
-    now joins the visit to the saved buyer, and still nothing on that buyer's record is overwritten."""
-    gw, phone, email = CrmGatewayImpl(databases, deps), new_phone(), f"{uuid.uuid4().hex[:8]}@buyer.ae"
-    known = await _known_buyer(gw, phone, email)
-    web = await gw.resolve_deal("web_chat", None, uuid.uuid4())
-    other = "attacker@evil.example" if given == "phone_and_other_email" else None
-    await gw.set_contact(web, ContactPatch(name="Mallory", phone=phone, email=other), AiRole.CONTACT_CAPTURE)
-    async with databases.transaction(CRM) as s:
-        a, b = await deals.get_deal(s, known), await deals.get_deal(s, web)
-        assert a.primary_contact_id == b.primary_contact_id
-        real = await deals.contact_of(s, a)
+        assert a.primary_contact_id != b.primary_contact_id
+        real, theirs = await deals.contact_of(s, a), await deals.contact_of(s, b)
         assert (real.full_name, real.email, real.phone_e164) == ("Real Buyer", email, phone)
+        assert (theirs.full_name, theirs.same_as_id, theirs.same_as_why) == ("Mallory", real.id, "typed")
         notes = (
             await s.execute(select(m.TimelineEvent.summary).where(m.TimelineEvent.deal_id == web))
         ).scalars()
-        assert any("gave another name in this chat: Mallory" in (n or "") for n in notes)
+        assert any("of a saved buyer, Real Buyer" in (n or "") for n in notes)
+    # the visit goes on with its own enquiry, whichever visit it is
+    assert await gw.resolve_deal("web_chat", None, visitor, current=web) == web
 
 
 # ---------------------------------------------------------------- events in, settings, retention

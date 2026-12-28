@@ -10,6 +10,7 @@ the buyer from getting two messages).
 from __future__ import annotations
 
 import asyncio
+import copy
 import re
 import time
 import uuid
@@ -47,7 +48,7 @@ from kx.agents.guard.text import (
 )
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
-from kx.agents.memory.service import History, TurnStore
+from kx.agents.memory.service import History, Memory, TurnStore
 from kx.agents.roles.language import language_name, reply_language
 from kx.agents.roles.registry import (
     AgentRegistry,
@@ -80,9 +81,11 @@ from kx.agents.runtime.context import (
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.next_step import (
     BEFORE_QUOTE,
+    LINK_QUESTIONS,
     QUESTION_MARKS,
     SENTENCE_END,
     WEBSITE_CHANNELS,
+    ask_before_link,
     asked_details,
     asks_to_confirm,
     channel_asked,
@@ -93,23 +96,30 @@ from kx.agents.runtime.next_step import (
     topic_of,
     with_next_question,
 )
-from kx.agents.runtime.questions import with_fresh_question, without_closing_question
+from kx.agents.runtime.questions import (
+    with_fresh_question,
+    without_closing_question,
+    without_questions,
+)
 from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
 from kx.agents.site.actions import usable_manifest, without_site_ids
-from kx.agents.site.models import SiteAction, SiteContext
+from kx.agents.site.models import SiteAction, SiteContext, visit_thread
 from kx.agents.tracing.service import Tracer, current_trail
 from kx.core.causes import FIXES, with_why
 from kx.core.contracts import (
     AiRole,
     ChangeField,
     Channel,
+    ContactView,
     CrmGateway,
     DealContext,
+    KnownAnswer,
     OptOutScope,
     SiteManifest,
     SiteManifestSource,
 )
 from kx.core.db import Databases
+from kx.core.errors import DomainError
 from kx.core.event_payloads import WinbackDue
 from kx.core.fallback import CircuitBreaker
 from kx.core.logging import bind_ids, bound_ids, content, get_logger, mask_pii
@@ -168,7 +178,7 @@ PUBLIC_CHANNELS: Final[frozenset[str]] = frozenset({"web_chat", "web_voice"})
 _STANDBY_ERROR_MODULES: Final = ("google.", "langchain_google_genai")
 # WP-H2: a reply that promises the Telegram link
 TELEGRAM_WORD: Final = re.compile(r"telegram|تيليجرام|تلغرام", re.IGNORECASE)
-LINK_WORD: Final = re.compile(r"\blink\b|tap|رابط", re.IGNORECASE)
+LINK_WORD: Final = re.compile(r"\blink\b|\btap\b|رابط", re.IGNORECASE)
 # WP-H5: the cause code of each hand-over reason (kx.core.causes.FIXES says what to do)
 _HANDOVER_CAUSES: Final = {
     "circuit_open": "ai_circuit_open",
@@ -234,6 +244,10 @@ CONFIRM_KINDS: Final[dict[str, Literal["stop", "delete"]]] = {
     "delete_confirm": "delete",
 }
 CONFIRM_PHRASES: Final[dict[str, Phrase]] = {"stop": Phrase.STOP_CONFIRM, "delete": Phrase.DELETE_CONFIRM}
+# 28 Dec: the same for "Have you ordered with us before?" (fix.md 1), and for the details we asked for before
+# the Telegram link (fix.md 25, "link_details:name,contact"): the system notes that it asked, never the AI
+KNOWN_ROLE: Final = "known_buyer"
+LINK_ROLE: Final = "link_details"
 CONFIRM_READ: Final = (
     'Our last message asked the buyer: "{question}" Read the buyer\'s reply below, in any language, with '
     "that in mind. answer: yes when they confirm (yes, please do, a thumbs up, or the same request again); "
@@ -245,6 +259,11 @@ class ConfirmAnswer(BaseModel):
     """#302 / #303: the buyer's answer to our one confirm question."""
 
     answer: Literal["yes", "no", "other"]
+
+
+def _records(buyer: ContactView) -> frozenset[uuid.UUID]:
+    """Every record of the deal's buyer: what was said to any of them was said to this buyer."""
+    return frozenset((buyer.contact_id, *buyer.records))
 
 
 class ClosingRead(BaseModel):
@@ -307,6 +326,7 @@ class InboundTurn:
     confirm_question: str | None = None
     confirm_value: str | None = None
     passed_on: bool = False  # #380: the reader already gave our salesperson a card about this message
+    ask_known: bool = False  # 28 Dec (fix.md 1): a saved buyer's Telegram account opened a new visitor's link
 
 
 def scope_on_channel(scope: OptOutScope, channel: Channel) -> OptOutScope | None:
@@ -533,6 +553,19 @@ def _log_route(
     )
 
 
+def _tag(ctx: AgentContext) -> str:
+    """What the AI's history notes beside its line: the role that wrote it, or our question in it: the next
+    message is read as the answer (#302 / #303 a stop or a deletion, fix.md 1 "ordered before?"), or asking
+    twice is what we count (fix.md 25)."""
+    if ctx.log.confirm is not None:
+        return CONFIRM_ROLES[ctx.log.confirm]
+    if ctx.ask_known:
+        return KNOWN_ROLE
+    if ctx.log.link_question_sent:
+        return f"{LINK_ROLE}:{','.join(ctx.log.link_held)}"
+    return ctx.spec.role.value
+
+
 def _log_long(reply: str, channel: str) -> None:
     """#292 (15 Dec): a chat reply is one to three sentences and one question; a longer one is logged (the
     model was asked; a list the buyer asked for is fine), so long replies can be found and the prompt
@@ -594,6 +627,7 @@ class AgentService:
         self.deal_summaries = deal_summaries  # §7A.2 deal-page summary (one fast-model call when due)
         self.runner = GraphRunner(models, self.registry, checkpointer)
         self.channel_links = channel_links  # 4 Dec: website -> Telegram deep links
+        self.visit: uuid.UUID | None = None  # 28 Dec: the website visit it answers (`for_visit`)
         self.site_manifest = site_manifest  # D55 / D61: the published site map (kx.cms), cached there
         # D56: the product / manufacturing specialists answer with the fast model (the app turns them on)
         self.specialist_model: ModelSet | None = models.for_tier(ModelTier.FAST) if specialists else None
@@ -603,6 +637,43 @@ class AgentService:
         self.price_check: PriceCheck | None = (
             PriceSecondOpinion(models.for_tier(ModelTier.SMART)) if price_second_opinion else None
         )
+
+    def for_visit(self, visit: uuid.UUID) -> AgentService:
+        """28 Dec (fix.md 3): the same service for one website visit: every tool and reading of its turns sees
+        the CRM as that visit may (`CrmGateway.for_visit`)."""
+        own = copy.copy(self)
+        own.gateway, own.visit = self.gateway.for_visit(visit), visit
+        return own
+
+    async def memory_key(self, chat: str, deal_ref: uuid.UUID) -> str:
+        """28 Dec (Hamthan, fix.md 30): the memory of this chat that belongs to the enquiry's buyer. One
+        Telegram account may be used by several buyers (a link opened on a colleague's phone), and each has a
+        memory of their own there, so the AI never carries one buyer's products and prices to another. All the
+        enquiries of one buyer share theirs."""
+        if self.db is None:  # unit tests wire the service without a database
+            return chat
+        buyer = (await self.gateway.deal_context(deal_ref)).contact
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            known = await TurnStore.memories(s, chat)
+        for memory in known:
+            if await self._is_of(memory, buyer):
+                return memory.key
+        if all(m.key != chat for m in known):
+            return chat
+        key = f"{chat}#{buyer.contact_id}"
+        used = sum(m.key.startswith(key) for m in known)  # theirs once, before a colleague moved it
+        log.info("turn.memory_of_another_buyer", memories=len(known))
+        return f"{key}-{used}" if used else key
+
+    async def _is_of(self, memory: Memory, buyer: ContactView) -> bool:
+        if memory.contact_ref is not None:
+            return memory.contact_ref in _records(buyer)
+        if memory.deal_ref is None:
+            return False
+        try:  # a memory from before 28 Dec: the buyer of the enquiry it was on last
+            return (await self.gateway.deal_context(memory.deal_ref)).contact.contact_id in _records(buyer)
+        except DomainError:
+            return False
 
     def _config(self, ctx: AgentContext, graph: str, run_id: uuid.UUID) -> RunnableConfig:
         return {
@@ -668,6 +739,7 @@ class AgentService:
 
     async def _handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
         deal = _log_context(await self.gateway.deal_context(turn.deal_id))
+        turn = replace(turn, contact_ref=deal.contact.contact_id)  # whose memory this is (fix.md 30)
         language = reply_language(turn.text, turn.language or deal.contact.language)
         if (stopped := await self._stop_flow(turn, language, deliver)) is not None:
             return stopped
@@ -682,7 +754,10 @@ class AgentService:
                 language=language,
             )
             history = await self.turns.history(s, conv_id)
-            others = await TurnStore.other_channels(s, deal.deal_id, conv_id)
+            others = None
+            if not deal.contact.guest:  # what was said on the buyer's own channels is not for this chat
+                others = await TurnStore.other_channels(s, deal.deal_id, conv_id, _records(deal.contact))
+            asked_for_link = await TurnStore.tagged(s, conv_id, LINK_ROLE)
             # #301 (16 Dec): the deal's state routes; the graph that answers reads the buyer's words
             rt = route(
                 deal,
@@ -764,6 +839,8 @@ class AgentService:
             turn_notes=turn.contact_notes,
             confirm_question=turn.confirm_question,
             confirm_value=turn.confirm_value,
+            link_asked=asked_for_link,
+            ask_known=turn.ask_known,
         )
         ctx.log.site_actions.extend(turn.site_actions)
         ctx.log.passed_on = turn.passed_on
@@ -810,7 +887,7 @@ class AgentService:
         pending = CONFIRM_KINDS.get(role or "")
         if pending is not None:
             if (pending == "stop" and turn.stop_word) or await self._confirmed_by(turn, pending, language):
-                return await self._record_confirmed(turn, pending, language)
+                return await self._record_confirmed(turn, pending, language, deliver)
             if not turn.stop_word:
                 log.info("turn.stop_confirm_not_yes", kind=pending)
                 return None  # not a yes: nothing stopped, the conversation goes on
@@ -843,40 +920,61 @@ class AgentService:
         return TurnResult(question, route, "ok", language)
 
     async def _confirmed_by(self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str) -> bool:
-        """The AI reads the buyer's answer to our confirm question (#301: no word list). Only a clear yes is a
-        yes; a failed reading is not (nothing ever stops on a guess)."""
+        """The buyer's answer to our confirm question: only a clear yes is a yes (nothing ever stops on a
+        guess)."""
         question = self.prompts.phrase(CONFIRM_PHRASES[kind], language)
-        messages = [
-            SystemMessage(CONFIRM_READ.format(question=question)),
-            HumanMessage(turn.text.strip()[:600]),
-        ]
+        return await self._answer_to(question, turn.text, "stop_confirm", turn.deal_id) == "yes"
+
+    async def _answer_to(
+        self, question: str, text: str, which: Literal["stop_confirm", "known_buyer"], deal_ref: uuid.UUID
+    ) -> Literal["yes", "no", "other"]:
+        """The AI reads the buyer's answer to one question of ours (#301: no word list). A failed reading is
+        no answer."""
+        messages = [SystemMessage(CONFIRM_READ.format(question=question)), HumanMessage(text.strip()[:600])]
+        run = RunLog()
+        config = self.tracer.config(which, deal_ref=deal_ref)
+        config["callbacks"] = [UsageMeter(run), *self.tracer.callbacks()]
         try:
             read = await (
                 self.runner.models.for_tier(ModelTier.FAST)
                 .structured(ConfirmAnswer)
-                .ainvoke(messages, self.tracer.config("stop.confirm_read", deal_ref=turn.deal_id))
+                .ainvoke(messages, config)
             )
+            answer = ConfirmAnswer.model_validate(read).answer
         except Exception as exc:
-            log.warning(
-                "turn.stop_confirm_read_failed",
-                error=type(exc).__name__,
-                cause="stop_confirm_read_failed",
-                fix=FIXES["stop_confirm_read_failed"],
-            )
-            return False
-        log.info("turn.stop_confirm_read", kind=kind, answer=read.answer)
-        return read.answer == "yes"
+            cause = f"{which}_read_failed"
+            log.warning(f"turn.{which}_read_failed", error=type(exc).__name__, cause=cause, fix=FIXES[cause])
+            return "other"
+        finally:
+            await self._count_spend(run.cost_usd)
+        log.info(f"turn.{which}_read", answer=answer)
+        return answer
+
+    async def known_answer(self, thread_key: str, text: str, deal_ref: uuid.UUID) -> KnownAnswer | None:
+        """28 Dec (fix.md 1): what the buyer said to "Have you ordered with us before?", when that was our
+        last question in this chat. None: it was not, or they said neither yes nor no; the two buyers then
+        stay separate, and it is not asked again."""
+        if self.db is None:
+            return None
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            role, _ = await TurnStore.last_reply(s, thread_key)
+        if role != KNOWN_ROLE:
+            return None
+        question = self.prompts.phrase(Phrase.KNOWN_BUYER, reply_language(text, None))
+        answer = await self._answer_to(question, text, "known_buyer", deal_ref)
+        return None if answer == "other" else answer
 
     async def _record_confirmed(
-        self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str
+        self, turn: InboundTurn, kind: Literal["stop", "delete"], language: str, deliver: Deliver | None
     ) -> TurnResult | None:
         """The buyer said yes. A stop: this channel only (3 Dec); a deletion: every channel, the manager is
         told, the CRM hides the data at once and erases it after 30 days (#303). No reply: automation sends
-        the one confirmation (the website chat shows it for a deletion)."""
+        the one confirmation (the website chat shows it for a deletion). 28 Dec: a website chat that need not
+        be the buyer's own gets one line instead: our team has the request."""
         scope = "all" if kind == "delete" else CHANNEL_SCOPE.get(turn.channel)
         if scope is None:
             return None
-        await self.gateway.record_opt_out(
+        stopped = await self.gateway.record_opt_out(
             turn.deal_id,
             scope=scope,
             exact_words=turn.text[:2000],
@@ -886,13 +984,18 @@ class AgentService:
             deletion_request=kind == "delete",
             channel=turn.channel,
         )
-        await self._log_buyer_turn(turn, language)
-        log.info("turn.stop_confirmed", kind=kind, scope=scope)
-        stopped = RunLog(stopped=True, stop_scope=scope)
+        line = None if stopped else self.prompts.phrase(Phrase.DELETION_WITH_TEAM, language)
+        await self._log_buyer_turn(turn, language, answered=line)
+        log.info("turn.stop_confirmed", kind=kind, scope=scope, recorded=stopped)
+        if line is not None:
+            await self._say(turn, line, language, AiRole.COMMUNICATION, deliver)
+            route = Route("reply", None, AiRole.COMMUNICATION, f"{kind}:with_team")
+            return TurnResult(line, route, "ok", language)
         route = Route("silent", None, AiRole.COMMUNICATION, f"{kind}:confirmed")
-        return TurnResult(None, route, "silent", language, log=stopped)
+        run = RunLog(stopped=True, stop_scope=scope)
+        return TurnResult(None, route, "silent", language, log=run)
 
-    async def _log_buyer_turn(self, turn: InboundTurn, language: str) -> None:
+    async def _log_buyer_turn(self, turn: InboundTurn, language: str, *, answered: str | None = None) -> None:
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             conv_id = await TurnStore.open_conversation(
                 s,
@@ -903,6 +1006,9 @@ class AgentService:
                 language=language,
             )
             await TurnStore.append(s, conv_id, "buyer", turn.text, language=language)
+            if answered is not None:
+                role = AiRole.COMMUNICATION.value
+                await TurnStore.append(s, conv_id, "ai", answered, role=role, language=language)
 
     async def resume_quotation(
         self,
@@ -1067,10 +1173,19 @@ class AgentService:
         except Exception:
             log.warning("agents.spend_record_failed", exc_info=True)
 
-    async def _transcript(self, deal_id: uuid.UUID) -> str | None:
-        """The buyer's own conversation on the deal: its latest turns on every channel, oldest first."""
+    async def _transcript(self, deal: DealContext) -> str | None:
+        """The buyer's own conversation on the deal: its latest turns on every channel, oldest first. A
+        website chat that need not be the buyer's own (28 Dec) reads only itself."""
+        only = visit_thread(self.visit) if deal.contact.guest else None
         async with self.db.transaction(LogicalDb.AGENTS) as s:
-            return await TurnStore.other_channels(s, deal_id, NO_CONVERSATION, limit=TRANSCRIPT_TURNS)
+            return await TurnStore.other_channels(
+                s,
+                deal.deal_id,
+                NO_CONVERSATION,
+                _records(deal.contact),
+                limit=TRANSCRIPT_TURNS,
+                only=only,
+            )
 
     async def _written_line(
         self,
@@ -1097,7 +1212,7 @@ class AgentService:
             gateway=self.gateway,
             prompts=self.prompts,
             price_check=self.price_check,
-            summary=await self._transcript(deal.deal_id),
+            summary=await self._transcript(deal),
         )
         config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": run_name}
         try:
@@ -1207,7 +1322,7 @@ class AgentService:
             gateway=self.gateway,
             prompts=self.prompts,
             price_check=self.price_check,
-            chat_so_far=await self._transcript(deal_id) or "",
+            chat_so_far=await self._transcript(deal) or "",
         )
         started = time.perf_counter()
         with self.tracer.turn(  # WP-G15: a message the AI starts itself is a trace of its own
@@ -1332,18 +1447,24 @@ class AgentService:
         except Exception:  # the reply still goes; the salesperson sees the paused deal on retry
             log.exception("agents.handover_pause_failed", deal_ref=str(ctx.deal_id), why=why)
 
-    @staticmethod
-    def _with_promised_link(ctx: AgentContext, reply: str) -> str:
+    async def _deal_now(self, ctx: AgentContext) -> DealContext:
+        """The deal as it is now: a tool may have saved something this turn. No reply ever fails for it."""
+        try:
+            return await self.gateway.deal_context(ctx.deal_id)
+        except Exception:
+            log.warning("agents.deal_not_read_again", deal_ref=str(ctx.deal_id), exc_info=True)
+            return ctx.deal
+
+    async def _with_promised_link(self, ctx: AgentContext, reply: str) -> str:
         """WP-H2 (live website test, 15 Dec): "get your quotation on Telegram using the link below" with no
         link (the model never called offer_telegram_link). A website reply that promises the Telegram link
         carries it; not the answer to a stop (26 Dec, #380: it names /stop on Telegram and the unsubscribe
-        link, and promised neither)."""
+        link, and promised neither). 28 Dec (fix.md 25): while the buyer's name, or a phone or email, still
+        has to be asked for, the promise gives way to that question (`_our_question`)."""
         if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
             return reply
-        if any(call.tool == "record_stop" for call in ctx.log.tool_calls) or ctx.log.link_held:
-            return (
-                reply  # 27 Dec: we first ask for what is missing (name, phone or email), then give the link
-            )
+        if any(call.tool == "record_stop" for call in ctx.log.tool_calls):
+            return reply
         if not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
             return reply
         url = ctx.channel_links.telegram_url(ctx.deal_id)
@@ -1352,8 +1473,20 @@ class AgentService:
                 "turn.telegram_link_unavailable", cause="no_telegram_bot", fix=FIXES["no_telegram_bot"]
             )
             return reply
+        ctx.log.link_held = ctx.log.link_held or ask_before_link(await self._deal_now(ctx), ctx.link_asked)
+        if ctx.log.link_held:
+            return "".join(p for p in pieces(reply) if not LINK_WORD.search(p)).strip()
         log.info("turn.telegram_link_added")
         return f"{reply.rstrip()}\n{url}"
+
+    def _our_question(self, ctx: AgentContext) -> str | None:
+        """The one question the system itself puts under this reply, in fixed words, so it never depends on
+        what the AI wrote: an email or number in doubt (WP-H7), whether they ordered with us before (fix.md
+        1), or the details before the Telegram link (fix.md 25)."""
+        if ctx.confirm_question:
+            return ctx.confirm_question
+        key = Phrase.KNOWN_BUYER if ctx.ask_known else LINK_QUESTIONS.get(ctx.log.link_held)
+        return self.prompts.phrase(key, ctx.language) if key is not None else None
 
     async def _with_follow_up(
         self, ctx: AgentContext, buyer_text: str, reply: str, history: Sequence[BaseMessage] = ()
@@ -1367,11 +1500,7 @@ class AgentService:
             return reply
         if not asks and await self._buyer_is_closing(ctx, buyer_text, reply):
             return reply
-        try:
-            deal = await self.gateway.deal_context(ctx.deal_id)  # a tool may have saved something this turn
-        except Exception:
-            log.warning("agents.follow_up_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
-            deal = ctx.deal
+        deal = await self._deal_now(ctx)
         topic = topic_of(ctx.manifest, ctx.site, ctx.log.site_actions)
         said = [m.text for m in history if isinstance(m, AIMessage)]
         asked = asked_details(said, self.prompts, ctx.language)  # #183: never the same detail twice
@@ -1410,7 +1539,7 @@ class AgentService:
     async def _where_to_answer(self, ctx: AgentContext) -> str | None:
         """#376: a website buyer's question went to our team and we have no way to reach them: that is the
         reply's one question, asked once in a conversation."""
-        if ctx.channel != "web_chat" or ctx.asked_channel or ctx.confirm_question:
+        if ctx.channel != "web_chat" or ctx.asked_channel:
             return None
         if channel_chosen(await self.gateway.deal_context(ctx.log.moved_to or ctx.deal_id)):
             return None
@@ -1543,14 +1672,9 @@ class AgentService:
 
     async def _safe_handover(self, ctx: AgentContext, why: str) -> tuple[str, RunStatus]:
         """D27's last resort, then (WP-H3, 15 Dec) the next question from the deal, so the buyer is never left
-        with "Let me check" alone. The deal is read again: a tool may have saved something this turn."""
+        with "Let me check" alone."""
         await self._hand_over(ctx, why)
-        try:
-            deal = await self.gateway.deal_context(ctx.deal_id)
-        except Exception:  # the safe reply must not fail: the deal as the turn started
-            log.warning("agents.safe_reply_deal_unavailable", deal_ref=str(ctx.deal_id), exc_info=True)
-            deal = ctx.deal
-        return self._fallback(ctx, deal), "handoff"
+        return self._fallback(ctx, await self._deal_now(ctx)), "handoff"
 
     async def _execute(
         self,
@@ -1591,17 +1715,19 @@ class AgentService:
                 await RunStore.fail(s, run_id, f"{type(exc).__name__}: {exc}")
             raise
         status = _status(ctx.log, graph_status)
+        buyer = await self._who_it_is_now(ctx)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             if ctx.log.moved_to is not None and ctx.conversation_id is not None:
                 await TurnStore.set_deal(s, ctx.conversation_id, ctx.log.moved_to)  # #115, 4 Dec
+            if buyer is not None and ctx.conversation_id is not None:
+                await TurnStore.set_buyer(s, ctx.conversation_id, buyer)
             if reply and ctx.conversation_id is not None:
                 await TurnStore.append(
                     s,
                     ctx.conversation_id,
                     "ai",
                     kept or reply,
-                    # #302 / #303: a confirm question is tagged, so the next message is read as its answer
-                    role=CONFIRM_ROLES[ctx.log.confirm] if ctx.log.confirm else ctx.spec.role.value,
+                    role=_tag(ctx),
                     language=ctx.language,
                 )
             await RunStore.finish(
@@ -1635,6 +1761,13 @@ class AgentService:
             else:
                 await summaries
         return TurnResult(reply, rt, status, ctx.language, run_id, ctx.log)
+
+    async def _who_it_is_now(self, ctx: AgentContext) -> uuid.UUID | None:
+        """The details given in this turn may have shown who the buyer is (D-4): the chat's memory goes with
+        them. None: nothing changed."""
+        if not any(call.tool == "set_contact" for call in ctx.log.tool_calls):
+            return None
+        return (await self._deal_now(ctx)).contact.contact_id
 
     async def _summaries(self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, *, force: bool) -> None:
         """What we keep of a turn once the buyer has their reply: the AI's rolling memory and the deal page's
@@ -1673,10 +1806,13 @@ class AgentService:
             passed = self.prompts.phrase(Phrase.QUESTION_PASSED, ctx.language)
             name = team_member(ctx.deal.salesperson_name, ctx.language)
             reply = with_passed_line(reply, passed.format(name=name, hours=ctx.deal.change_request_hours))
-        reply = self._with_promised_link(ctx, reply)
-        if told and (question := await self._where_to_answer(ctx)) is not None:
-            reply = f"{without_closing_question(reply)} {question}"
-        elif text is not None and rt.graph is GraphName.CONVERSATION and not ctx.confirm_question:
+        reply = await self._with_promised_link(ctx, reply)
+        question = self._our_question(ctx)
+        if question is not None and not ctx.confirm_question:
+            reply = without_questions(reply)  # ours is the reply's one question
+        if told and question is None and (where := await self._where_to_answer(ctx)) is not None:
+            reply = f"{without_closing_question(reply)} {where}"
+        elif text is not None and rt.graph is GraphName.CONVERSATION and question is None:
             reply = await self._with_follow_up(ctx, text, reply, history)
         reply = few_emojis(reply, ctx.channel)  # #295
         if text is not None:  # a buyer's turn: the first reply says it is the AI assistant (#229)
@@ -1684,8 +1820,13 @@ class AgentService:
         _log_long(reply, ctx.channel)
         reply = clip_for_channel(reply, ctx.channel)
         # after the cut for voice, so the question is never cut off (WP-H7 review)
-        reply = with_confirm_question(reply, ctx.confirm_question, ctx.confirm_value)
+        reply = with_confirm_question(reply, question, ctx.confirm_value)
         if text is None:
+            return reply, None
+        if question is not None:
+            ctx.log.link_question_sent = bool(ctx.log.link_held) and not (
+                ctx.confirm_question or ctx.ask_known
+            )
             return reply, None
         return await self._with_contact_check(ctx, reply)
 
@@ -1693,13 +1834,8 @@ class AgentService:
         """#179 / #187 (15-16 Dec): when the CRM has details for the buyer to confirm, the backend's check
         goes after the reply as its one question (the quotation never waits for it). Returns the reply the
         buyer reads and what the AI's history keeps (the details' names, never their values; None: the reply
-        itself). Never on a call, a stop, a hand-over or with a contact question in doubt this turn."""
-        if (
-            ctx.channel not in CHECK_CHANNELS
-            or ctx.deal.contact.confirmed
-            or ctx.confirm_question
-            or ctx.log.handoff
-        ):
+        itself). Never on a call, a stop, a hand-over or in a turn with another question of ours."""
+        if ctx.channel not in CHECK_CHANNELS or ctx.deal.contact.confirmed or ctx.log.handoff:
             return reply, None
         try:
             view = await self.gateway.contact_check(ctx.log.moved_to or ctx.deal_id, ctx.spec.role)
@@ -1762,26 +1898,25 @@ class AgentService:
         if deliver is None or await deliver(line, language) is not False:
             await self._timeline(turn.deal_id, "out", turn.channel, line, role)
 
-    async def keep_sent(
-        self, deal_ref: uuid.UUID, channel: Channel, thread_key: str, text: str, language: str
-    ) -> None:
+    async def keep_sent(self, deal: DealContext, channel: Channel, thread_key: str, text: str) -> None:
         """#365: a message the backend wrote (the enquiry list) as the AI's own turn, so a later "the second
         one" makes sense to the model, and on the deal's timeline for staff. A redelivered event sends and
         keeps it once."""
+        language = deal.contact.language or "en"
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             conv_id = await TurnStore.open_conversation(
                 s,
                 thread_key=thread_key,
                 channel=channel,
-                deal_ref=deal_ref,
-                contact_ref=None,
+                deal_ref=deal.deal_id,
+                contact_ref=deal.contact.contact_id,
                 language=language,
             )
             last = (await self.turns.history(s, conv_id)).messages[-1:]
             if last and isinstance(last[0], AIMessage) and last[0].text == text:
                 return
             await TurnStore.append(s, conv_id, "ai", text, role=AiRole.ORCHESTRATOR.value, language=language)
-        await self._timeline(deal_ref, "out", channel, text, AiRole.ORCHESTRATOR)
+        await self._timeline(deal.deal_id, "out", channel, text, AiRole.ORCHESTRATOR)
 
     async def _refresh_deal_summary(
         self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, *, force: bool

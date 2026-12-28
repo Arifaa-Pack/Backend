@@ -37,6 +37,7 @@ DENY: tuple[str, ...] = (
     "erp_costs",  # 2 Dec (crm_0026): the ERP cost per item, manager / MD only (#112)
     "contact_expired_details",  # 16 Dec (crm_0034): a buyer's old phones and emails, staff only (#216 / #297)
     "contact_telegram_chats",  # 26 Dec (crm_0048): a buyer's other Telegram phones (#365)
+    "deal_visits",  # 28 Dec (crm_0053): which website visit may see which enquiry, plumbing
     "margin_rules",
     "material_rates",
     "freight_lanes",

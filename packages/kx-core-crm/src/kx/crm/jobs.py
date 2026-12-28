@@ -61,6 +61,7 @@ from kx.crm.deals import (
     reminders,
     summary,
     takeover,
+    visitors,
     winback,
 )
 from kx.crm.deals import service as deal_svc
@@ -220,7 +221,7 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
     if not m.sender_verified or m.junk:  # #145 (16 Dec): a junk email is shown and checked the same way
         await _unverified_message(session, deps, m)
         return
-    deal = await _deal_for_message(session, m)
+    deal = await _deal_for_message(session, m, proven=True)
     if deal is None:
         # D-3 (live test 18 Nov): the first message of a new buyer arrives while the agents are still creating
         # the deal (8 ms later in the test), so it was dropped. A fresh message is retried (6, 18, 42 s);
@@ -525,7 +526,8 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
     do not answer it. #138: after a sent quote it may be an acceptance, so the salesperson also gets the
     `final_quote_needed` task (a person checks it and makes the final quote; nothing changes on its own)."""
     junk = m.junk and m.sender_verified  # #145: from the Junk folder (a forged one says so first)
-    claimed = await _deal_for_message(session, m)  # by the address only: to show it, never to act on it
+    # by the address only: to show it, never to act on it
+    claimed = await _deal_for_message(session, m, proven=False)
     manager = await staff.manager_user(session)
     owner = await staff.owner_of(session, claimed) if claimed is not None else None
     notify = tuple({u.id: staff.staff_contact(u) for u in (owner, manager) if u is not None}.values())
@@ -582,7 +584,10 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
         )
 
 
-async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal | None:
+async def _deal_for_message(session: AsyncSession, m: MessageReceived, *, proven: bool) -> Deal | None:
+    """The deal a message belongs to. `proven`: the sender passed the checks, so the address is theirs: a
+    website visitor who had typed it is this buyer after all (the quotation went to it, and this may be the
+    answer)."""
     if m.channel == "telegram":
         await telegram_chats.telegram_wrote(session, m.from_address_hash)
     if m.deal_ref is not None and (deal := await session.get(Deal, m.deal_ref)) is not None:
@@ -590,6 +595,8 @@ async def _deal_for_message(session: AsyncSession, m: MessageReceived) -> Deal |
     contact_id = m.contact_ref
     if contact_id is None and (c := await deal_svc.contact_by_recipient_hash(session, m.from_address_hash)):
         contact_id = c.id
+        if proven:
+            await visitors.join_who_wrote(session, c, m.from_address_hash, Actor.system("inbound"))
     if contact_id is None:
         return None
     return await _latest_deal(session, contact_id)

@@ -7,7 +7,7 @@ import uuid
 from decimal import Decimal as D
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from test_flow_db import SARA
 from test_won_lost_db import agreed_deal
 
@@ -53,8 +53,9 @@ async def _timeline(databases: Databases, deal_id: uuid.UUID) -> list[str]:
 
 
 async def test_a_product_without_a_stock_row_is_won_all_the_same(databases: Databases, deps: CrmDeps) -> None:
-    deal_id, _, _ = await _sold(databases, deps)
+    deal_id, product_id, _ = await _sold(databases, deps)
     async with databases.transaction(CRM) as s:
+        await s.execute(delete(m.StockItem).where(m.StockItem.product_id == product_id))  # an earlier test's
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
     assert order.status == "in_production" and await _timeline(databases, deal_id) == []
 

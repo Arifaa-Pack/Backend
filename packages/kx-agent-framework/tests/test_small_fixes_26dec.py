@@ -151,13 +151,14 @@ def test_the_tools_say_what_is_not_the_buyers_own() -> None:
 
 # ---------------------------------------------------------------- a stop, and hidden characters
 @pytest.mark.parametrize("stopped", [False, True])
-def test_the_answer_to_a_stop_carries_no_telegram_link(stopped: bool) -> None:
+async def test_the_answer_to_a_stop_carries_no_telegram_link(stopped: bool) -> None:
     gw = _gateway()
     ctx = _ctx(gw, channel="web_chat", channel_links=ChannelLinks(secret="s" * 32, telegram_bot="ArifaBot"))
     if stopped:
         ctx.log.tool_calls.append(ToolCallRecord("record_stop", {}, "ok", "noted", 1))
     reply = "On Telegram, send /stop; in our emails, use the unsubscribe link."
-    said = AgentService._with_promised_link(ctx, reply)
+    svc = AgentService(databases=None, gateway=gw, models=ModelRouter.static(ScriptedChatModel(script=[])))  # type: ignore[arg-type]
+    said = await svc._with_promised_link(ctx, reply)
     assert ("t.me/" in said) is not stopped
 
 

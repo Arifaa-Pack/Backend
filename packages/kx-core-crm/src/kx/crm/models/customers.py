@@ -63,7 +63,12 @@ class Contact(SoftDeleted, Base):
     # crm_0028). It comes only from a message the buyer sent the bot, never from what anyone typed.
     telegram_chat_id: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str] = mapped_column(Text)
+    # 28 Dec: the website visit whose own record this is; it never moves to another buyer (crm_0053)
     visitor_ref: Mapped[uuid.UUID | None] = mapped_column()
+    # 28 Dec (kx.crm.deals.visitors): the saved buyer this visitor may be ("typed": they typed that buyer's
+    # phone or email; "asked": the link was opened from that buyer's Telegram account) or is ("joined")
+    same_as_id: Mapped[uuid.UUID | None] = mapped_column(ref("contacts.id"))
+    same_as_why: Mapped[str | None] = mapped_column(Text)
     # #179 (16 Dec): when the buyer last confirmed their details (the double tick); empty again once a
     # confirmed detail changes. `contact_check`: short hashes of the details the check last showed and the
     # buyer confirmed ({"shown": {...}, "confirmed": {...}}), never the values (crm_0034)
@@ -104,6 +109,19 @@ class ContactTelegramChat(Base):
         Text, Computed("crm.recipient_hash_of('telegram', chat_id)", persisted=True)
     )
     linked_at: Mapped[datetime] = created_at()
+
+
+class DealVisit(Base):
+    """28 Dec (fix.md 3, 47): an enquiry a website visit may see beside those of the visit's own record: it
+    moved to the saved buyer the visitor turned out to be, or the visit came from our own "continue the chat"
+    link (`own_link`). A website chat reaches nothing else of that buyer (crm_0053)."""
+
+    __tablename__ = "deal_visits"
+
+    visitor_ref: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    deal_id: Mapped[uuid.UUID] = mapped_column(ref("deals.id"), primary_key=True)
+    own_link: Mapped[bool] = mapped_column(default=False)
+    created_at: Mapped[datetime] = created_at()
 
 
 class Consent(Base):

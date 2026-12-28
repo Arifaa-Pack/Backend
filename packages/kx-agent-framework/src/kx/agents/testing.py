@@ -43,6 +43,7 @@ from kx.core.contracts import (
     DealStage,
     DeliveryEstimateView,
     FollowUpOutcome,
+    KnownAnswer,
     LinkOutcome,
     OptOutScope,
     OrderChange,
@@ -267,12 +268,27 @@ class FakeCrmGateway:
         self.outcome: ContactOutcome | None = None  # #175 / #297: what set_contact answers (None = saved)
         # #179: what the contact check shows next (once: as the CRM, the same details are never shown twice)
         self.check: ContactCheckView = ContactCheckView()
-        self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_whatsapp answers
+        self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_whatsapp and link_telegram answer
+        self.ask_known = False  # 28 Dec: the Telegram account belongs to a saved buyer: the bot asks
+        self.visits: list[uuid.UUID] = []  # 28 Dec: the website chats the AI asked the CRM for
+        self.unproven = False  # 28 Dec: this website chat need not be the buyer's: no stop, no deletion
         self.email_copy: QuoteEmailCopy = "on_approval"  # #148: what quote_by_email_too answers
         self.enquiries = BuyerEnquiries()  # #365: the list a Telegram link shows
         self.changes: list[OrderChange] = []  # #368: what the buyer wants changed on the quotation
         self.change_results: list[OrderChangeResult] = []  # what the CRM answers, in order (default: ask)
         self.follow_up: FollowUpOutcome = "scheduled"  # #378: what became of the buyer's reminder
+
+    def for_visit(self, visit: uuid.UUID) -> FakeCrmGateway:
+        """The same CRM, as that website chat may see it (what it may see is the CRM's own business)."""
+        self.visits.append(visit)
+        return self
+
+    async def continue_visit(self, visit: uuid.UUID, deal_id: uuid.UUID) -> None:
+        self.calls.append(("continue_visit", (visit, deal_id)))
+
+    async def answer_known(self, deal_id: uuid.UUID, answer: KnownAnswer, actor: AiRole) -> bool:
+        self.calls.append(("answer_known", answer))
+        return answer == "yes"
 
     async def resolve_deal(
         self,
@@ -344,7 +360,9 @@ class FakeCrmGateway:
         """4 Dec: the chat joins the deal's buyer; the conversation continues on that deal. #365: every
         phone that opens the link."""
         self.calls.append(("link_telegram", (deal_id, chat_id)))
-        return ChannelLink(deal_id=deal_id)
+        if self.link_outcome != "linked":
+            return ChannelLink(outcome=self.link_outcome)
+        return ChannelLink(deal_id=deal_id, ask_known=self.ask_known)
 
     async def buyer_enquiries(self, deal_id: uuid.UUID) -> BuyerEnquiries:
         """#365: what the CRM would list (tests set `enquiries`)."""
@@ -578,10 +596,11 @@ class FakeCrmGateway:
         actor: AiRole,
         deletion_request: bool = False,
         channel: str = "crm",
-    ) -> None:
+    ) -> bool:
         self.calls.append(
             ("record_opt_out", {"scope": scope, "words": exact_words, "reason": reason, "channel": channel})
         )
+        return not self.unproven
 
     async def flag_unclear_stop(
         self, deal_id: uuid.UUID, *, exact_words: str, live: bool, actor: AiRole
