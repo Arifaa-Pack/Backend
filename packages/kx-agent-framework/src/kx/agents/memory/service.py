@@ -21,7 +21,7 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
-from sqlalchemy import ColumnElement, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, delete, func, null, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -166,6 +166,28 @@ class TurnStore:
         reply belongs), or None when the AI never talked with them there."""
         stmt = (
             select(Conversation.id)
+            .where(Conversation.deal_ref == deal_ref, Conversation.channel == channel)
+            .order_by(Conversation.last_activity_at.desc())
+            .limit(1)
+        )
+        return (await s.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    async def language_of(s: AsyncSession, chat: str) -> str | None:
+        """The language this chat went on in last; None before the first turn."""
+        stmt = (
+            select(Conversation.language)
+            .where(_of_chat(chat))
+            .order_by(Conversation.last_activity_at.desc())
+            .limit(1)
+        )
+        return (await s.execute(stmt)).scalar_one_or_none()
+
+    @staticmethod
+    async def language_on(s: AsyncSession, deal_ref: uuid.UUID, channel: str) -> str | None:
+        """The language of the buyer's newest chat about this deal on this channel, for a message we start."""
+        stmt = (
+            select(Conversation.language)
             .where(Conversation.deal_ref == deal_ref, Conversation.channel == channel)
             .order_by(Conversation.last_activity_at.desc())
             .limit(1)
@@ -419,6 +441,9 @@ class TurnStore:
                 .values(detail={})
                 .execution_options(synchronize_session=False)
             )
+            await s.execute(
+                update(AgentRun).where(AgentRun.conversation_id.in_(ids)).values(unsent=null())
+            )  # a reply that never went out
         await s.execute(delete(Visitor).where(Visitor.contact_ref == contact_ref))
         return sorted({c.deal_ref for c in convs if c.deal_ref is not None})
 

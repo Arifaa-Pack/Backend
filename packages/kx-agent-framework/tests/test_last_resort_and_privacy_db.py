@@ -115,10 +115,14 @@ async def test_an_unverified_email_gets_no_ai_answer(databases: Any) -> None:
 class Burst:
     def __init__(self, answer: tuple[str, ...] | None) -> None:
         self.answer, self.asked = answer, 0
+        self.read: list[uuid.UUID] = []
 
     async def unanswered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> tuple[str, ...] | None:
         self.asked += 1
         return self.answer
+
+    async def answered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> None:
+        self.read.append(message_ref)
 
 
 @pytest.mark.parametrize(

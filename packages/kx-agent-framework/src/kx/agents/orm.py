@@ -135,6 +135,7 @@ class AgentRun(Base):
     langfuse_trace_id: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(TS, server_default=_NOW)
     finished_at: Mapped[datetime | None] = mapped_column(TS)
+    unsent: Mapped[dict[str, Any] | None] = mapped_column(JSONB)  # a finished reply whose sending failed
 
 
 class ToolCall(Base):

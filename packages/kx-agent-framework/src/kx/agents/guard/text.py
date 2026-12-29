@@ -37,7 +37,7 @@ def drop_sentences(text: str, bad: Callable[[str], bool], confirm: str) -> str:
         return confirm
     if any(line in "".join(kept) for line in CONFIRM_LINES | {confirm}):
         return "".join(kept).strip()
-    if kept[-1].strip().endswith(("?", "؟")):  # the reply still ends with its question
+    if kept[-1].strip().endswith(("?", "؟", "\uff1f")):  # the reply still ends with its question
         sep = "\n" if len(kept) > 1 and "\n" in kept[-2] else " "  # a list stays a list
         head = "".join(kept[:-1]).rstrip()
         return f"{f'{head}{sep}' if head else ''}{confirm}{sep}{kept[-1].strip()}"

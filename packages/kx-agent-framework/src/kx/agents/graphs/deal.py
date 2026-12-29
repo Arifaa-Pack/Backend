@@ -26,7 +26,9 @@ again. This repeats until the buyer says yes."
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from decimal import Decimal
 from typing import Any, Final, Literal, TypedDict
 
 from langchain_core.messages import AIMessage, BaseMessage
@@ -47,9 +49,12 @@ from kx.agents.graphs.reading import (
     read_message,
     transcript,
 )
+from kx.agents.guard import delivery
+from kx.agents.guard.claims import without_unnamed
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext, OfferMade
+from kx.agents.runtime.middleware import order_facts
 from kx.agents.runtime.next_step import at_our_factory
 from kx.agents.runtime.order_summary import Summary, names_all, new_values, without_code
 from kx.core.causes import FIXES
@@ -62,17 +67,21 @@ from kx.core.contracts import (
     LineQuantity,
     OrderChange,
     OrderChangeResult,
+    OrderLineView,
 )
 from kx.core.errors import RuleViolation
 from kx.core.logging import content, get_logger
 from kx.core.money import plain
 from kx.core.price_guard import extract_prices
 from kx.core.units import measure_word, per_words, quantity_words
+from kx.core.visible_text import pieces
 
 __all__ = ["BuyerAsk", "DealState", "LineAsk", "build_deal_graph"]
 
 log = get_logger(__name__)
 _K = CounterVerdictKind
+_WORDS: Final = re.compile(r"\w+")
+_NO_SPACES: Final = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # a script that writes no spaces
 _RULES = (
     "Never offer a longer delivery time as a concession. Never mention payment, an advance, credit or "
     "bank details. Do not mention any other price, and never repeat the buyer's own figure: it is not a "
@@ -141,6 +150,8 @@ _SAY_CHANGED: Final = (
     'year, never "next Saturday".'
 )
 _MOST_LINE_CHARS: Final = 320
+_SAYS_SOMETHING: Final = 6  # letters: "Hi!" beside the payment words says nothing else
+_SAME_QUESTION: Final = 0.6  # a sentence with more of its words in the question is that question
 _BAD_DATE: Final = (
     "The delivery date the buyer named ({text}) has already passed. Say so politely and ask ONE question: by "
     "which date they need the order. Promise no date."
@@ -234,16 +245,43 @@ class DealState(TypedDict, total=False):
     read: dict[str, Any]  # `Reading`
     did: dict[str, Any]  # `Did`
     also_asked: str | None  # 27 Dec: the question that came with it (GraphRunner answers it)
+    beside: str  # 29 Dec: our lines that go out with the conversation agent's answer (GraphRunner)
     reply: str
     status: Status
 
 
 # ---------------------------------------------------------------------- what the message does in the CRM
 async def _act(ctx: AgentContext, text: str, read: Reading) -> Did:
-    ask = read.ask
+    ask, passed_on = read.ask, ctx.log.passed_on
     payment = await _payment(ctx, text, ask)
     did = await _done(ctx, text, read)
-    return did if payment is None else did.model_copy(update={"lines": (*did.lines, payment)})
+    if payment is None:
+        return did
+    if did.step == "conversation":
+        if _only_payment(ask, text):
+            return did.model_copy(update={"step": "card", "lines": (*did.lines, payment)})
+        if not did.lines:  # the card is about the payment: what the agent leaves to our team needs its own
+            ctx.log.passed_on = passed_on
+    return did.model_copy(update={"lines": (*did.lines, payment)})
+
+
+def _letters(words: Sequence[str]) -> int:
+    return sum(len(w) * (4 if _NO_SPACES.search(w) else 1) for w in words)
+
+
+def _only_payment(ask: BuyerAsk, text: str) -> bool:
+    """The message says nothing but how to pay, so our line about it is the whole answer. 29 Dec: that line
+    was the answer to every message with a payment part in it: "stop messaging me, I can't pay an advance"
+    got no stop question, and "do you have a lid for it? And can we pay by LC?" nothing about the lid."""
+    if ask.intent != "other" or ask.other_question or ask.keep_as_sent:
+        return False
+    paid = set(_WORDS.findall((ask.payment or "").casefold()))
+    for sentence in pieces(text):
+        words = _WORDS.findall(sentence.casefold())
+        rest = _letters([w for w in words if w not in paid])
+        if rest >= _SAYS_SOMETHING and rest * 2 > _letters(words):
+            return False
+    return True
 
 
 async def _done(ctx: AgentContext, text: str, read: Reading) -> Did:
@@ -330,6 +368,7 @@ async def _locked_order(ctx: AgentContext, text: str, read: Reading) -> Did:
     with the buyer's words."""
     ask = read.ask
     lines = await _cards(ctx, text, read)
+    talks_price = ask.intent in ("counter", "reject")
     wish = _wish(ask, firm=ask.change_is_firm and not read.worked_out)
     if wish is not None:
         try:
@@ -342,8 +381,14 @@ async def _locked_order(ctx: AgentContext, text: str, read: Reading) -> Did:
         did = Did(step="still_locked" if change.kind == "locked" else "changed", change=change, lines=lines)
         if not locked(ctx) and _asks_a_price(ctx, read) and change.kind != "which_line":
             return await _priced(ctx, text, read, did)
-        return did
-    if ask.intent in ("counter", "reject"):
+        # 29 Dec: "110 per unit for the 100 units" got "your order already says 100 units", and nobody
+        # heard of the price
+        if not (locked(ctx) and talks_price):
+            return did
+        if change.kind != "same":
+            await _card(ctx, text, "other", "price" if ask.intent == "counter" else "order", text)
+            return did
+    if talks_price:
         await _card(ctx, text, "other", "price" if ask.intent == "counter" else "order", text)
     elif lines:
         return Did(step="card", lines=lines)
@@ -458,11 +503,19 @@ async def _of_another_line(ctx: AgentContext, text: str, read: Reading, did: Did
         return did.model_copy(update={"step": "which_price"})
     if ask.price_line == (lines[0].line_no or 1):
         return None
-    await _card(ctx, text, "other", "price", text)
+    line = next((ln for n, ln in enumerate(lines, start=1) if (ln.line_no or n) == ask.price_line), None)
+    # "the lids", the answer to our question, says no price: the card names it with the product
+    asked = text if line is None else _price_of(ctx, ask.ask_unit_price, line)
+    await _card(ctx, text, "other", "price", asked)
     await _refresh(ctx)
     log.info("deal.price_of_another_line", line=str(ask.price_line))
     said = _change_line(ctx)
     return did.model_copy(update={"step": "card", "lines": tuple(dict.fromkeys((*did.lines, said)))})
+
+
+def _price_of(ctx: AgentContext, price: Decimal, line: OrderLineView) -> str:
+    per = per_words(line.pieces_per_unit or 1, line.unit)
+    return f"{ctx.deal.currency} {plain(price)} {per} for {without_code(line.description)}"
 
 
 async def _priced(ctx: AgentContext, text: str, read: Reading, did: Did) -> Did:
@@ -552,9 +605,17 @@ class _Writer:
     """The words for what the message did. The AI writes with the facts as they are now."""
 
     def __init__(
-        self, models: ModelSet, ctx: AgentContext, text: str, read: Reading, history: Sequence[BaseMessage]
+        self,
+        models: ModelSet,
+        ctx: AgentContext,
+        text: str,
+        read: Reading,
+        history: Sequence[BaseMessage],
+        *,
+        also: str | None = None,
     ) -> None:
         self.models, self.ctx, self.text, self.read = models, ctx, text, read
+        self.also = also  # the question the conversation agent answers in this message
         self.said = [m.text for m in history if isinstance(m, AIMessage)]
         self.history = history
         self.summary = Summary.of(ctx.prompts, ctx.language, ctx.deal, ctx.channel)
@@ -633,7 +694,8 @@ class _Writer:
         written = (await compose(self.models, self.ctx, self.text, how, (), safe=line)).strip()
         rows = [r for r in written.splitlines() if r.strip()]
         short = 0 < len(rows) <= 2 and len(written) <= _MOST_LINE_CHARS
-        return written if short and names_all(written, values) else line
+        promised = delivery.promises(written, delivery.Confirmed.of(self.ctx.deal, ()))
+        return written if short and names_all(written, values) and not promised else line
 
     def _thanks(self) -> str:
         """After the clear yes: one fixed thank-you with the salesperson and the enquiry reference ID (#374),
@@ -766,14 +828,40 @@ class _Writer:
     ) -> str:
         prices = self.ctx.deal.allowed_prices if allowed is None else allowed
         told = f"{how}{self._not_answered_here()} {_RULES}"
-        return await compose(self.models, self.ctx, self.text, told, prices, safe=safe)
+        return self._known_only(await compose(self.models, self.ctx, self.text, told, prices, safe=safe))
+
+    def _known_only(self, said: str) -> str:
+        """29 Dec: these replies are written without tools, and only their prices were checked. A certificate
+        in them needs our own words as its source, a delivery day our salesperson's, as in the conversation
+        agent's replies."""
+        ctx = self.ctx
+        ours = "\n".join((order_facts(ctx.deal), *self.said))
+        said = without_unnamed(said, ours, self.text, ctx.language)
+        confirmed = delivery.Confirmed.of(ctx.deal, ())
+        if delivery.promises(said, confirmed):
+            said = delivery.without_promises(said, confirmed, ctx.language)
+        return said
 
     def _not_answered_here(self) -> str:
         """The question that came with it is answered by the conversation agent (`GraphRunner`)."""
-        question = self.read.ask.other_question
-        if not question:
+        if not self.also:
             return ""
-        return f' Do not answer their question "{question[:300]}": the answer comes in this message too.'
+        return f' Do not answer their question "{self.also[:300]}": the answer comes in this message too.'
+
+
+def _also_asked(did: Did, ask: BuyerAsk, text: str) -> str | None:
+    """The question the conversation agent answers beside our part. 29 Dec: also beside a question about the
+    quotation ("Is VAT included? And do you have lids for it?"): nobody answered the second one. When the
+    reading only repeats the one question they asked, there is no second one."""
+    question = ask.other_question
+    if question is None or did.step != "answer":
+        return question
+    words = set(_WORDS.findall(question.casefold()))
+    for sentence in pieces(text):
+        said = _WORDS.findall(sentence.casefold())
+        if said and sum(w in words for w in said) <= len(said) * _SAME_QUESTION:
+            return question
+    return None
 
 
 def _said_changes(did: Did) -> tuple[Any, ...]:
@@ -870,12 +958,12 @@ def build_deal_graph(
     async def respond(state: DealState, runtime: Runtime[AgentContext]) -> DealState:
         ctx, text = runtime.context, state["text"]
         read, did = Reading.model_validate(state["read"]), Did.model_validate(state["did"])
-        if did.step == "conversation" and not did.lines:
-            log.info("deal.to_conversation")  # #247: the conversation agent answers
-            return {"reply": "", "status": "conversation"}
-        writer = _Writer(models, ctx, text, read, state.get("history") or [])
+        if did.step == "conversation":
+            log.info("deal.to_conversation", lines=len(did.lines))  # #247: the conversation agent answers
+            return {"reply": "", "status": "conversation", "beside": " ".join(did.lines)}
+        also = _also_asked(did, read.ask, text)
+        writer = _Writer(models, ctx, text, read, state.get("history") or [], also=also)
         reply = _joined(ctx, await writer.write(did), did.lines)
-        also = None if did.step == "answer" else read.ask.other_question
         return {"reply": reply, "status": "handoff" if ctx.log.handoff else "ok", "also_asked": also}
 
     g = StateGraph(DealState, context_schema=AgentContext)

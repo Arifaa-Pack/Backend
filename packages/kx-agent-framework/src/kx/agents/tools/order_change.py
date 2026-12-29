@@ -149,10 +149,14 @@ def in_line_units(
     return quantity
 
 
-def in_line_price(deal: DealContext, price: Decimal, per: Counted | None) -> Decimal | None:
+def in_line_price(
+    deal: DealContext, price: Decimal, per: Counted | None, line_no: int | None = None
+) -> Decimal | None:
     """The price the buyer named, for what the quotation line prices: a price per piece x its pieces, a price
-    per roll of foil as one per kg. None: our figures do not say it."""
-    line = _line(deal, None)
+    per roll of foil as one per kg. None: our figures do not say it. `line_no`: the line it is for. 29 Dec:
+    without it "0.08 per piece for the containers" beside lids of another pack was judged as AED 0.08 for a
+    unit of 1,000; when nobody knows the line yet, the figure waits as it was written."""
+    line = _line(deal, line_no)
     if per in (None, "unit"):
         return price
     if line.measure == "kg" and line.per <= 1:

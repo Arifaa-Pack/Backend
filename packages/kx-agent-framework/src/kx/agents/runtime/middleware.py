@@ -453,8 +453,8 @@ def _request_lines(d: DealContext) -> Iterator[str]:
     if d.quote_expired:
         yield (
             "OUR QUOTATION HAS EXPIRED: its last day has passed, so none of its prices counts any more; "
-            "never repeat one. When they want to go on, say that a new quotation at today's prices is "
-            "prepared for them."
+            "never repeat one. No new one is being prepared yet, so never say that it is: ask whether you "
+            "should have a new quotation at today's prices prepared. Their yes starts it."
         )
     req = d.open_request
     if req == "review" and d.stage in BEFORE_QUOTE:

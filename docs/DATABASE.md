@@ -210,4 +210,6 @@ plan", OPEN_QUESTIONS part 3; a row says when it is built).** Built on 15 Dec: `
 | `deals.order_check` (json) | crm | the order summary the buyer was shown last, how often it was asked and their yes. `deals.pending_change` and `deals.terms_read_back_version_id` are not read any more (dropped one release later) | crm_0054 |
 | `deal_requirements.product_changed_at`, `negotiation_rounds.offered_quantity` and `product_id`, `quote_versions.buyer_confirmed_at`, `notifications.request_id` | crm | when the buyer took another product; the quantity and product an offer was made for; the buyer's yes behind a version; the request a notification opens | crm_0054 |
 | `approvals.reason` | crm | why the manager approves first: `below_minimum` or `no_catalogue_price` | crm_0055 |
+| `agent_runs.unsent` (json) | agents | a finished reply whose sending failed: the job's next try sends the same words; empty again once it went out, and when the buyer's data is erased | agents_0012 |
+| `inbound_messages.processed_at` | automation | when the AI's turn read this message, so a message written during an answer is answered once (the column is in the baseline; used since 29 Dec) | no new column |
 

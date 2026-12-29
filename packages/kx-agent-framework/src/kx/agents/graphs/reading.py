@@ -79,7 +79,8 @@ READ: Final = (
     "- other: anything else, such as a question about our products, factory or company.\n"
     "ask_unit_price: the price the buyer proposed for one unit or one piece, ONLY if they wrote that "
     "number, with or without a currency ('reduce it to 40000'), here or, when they now insist on it without "
-    "writing it again ('no, that is my final price'), in an earlier message; price_per: 'unit' when that "
+    "writing it again ('no, that is my final price') or answer our question which product it is for, in an "
+    "earlier message; price_per: 'unit' when that "
     "price is for one unit (one pack of the quoted pieces, the way our "
     "quotation prices it), 'piece' when it is for a single piece, 'kg' or 'roll' when it is for that; "
     "price_line (only when our quotation has several lines and they proposed a price): the number of the "
@@ -371,8 +372,8 @@ def _log_ask(read: Reading) -> None:
 
 def settled(raw: BuyerAsk, text: str, ctx: AgentContext, history: Sequence[BaseMessage] = ()) -> Reading:
     """The model's reading checked against what the buyer wrote, in the quotation's own units and money."""
-    worked_out = _worked_out(raw, text, ctx) or _kg_or_rolls(raw, ctx)
-    ask = _taken_back(_normalised(_grounded(raw, text, ctx.deal.currency, history), text), text)
+    worked_out = _worked_out(raw, text, ctx, history) or _kg_or_rolls(raw, ctx)
+    ask = _said_beside(_normalised(_grounded(raw, text, ctx.deal.currency, history), text), text, ctx)
     if (money := _other_money(ask, text, ctx)) is not None:
         ask = ask.model_copy(update={"ask_unit_price": None, "ask_total": None})
     ask, by_hand = _in_line_unit(_one_meaning(_of_the_only_line(ask, ctx), text), ctx)
@@ -436,11 +437,14 @@ def _other_money(ask: BuyerAsk, text: str, ctx: AgentContext) -> str | None:
     return None
 
 
-def _worked_out(ask: BuyerAsk, text: str, ctx: AgentContext) -> bool:
+def _worked_out(ask: BuyerAsk, text: str, ctx: AgentContext, before: Sequence[BaseMessage]) -> bool:
     """A quantity the buyer did not write ("5 more units", "double it", "fifteen"): the model worked it out,
     so on an order they agreed to already it is no clear request to change it. The figures of our quotation
-    and of the order as it is discussed now are known to both sides."""
+    and of the order as it is discussed now are known to both sides; 29 Dec: and those of our last message
+    ("yes" to "Shall I change it to 105 units?" got the same question again, without end)."""
     known = figures(text)
+    if (ours := next((m.text for m in reversed(before) if isinstance(m, AIMessage)), None)) is not None:
+        known |= figures(ours) - only_money(ours)
     if (quote := ctx.deal.latest_quote) is not None:
         known |= {ln.quantity for ln in quote.lines}
     if (order := ctx.deal.order) is not None:
@@ -469,7 +473,8 @@ def _in_line_unit(ask: BuyerAsk, ctx: AgentContext) -> tuple[BuyerAsk, Literal["
     deal = ctx.deal
     update: dict[str, Any] = {}
     if ask.ask_unit_price is not None:
-        update["ask_unit_price"] = in_line_price(deal, ask.ask_unit_price, ask.price_per)
+        line_no = None if ask.price_line is None else int(ask.price_line)
+        update["ask_unit_price"] = in_line_price(deal, ask.ask_unit_price, ask.price_per, line_no)
     if ask.ask_quantity is not None:
         update["ask_quantity"] = in_line_units(deal, None, ask.ask_quantity, ask.quantity_in)
     lines = [in_line_units(deal, c.line, c.quantity, c.quantity_in) for c in ask.change_lines]
@@ -588,13 +593,30 @@ def _normalised(ask: BuyerAsk, text: str) -> BuyerAsk:
     return ask.model_copy(update={"intent": "other", "payment": words, "change_type": None})
 
 
-def _taken_back(ask: BuyerAsk, text: str) -> BuyerAsk:
-    """They take a change back and say something else in the same breath ("no, leave it. When do you
-    deliver?"): both count. A stop stays a stop (§8.1)."""
-    if not ask.keep_as_sent or ask.intent not in ("question", "closing", "overview", "other"):
+def _said_beside(ask: BuyerAsk, text: str, ctx: AgentContext) -> BuyerAsk:
+    """They take a change back, or tell us a new one, and say something else in the same breath ("no, leave
+    it. When do you deliver?", 29 Dec: "Is VAT included? Make it 120 units please."): both count. A stop stays
+    a stop (§8.1)."""
+    back = ask.keep_as_sent and ask.intent in ("question", "closing", "overview", "other")
+    if not back and not _tells_a_change(ask, ctx):
         return ask
     asked = ask.other_question or (text if ask.intent in ("question", "other") else None)
     return ask.model_copy(update={"intent": "change", "other_question": asked})
+
+
+def _tells_a_change(ask: BuyerAsk, ctx: AgentContext) -> bool:
+    """fix.md 34: a new quantity, date or place is always saved, also when the message was read as a question,
+    a thank-you or an overview. Only when they tell us so, or give the date or place the order still waits
+    for: "is that enough for 500 boxes?" changes nothing. Never from "other": that may be another product."""
+    if ask.intent not in ("question", "closing", "overview") or not ask.names_change:
+        return False
+    if ask.change_is_firm:
+        return True
+    order = ctx.deal.order
+    if order is None:
+        return False
+    no_place = order.city is None and not order.collect
+    return (ask.needed_by is not None and order.needed_by is None) or (bool(ask.to_city) and no_place)
 
 
 # ---------------------------------------------------------------------- what the model reads it with

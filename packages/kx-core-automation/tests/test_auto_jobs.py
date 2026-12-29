@@ -120,6 +120,22 @@ async def test_lock_key_runs_one_at_a_time_oldest_first(
     assert await js.claim(b) is not None
 
 
+async def test_a_dead_worker_does_not_hold_the_lock_for_long(
+    store: tuple[JobStore, Clock, Kicks],
+) -> None:
+    """29 Dec: the turns of one chat share a lock. A worker stopped in the middle of one leaves it "running"
+    for a quarter of an hour; the buyer's next message waits five minutes at most."""
+    js, clock, _ = store
+    lock = f"thread:{uuid.uuid4()}"
+    a = await js.enqueue("t.dead", {"n": 1}, lock_key=lock)
+    b = await js.enqueue("t.dead", {"n": 2}, lock_key=lock)
+    assert a is not None and b is not None and await js.claim(a) is not None
+    clock.now += timedelta(minutes=4)
+    assert await js.claim(b) is None
+    clock.now += timedelta(minutes=2)
+    assert await js.claim(b) is not None
+
+
 async def test_retry_backs_off_then_fails(store: tuple[JobStore, Clock, Kicks], databases: Databases) -> None:
     js, clock, _ = store
 

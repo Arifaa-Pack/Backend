@@ -8,6 +8,7 @@ transliterated Hindi ...) falls back to the language stored on the contact.
 
 from __future__ import annotations
 
+import re
 from typing import Final
 
 DEFAULT_LANGUAGE: Final = "en"
@@ -34,6 +35,8 @@ _SCRIPTS: Final = (
     (0x3400, 0x4DBF, "zh"),
 )
 _MIN_SHARE: Final = 0.2  # a few foreign letters (a product name) do not switch the language
+_WORD: Final = re.compile(r"[^\W\d_]{2,}")
+_SENTENCE: Final = 3  # words
 
 
 def normalise_language(tag: str | None, default: str = DEFAULT_LANGUAGE) -> str:
@@ -63,6 +66,16 @@ def detect_script_language(text: str) -> str | None:
         return None
     lang, n = max(counts.items(), key=lambda kv: kv[1])
     return lang if n / letters >= _MIN_SHARE else None
+
+
+def shows_language(text: str) -> bool:
+    """The buyer wrote words that tell a language. 29 Dec: a buyer who writes Arabic answered "10", "8325",
+    "ok" or with an email address, and the next reply came in English: such a message goes on in the
+    language of the chat."""
+    if detect_script_language(text) is not None:
+        return True
+    plain = [t for t in text.split() if not any(c.isdigit() or c in "@/_" for c in t)]
+    return sum(len(_WORD.findall(t)) for t in plain) >= _SENTENCE
 
 
 def reply_language(text: str, contact_language: str | None) -> str:

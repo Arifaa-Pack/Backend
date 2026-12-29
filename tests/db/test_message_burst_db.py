@@ -5,15 +5,20 @@ first, without forged (unverified) mail and without what came before our last me
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from sqlalchemy import select, text
 
 from arifaa_pack.adapters import ThreadBurst
+from arifaa_pack.container import EventBus
 from kx.automation.email.channel import parse_inbound
 from kx.automation.inbound.service import record_email
 from kx.automation.models import InboundMessage, Thread
+from kx.core import events as ev
+from kx.core.event_payloads import MessageReceived, make_event
+from kx.core.jobs import JobStore
 from kx.core.settings import LogicalDb
 
 AUTO = LogicalDb.AUTOMATION
@@ -101,3 +106,94 @@ async def test_messages_before_our_last_message_are_not_answered_again(databases
     assert _last_lines(await ThreadBurst(databases).unanswered(second.thread_id, second.id)) == [
         "Price for 750 ml?"
     ]
+
+
+async def test_a_message_written_during_an_answer_is_answered_once_and_alone(databases: Any) -> None:
+    """29 Dec: "can you do 110?", and 5 seconds later "we order every month" while the first answer was still
+    being written: the second turn got both, so the price was judged twice."""
+    for second, body in ((1, "can you do 110?"), (6, "we order every month"), (8, "and we pay cash")):
+        await _store(databases, _mail("during@example.com", second, body))
+    first, second_, third = await _rows(databases, "%during@example.com%")
+    burst = ThreadBurst(databases)
+    async with databases.transaction(AUTO) as s:  # as if the first turn began before the others arrived
+        await s.execute(
+            text("UPDATE inbound_messages SET processed_at = now() WHERE id = ANY(:ids)"),
+            {"ids": [second_.id, third.id]},
+        )
+    assert _last_lines(await burst.unanswered(first.thread_id, first.id)) == ["can you do 110?"]
+    await burst.answered(first.thread_id, first.id)
+    async with databases.transaction(AUTO) as s:
+        await s.execute(
+            text("UPDATE inbound_messages SET processed_at = NULL WHERE id = ANY(:ids)"),
+            {"ids": [second_.id, third.id]},
+        )
+        await s.execute(  # our answer went out after both of them had come in
+            text(
+                "INSERT INTO outbound_messages (thread_id, channel_account_id, to_address, kind, requested_by, "
+                "idempotency_key, status, created_at) SELECT id, channel_account_id, 'during@example.com', "
+                "'reply', 'test', :k, 'sent', '2026-11-18 10:00:10+00' FROM threads WHERE id = :t"
+            ),
+            {"k": uuid.uuid4().hex, "t": first.thread_id},
+        )
+    assert await burst.unanswered(first.thread_id, first.id) is None  # read already: never twice
+    assert await burst.unanswered(second_.thread_id, second_.id) is None  # the newest one answers both
+    assert _last_lines(await burst.unanswered(third.thread_id, third.id)) == [
+        "we order every month",
+        "and we pay cash",
+    ]
+    await burst.answered(third.thread_id, third.id)
+    await _store(databases, _mail("during@example.com", 20, "ok?"))
+    *_, fourth = await _rows(databases, "%during@example.com%")
+    assert _last_lines(await burst.unanswered(fourth.thread_id, fourth.id)) == ["ok?"]
+
+
+async def test_one_chat_gets_one_turn_at_a_time(databases: Any) -> None:
+    """The bus gives the messages of one chat the same lock, so the job store runs their turns one by one."""
+    store = JobStore(databases)
+    bus = EventBus(store)
+    bus.route(ev.MESSAGE_RECEIVED, "t.agents", one_by_one="thread_ref")
+    bus.route(ev.MESSAGE_RECEIVED, "t.crm")
+    chat = uuid.uuid4()
+
+    def message(thread: uuid.UUID) -> Any:
+        return make_event(
+            ev.MESSAGE_RECEIVED,
+            "inbound_message",
+            uuid.uuid4(),
+            MessageReceived(
+                message_ref=uuid.uuid4(),
+                thread_ref=thread,
+                channel="telegram",
+                from_address_hash="h" * 64,
+                contact_ref=None,
+                deal_ref=None,
+                text="hi",
+                received_at=datetime.now(UTC),
+                provider_message_id=uuid.uuid4().hex,
+            ),
+        )
+
+    for thread in (chat, chat, uuid.uuid4()):
+        await bus.publish(message(thread))
+    async with databases.transaction(AUTO) as s:
+        rows = (
+            await s.execute(
+                text(
+                    "SELECT id, lock_key FROM scheduled_jobs WHERE task = 't.agents' AND status = 'todo' "
+                    "ORDER BY created_at, id"
+                )
+            )
+        ).all()
+        free = (
+            await s.execute(
+                text("SELECT count(*) FROM scheduled_jobs WHERE task = 't.crm' AND lock_key IS NULL")
+            )
+        ).scalar_one()
+    assert free == 3
+    first, second, elsewhere = rows
+    assert first.lock_key == second.lock_key == f"t.agents:{chat}" != elsewhere.lock_key
+    job = await store.claim(first.id)
+    assert job is not None and await store.claim(second.id) is None  # the first answer is being written
+    assert await store.claim(elsewhere.id) is not None  # another buyer never waits
+    await store.fail(job, "down", retry=True)
+    assert await store.claim(second.id) is not None  # a failure frees the chat

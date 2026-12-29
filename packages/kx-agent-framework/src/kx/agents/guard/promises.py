@@ -35,6 +35,14 @@ _ANSWERS: Final = (
 _PROMISE: Final = re.compile(
     rf"\b{_WHO}{_WILL}\b[^.!?\n]{{0,80}}?\b{_ANSWERS}\b"
     r"|سيؤكد|سنؤكد|سأؤكد|سيتحقق|سنتحقق|سأتحقق|سيعود إليك|سنعود إليك|سأعود إليك"
+    # 29 Dec: the same promise in the other languages we answer in (nobody was told, and no card was opened)
+    r"|(?:سيخبرك|سنخبرك|سأخبرك|سيبلغك|سنبلغك|سيتواصل|سنتواصل|سيراجع|سنراجع)"
+    r"|سوف\s+(?:يؤكد|نؤكد|أؤكد|يتحقق|نتحقق|أتحقق|يعود|نعود|يخبر|نخبر|يبلغ|نبلغ|يتواصل|نتواصل|يراجع|نراجع)"
+    r"|(?:टीम|सहयोगी|मैनेजर|प्रबंधक|सेल्सपर्सन)[^.!?\u0964\n]{0,80}?"
+    r"(?:जाँच|जांच|पुष्टि|बताए|बताएँ|बताएं|सूचित|संपर्क|सम्पर्क)[^.!?\u0964\n]{0,40}?(?:गी|गे|गा)"
+    r"|(?:குழு|மேலாளர்|விற்பனையாளர்)[^.!?\n]{0,80}?(?:சரிபார்|உறுதி|தெரிவி|தொடர்பு)"
+    r"|(?:团队|同事|销售|经理|专员)[^\u3002\uff01\uff1f\n]{0,30}?(?:确认|核实|核对|查看|回复|答复|联系|告知|通知)"
+    r"|(?:කණ්ඩායම|කළමනාකරු|නියෝජිත)[^.!?\n]{0,80}?(?:පරීක්ෂා|තහවුරු|දන්ව|සම්බන්ධ)"
     # "I've alerted our team": said only when it is true
     r"|\b(?:i|we)(?:['\u2019]ve| have)?(?: just| already| also)? "
     r"(?:alerted|notified|informed|told|asked|flagged [^.!?\n]{1,40}? (?:to|with)|"
@@ -52,7 +60,11 @@ _NOT_KNOWN: Final = re.compile(
     r"|\b(?:is|are)(?: not|n['\u2019]t) (?:listed|mentioned|specified|stated|included) in (?:our|the|my) ",
     re.IGNORECASE,
 )
-_QUOTATION: Final = re.compile(r"\bquot(?:e|es|ation|ations)\b|عرض (?:ال)?(?:سعر|أسعار)", re.IGNORECASE)
+_QUOTATION: Final = re.compile(
+    r"\bquot(?:e|es|ation|ations)\b|عرض (?:ال)?(?:سعر|أسعار)|कोटेशन|报价|விலைப்புள்ளி|மேற்கோள்|கொட்டேஷன்|"
+    r"මිල ගණන්|කොටේෂන්",
+    re.IGNORECASE,
+)
 _DELIVERY: Final = re.compile(
     r"\bdeliver|\bship|\bdate\b|\blead time\b|\btiming\b|توصيل|تسليم|شحن", re.IGNORECASE
 )
@@ -65,10 +77,19 @@ _NO_SPACES: Final = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]{2}")  # about one 
 # one. An approval reaches the buyer as a quotation or a special price with its amount, never as the AI's word
 _APPROVED: Final = re.compile(
     r"\b(?:team|manager|salesperson|colleagues?)\s+(?:(?:has|have|just|now|already)\s+){0,3}(?:approved|accepted)\b"
-    r"|\bha(?:s|ve)\s+(?:(?:just|now|already)\s+)?(?:been\s+)?(?:approved|accepted)\s+(?:it|this|that|your|the)\b",
+    r"|\bha(?:s|ve)\s+(?:(?:just|now|already)\s+)?(?:been\s+)?(?:approved|accepted)\s+(?:it|this|that|your|the)\b"
+    r"|وافق\s+(?:فريقنا|مديرنا|المدير|فريق)|تمت\s+الموافقة"
+    r"|(?:टीम|मैनेजर|प्रबंधक)[^.!?\u0964\n]{0,40}?(?:मंज़ूर|मंज़ूर|मंजूर|स्वीकार|स्वीकृत)"
+    r"|(?:குழு|மேலாளர்)[^.!?\n]{0,40}?(?:அங்கீகரி|ஒப்புக்கொண்ட|ஏற்றுக்கொண்ட)"
+    r"|(?:团队|经理|同事)[^\u3002\uff01\uff1f\n]{0,12}?(?:批准|同意|通过)"
+    r"|(?:කණ්ඩායම|කළමනාකරු)[^.!?\n]{0,40}?(?:අනුමත|පිළිගත්)",
     re.IGNORECASE,
 )
-_NOT_YET: Final = re.compile(r"\b(?:once|when|until|after|before|if|as soon as)\b", re.IGNORECASE)
+_NOT_YET: Final = re.compile(
+    r"\b(?:once|when|until|after|before|if|as soon as)\b|بعد|عند|بمجرد|حتى|إذا|बाद|जब|अगर|यदि|பிறகு|போது|"
+    r"之后|一旦|如果|(?:批准|同意|通过)后|等(?:他们|经理|团队)|පසු|විට",
+    re.IGNORECASE,
+)
 _AMOUNT: Final = re.compile(r"\b(?:AED|USD)\b|\$|\bdirhams?\b|\bdollars?\b", re.IGNORECASE)
 
 
@@ -78,6 +99,11 @@ def without_approval_claim(reply: str) -> str:
     return "".join(
         p for p in pieces(reply) if not _APPROVED.search(p) or _AMOUNT.search(p) or _NOT_YET.search(p)
     ).strip()
+
+
+def left_to_team(sentence: str) -> bool:
+    """This sentence only says that our team checks, confirms or answers something."""
+    return _PROMISE.search(sentence) is not None
 
 
 def not_known(reply: str) -> str | None:

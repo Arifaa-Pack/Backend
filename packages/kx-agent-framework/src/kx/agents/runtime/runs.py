@@ -5,15 +5,15 @@ from __future__ import annotations
 
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, Final, Literal
+from typing import Any, Final, Literal, Self
 
 from langchain_core.callbacks import AsyncCallbackHandler
 from langchain_core.messages import AIMessage
 from langchain_core.outputs import ChatGeneration, LLMResult
-from sqlalchemy import insert, text, update
+from sqlalchemy import insert, null, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.agents.orm import SCHEMA, AgentRun, GuardEvent, ToolCall
@@ -34,24 +34,53 @@ _EVENT_STATUS: Final[dict[str, Literal["ok", "guard_blocked", "error", "handoff"
 }
 
 # One run per (event, graph). A failed run may be re-claimed (the event is redelivered); a live or
-# finished run under ANY graph blocks a second one, even if the deal stage changed in between.
+# finished run under ANY graph blocks a second one, even if the deal stage changed in between. 29 Dec: a run
+# that is "running" for longer than any turn takes belongs to a worker that was stopped in the middle; its
+# job comes back after a quarter of an hour (`kx.core.jobs.STUCK_AFTER`), and the buyer still waits
 _CLAIM: Final = text("""
 INSERT INTO agent_runs (id, conversation_id, deal_ref, graph, role, trigger_event, trigger_event_id,
                         model, prompt_version, status)
 SELECT :id, :conv, :deal, :graph, :role, :trig, :eid, :model, :pv, 'running'
 WHERE NOT EXISTS (SELECT 1 FROM agent_runs WHERE trigger_event_id = :eid AND graph <> :graph
-                  AND status <> 'failed')
+                  AND status <> 'failed'
+                  AND NOT (status = 'running' AND started_at < now() - interval '10 minutes'))
 ON CONFLICT (trigger_event_id, graph) DO UPDATE
    SET status = 'running', error = NULL, started_at = now(), finished_at = NULL
  WHERE agent_runs.status = 'failed'
-RETURNING id, (xmax = 0) AS fresh
+    OR (agent_runs.status = 'running' AND agent_runs.started_at < now() - interval '10 minutes')
+RETURNING id, (xmax = 0) AS fresh, unsent
 """)
+
+
+@dataclass(frozen=True, slots=True)
+class Unsent:
+    """A finished reply whose sending failed. 29 Dec: the job's next try sends the same words. It read the
+    message again before: the order said "120 units" already, so the buyer never saw the summary they then
+    said yes to, and a price asked once was judged as asked twice."""
+
+    reply: str
+    kept: str | None  # what the AI's history keeps of it (None: the reply)
+    role: str
+    status: RunStatus
+    language: str
+    moved_to: uuid.UUID | None = None
+
+    @classmethod
+    def of(cls, row: dict[str, Any] | None) -> Self | None:
+        if not row:
+            return None
+        moved = row.pop("moved_to", None)
+        return cls(**row, moved_to=uuid.UUID(moved) if moved else None)
+
+    def as_json(self) -> dict[str, Any]:
+        return {**asdict(self), "moved_to": str(self.moved_to) if self.moved_to else None}
 
 
 @dataclass(frozen=True, slots=True)
 class Claim:
     run_id: uuid.UUID
     fresh: bool  # False when re-claiming a failed run (the buyer turn is already stored)
+    unsent: Unsent | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,7 +232,12 @@ class RunStore:
                 },
             )
         ).first()
-        return None if row is None else Claim(row.id, bool(row.fresh))
+        return None if row is None else Claim(row.id, bool(row.fresh), Unsent.of(row.unsent))
+
+    @staticmethod
+    async def has_unsent(s: AsyncSession, event_id: uuid.UUID) -> bool:
+        stmt = select(AgentRun.id).where(AgentRun.trigger_event_id == event_id, AgentRun.unsent.is_not(None))
+        return (await s.execute(stmt.limit(1))).first() is not None
 
     @staticmethod
     async def finish(
@@ -236,6 +270,7 @@ class RunStore:
                 error=error,
                 langfuse_trace_id=trace_id,
                 finished_at=datetime.now(UTC),
+                unsent=None,
             )
         )
         # WP-H5 (15 Dec): one bulk insert each. As ORM objects, every row of a run had the same key until the
@@ -278,9 +313,15 @@ class RunStore:
         )
 
     @staticmethod
-    async def fail(s: AsyncSession, run_id: uuid.UUID, error: str) -> None:
+    async def fail(s: AsyncSession, run_id: uuid.UUID, error: str, *, unsent: Unsent | None = None) -> None:
+        """`unsent`: the reply was finished and only its sending failed."""
         await s.execute(
             update(AgentRun)
             .where(AgentRun.id == run_id)
-            .values(status="failed", error=error[:2000], finished_at=datetime.now(UTC))
+            .values(
+                status="failed",
+                error=error[:2000],
+                finished_at=datetime.now(UTC),
+                unsent=null() if unsent is None else unsent.as_json(),
+            )
         )

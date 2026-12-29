@@ -164,9 +164,13 @@ class EventBus:
     def __init__(self, store: JobStore) -> None:
         self._store = store
         self._routes: dict[str, list[str]] = {}
+        self._one_by_one: dict[tuple[str, str], str] = {}
 
-    def route(self, event_type: str, task: str) -> None:
+    def route(self, event_type: str, task: str, *, one_by_one: str | None = None) -> None:
+        """`one_by_one`: the payload field whose events run one after another, oldest first (one chat)."""
         self._routes.setdefault(event_type, []).append(task)
+        if one_by_one is not None:
+            self._one_by_one[event_type, task] = one_by_one
 
     def subscribers(self, event_type: str) -> tuple[str, ...]:
         """The tasks an event fans out to (read by `kx map`, ADR-0001 Phase 0)."""
@@ -183,7 +187,14 @@ class EventBus:
                 subscribers=",".join(tasks) or "none",
             )
         for task in tasks:
-            await self._store.enqueue(task, payload, dedup_key=f"event:{event.event_id}:{task}")
+            name = self._one_by_one.get((event.event_type, task))
+            shared = event.payload.get(name) if name is not None else None
+            await self._store.enqueue(
+                task,
+                payload,
+                dedup_key=f"event:{event.event_id}:{task}",
+                lock_key=f"{task}:{shared}" if shared else None,
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,7 +345,10 @@ def _wire_events(
     for event_type in crm_jobs.HANDLERS:
         bus.route(event_type, CRM_EVENT)
     for event_type in agent_handlers:
-        bus.route(event_type, AGENTS_EVENT)
+        # 29 Dec: one chat, one turn at a time. A second message during an answer was read together with the
+        # first one, so the same price was asked twice and "5 more" could be added twice
+        chat = "thread_ref" if event_type == ev.MESSAGE_RECEIVED else None
+        bus.route(event_type, AGENTS_EVENT, one_by_one=chat)
     for event_type in automation_types:
         bus.route(event_type, auto_jobs.EVENT)
 

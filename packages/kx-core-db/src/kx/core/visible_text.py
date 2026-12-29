@@ -37,8 +37,13 @@ def _stays(text: str, i: int, c: str) -> bool:
     return (kind != "Cf" or c in _SEEN) and (kind != "Cc" or c in _LINES)
 
 
-# a sentence and the space / line break after it (kept, so the pieces join back exactly)
-_PIECE: Final = re.compile(r".+?(?:[.!?\u061f\u3002](?=\s)|\n|$)\s*", re.DOTALL)
+# a sentence and the space / line break after it (kept, so the pieces join back exactly). 29 Dec: Chinese
+# writes no space after its marks and Hindi ends a sentence with its own, so a whole answer was one sentence
+# and went out of the reply together with the question behind it
+_PIECE: Final = re.compile(
+    r".+?(?:[.!?\u061f\u0964](?=\s)|[\u3002\uff01\uff1f](?![\u3002\uff01\uff1f\u201d\u300d\uff09])|\n|$)\s*",
+    re.DOTALL,
+)
 
 
 def pieces(text: str) -> list[str]:

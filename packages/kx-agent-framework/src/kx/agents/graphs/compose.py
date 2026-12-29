@@ -7,9 +7,11 @@ from collections.abc import Sequence
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from kx.agents.guard.language import wrong_language
 from kx.agents.guard.service import PriceGuard, with_note
 from kx.agents.guard.text import without_inner_notes
 from kx.agents.llm.service import ModelSet
+from kx.agents.roles.language import language_name
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts
 from kx.core.contracts import AllowedPrice
@@ -66,6 +68,10 @@ async def compose(  # noqa: PLR0917 - mirrors the prompt parts
     draft = await generate(base)
     if not draft.strip():  # only notes to itself: once more, then our own words
         draft = await generate(with_note(base, _ONLY))
+    if draft.strip() and wrong_language(draft, ctx.language):  # as in the conversation agent (29 Dec)
+        name = language_name(ctx.language)
+        again = await generate(with_note(base, f"IMPORTANT: write your whole answer in {name} only."))
+        draft = again if again.strip() and not wrong_language(again, ctx.language) else draft
     return await guard.enforce(draft or safe or "", regenerate, ctx.log)
 
 

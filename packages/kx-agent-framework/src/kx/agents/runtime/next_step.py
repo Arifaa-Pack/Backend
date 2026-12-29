@@ -44,7 +44,9 @@ _EMAIL_LATER: Final = frozenset({"whatsapp", "telegram"})
 
 # ------------------------------------------------------------ #375 (26 Dec): never the same question twice
 QUESTION_MARKS: Final = ("?", "\u061f", "\uff1f")
-SENTENCE_END: Final = re.compile(r"(?<=[.!?\u061f\u3002\uff1f\u0964])\s+|\n+")
+SENTENCE_END: Final = re.compile(  # 29 Dec: no space after a Chinese mark
+    r"(?<=[.!?\u061f\u0964])\s+|(?<=[\u3002\uff01\uff1f])(?![\u3002\uff01\uff1f\u201d\u300d\uff09])\s*|\n+"
+)
 LATELY: Final = 3  # our last replies whose questions are not asked again
 ALIKE: Final = 0.6  # two of our questions share so many words that the second one repeats the first
 _WORDS: Final = re.compile(r"\w+")

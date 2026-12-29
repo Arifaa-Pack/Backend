@@ -30,11 +30,13 @@ from langchain.agents.middleware import AgentMiddleware, AgentState, ModelReques
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
 from kx.agents.guard import delivery
+from kx.agents.guard.promises import left_to_team, not_known
 from kx.agents.guard.service import with_note
 from kx.agents.guard.text import CONFIRM_LINES, UNSEEN_DRAFT, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
 from kx.agents.runtime.middleware import order_facts
 from kx.core.contracts import SiteManifest
+from kx.core.visible_text import pieces
 
 CERTIFICATES: Final = re.compile(
     r"\b(ISO\s?\d{3,5}(?::\d{4})?|BRC(?:GS)?|HACCP|FSSC\s?22000|FDA|SGS|Intertek|GMP|halal|kosher|"
@@ -65,6 +67,7 @@ GENERIC_CERTIFICATION: Final = re.compile(
     r"[^.!?\n]{0,60}?\bcertif\w*|\bcertified\b|\bfood[- ]?(?:grade|safe)\b",
     re.IGNORECASE,
 )
+_ASKS: Final = ("?", "\u061f", "\uff1f")
 _DEFERRAL: Final = re.compile(r"\b(?:confirm|check|verify|whether|let you know|get back)\w*", re.IGNORECASE)
 # live test 2 Dec: the model writes "food-grade" and "AC-8325" with a non-breaking hyphen (U+2011); en and em
 # dashes, the minus sign and the no-break spaces (U+00A0, U+2007, U+202F) are read as plain ones too
@@ -96,6 +99,11 @@ def facts_of(messages: Sequence[BaseMessage]) -> str:
     return "\n".join(m.text for m in messages if isinstance(m, (ToolMessage, HumanMessage))).lower()
 
 
+def proof_of(messages: Sequence[BaseMessage]) -> str:
+    """Only what the tools returned: the one source of a certificate."""
+    return "\n".join(m.text for m in messages if isinstance(m, ToolMessage)).lower()
+
+
 def refs_of(manifest: SiteManifest | None) -> frozenset[str]:
     """#117: the catalogue's model numbers and references (8325, 83120, 22 ...), from the website map."""
     if manifest is None:
@@ -115,15 +123,38 @@ def _model_number(text: str, start: int, end: int, refs: Collection[str]) -> boo
     return text[start:end].replace(",", "") in refs and not _QUANTITY_AFTER.match(text, end)
 
 
-def unsupported(text: str, facts: str, *, refs: Collection[str] = ()) -> list[str]:
+def unnamed_by_us(text: str, proof: str, said: str = "") -> list[str]:
+    """The certificates `text` names and `proof` (our own sources) does not. 29 Dec: `said`, the buyer's
+    words, proves nothing: "Are you ISO 22000 certified?" was answered "Yes, we are ISO 22000 certified", and
+    the guard let it pass. A question, or a sentence that leaves it to our team, may repeat their word."""
+    proven, theirs = (ascii_punctuation(t).lower().replace(" ", "") for t in (proof, said))
+    out = []
+    for sentence in pieces(ascii_punctuation(text)):
+        s = sentence.strip()
+        open_ = s.endswith(_ASKS) or bool(_DEFERRAL.search(s)) or left_to_team(s) or not_known(s) is not None
+        for m in CERTIFICATES.finditer(s):
+            name = m.group(0).lower().replace(" ", "")
+            if name not in proven and not (open_ and name in theirs):
+                out.append(m.group(0))
+    return out
+
+
+def without_unnamed(text: str, proof: str, said: str, language: str) -> str:
+    """The reply minus the sentences that name such a certificate, then the team-will-confirm line."""
+    if not unnamed_by_us(text, proof, said):
+        return text
+    confirm = CONFIRM.get(language, CONFIRM["en"])
+    return drop_sentences(text, lambda s: bool(unnamed_by_us(s, proof, said)), confirm)
+
+
+def unsupported(text: str, facts: str, *, refs: Collection[str] = (), proof: str | None = None) -> list[str]:
     """The claims in `text` that `facts` does not contain (lower-cased, spaces ignored). `refs`: the
-    catalogue's model numbers, never read as a capacity (#117)."""
+    catalogue's model numbers, never read as a capacity (#117). `proof`: the facts without the buyer's own
+    words, for the certificates (None: `facts`)."""
+    out = unnamed_by_us(text, facts if proof is None else proof, facts)
     text, facts = ascii_punctuation(text), ascii_punctuation(facts)
     squash = facts.replace(" ", "")
     plain = squash.replace(",", "")
-    out = [
-        m.group(0) for m in CERTIFICATES.finditer(text) if m.group(0).lower().replace(" ", "") not in squash
-    ]
     out += _generic_certification(text, squash.replace("-", ""))
     done = 0
     for m in PRODUCTION.finditer(text):
@@ -157,10 +188,12 @@ def _generic_certification(text: str, bare_facts: str) -> list[str]:
     return out
 
 
-def without_claims(text: str, facts: str, language: str, *, refs: Collection[str] = ()) -> str:
+def without_claims(
+    text: str, facts: str, language: str, *, refs: Collection[str] = (), proof: str | None = None
+) -> str:
     """The reply minus every sentence with an unsupported claim, then the team-will-confirm line."""
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs)), confirm)
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts, refs=refs, proof=proof)), confirm)
 
 
 class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
@@ -176,10 +209,11 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         if not isinstance(msg, AIMessage) or msg.tool_calls or not msg.text:
             return response
         ctx = request.runtime.context
-        facts = f"{facts_of(request.messages)}\n{order_facts(ctx.deal).lower()}"  # #376: the team's answers
+        ours = order_facts(ctx.deal).lower()  # #376: the team's answers
+        facts, proof = f"{facts_of(request.messages)}\n{ours}", f"{proof_of(request.messages)}\n{ours}"
         refs = refs_of(ctx.manifest)
         confirmed = delivery.Confirmed.of(ctx.deal, request.messages)
-        claims = unsupported(msg.text, facts, refs=refs)
+        claims = unsupported(msg.text, facts, refs=refs, proof=proof)
         days = delivery.promises(msg.text, confirmed)  # 27 Dec: a delivery day nobody confirmed
         if not claims and not days:
             return response
@@ -192,14 +226,14 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
             isinstance(again, AIMessage)
             and not again.tool_calls
             and again.text
-            and not unsupported(again.text, facts, refs=refs)
+            and not unsupported(again.text, facts, refs=refs, proof=proof)
             and not delivery.promises(again.text, confirmed)
         ):
             _keep(ctx, "rewritten", claims, days)
             return retry
         text = str(msg.text)
         if claims:
-            text = without_claims(text, facts, ctx.language, refs=refs)
+            text = without_claims(text, facts, ctx.language, refs=refs, proof=proof)
         if days:
             text = delivery.without_promises(text, confirmed, ctx.language)
         _keep(ctx, "blocked", claims, days)

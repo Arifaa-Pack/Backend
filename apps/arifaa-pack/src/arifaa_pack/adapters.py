@@ -125,18 +125,26 @@ class ThreadAddressBook:
         return None
 
 
-# M8: an email whose sender failed the checks (raw.sender_verified = false) never joins a turn
-_NEWER_SQL = text(
-    "SELECT EXISTS (SELECT 1 FROM inbound_messages i WHERE i.thread_id = :thread AND i.id <> :msg "
-    "AND coalesce(i.raw->>'sender_verified', 'true') <> 'false' AND i.text IS NOT NULL AND i.received_at > "
-    "(SELECT received_at FROM inbound_messages WHERE id = :msg))"
+# M8: an email whose sender failed the checks (raw.sender_verified = false) never joins a turn.
+# `processed_at`: the AI's turn has read this message (29 Dec)
+_MERGED_SQL = text(
+    "SELECT m.processed_at IS NOT NULL OR EXISTS (SELECT 1 FROM inbound_messages i "
+    "WHERE i.thread_id = :thread AND i.id <> :msg AND i.processed_at IS NULL AND i.text IS NOT NULL "
+    "AND coalesce(i.raw->>'sender_verified', 'true') <> 'false' AND i.received_at > m.received_at) "
+    "FROM inbound_messages m WHERE m.id = :msg"
 )
 _BURST_SQL = text(
-    "SELECT text FROM inbound_messages WHERE thread_id = :thread AND text IS NOT NULL "
-    "AND coalesce(raw->>'sender_verified', 'true') <> 'false' "
-    "AND received_at <= (SELECT received_at FROM inbound_messages WHERE id = :msg) "
-    "AND received_at > coalesce((SELECT max(created_at) FROM outbound_messages WHERE thread_id = :thread), "
-    "'-infinity') ORDER BY received_at DESC LIMIT :n"
+    "SELECT i.text FROM inbound_messages i JOIN inbound_messages m ON m.id = :msg "
+    "WHERE i.thread_id = :thread AND i.text IS NOT NULL AND i.received_at <= m.received_at "
+    "AND (i.id = m.id OR (i.processed_at IS NULL AND i.received_at > m.received_at - interval '1 day' "
+    "AND coalesce(i.raw->>'sender_verified', 'true') <> 'false' AND i.received_at > coalesce("
+    "(SELECT max(received_at) FROM inbound_messages WHERE thread_id = :thread AND processed_at IS NOT NULL), "
+    "(SELECT max(created_at) FROM outbound_messages WHERE thread_id = :thread), '-infinity'))) "
+    "ORDER BY i.received_at DESC LIMIT :n"
+)
+_READ_SQL = text(
+    "UPDATE inbound_messages SET processed_at = now() WHERE thread_id = :thread AND processed_at IS NULL "
+    "AND received_at <= (SELECT received_at FROM inbound_messages WHERE id = :msg)"
 )
 
 
@@ -144,7 +152,9 @@ class ThreadBurst:
     """kx.agents MessageBurst over automation.inbound_messages (19 Nov: merge quick buyer messages). The bus
     starts the agents' turn KX_APP_REPLY_MERGE_SECONDS after the message; by then a buyer who sent three
     lines in a row has sent all three. The turn of the newest one answers them together; the others step
-    aside. "Since our last message" = after the newest outbound message on the thread."""
+    aside. 29 Dec: a turn marks what it has read (`answered`), so a message written during an answer is
+    answered once, alone; before, "since our last message" gave the next turn both. A chat without a mark
+    yet still goes by our last message."""
 
     def __init__(self, databases: Databases, max_messages: int = 10) -> None:
         self._db = databases
@@ -153,10 +163,14 @@ class ThreadBurst:
     async def unanswered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> tuple[str, ...] | None:
         args = {"thread": thread_ref, "msg": message_ref}
         async with self._db.transaction(LogicalDb.AUTOMATION) as s:
-            if (await s.execute(_NEWER_SQL, args)).scalar():
+            if (await s.execute(_MERGED_SQL, args)).scalar():
                 return None
             texts = list((await s.execute(_BURST_SQL, {**args, "n": self._max})).scalars())
         return tuple(reversed(texts))
+
+    async def answered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> None:
+        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
+            await s.execute(_READ_SQL, {"thread": thread_ref, "msg": message_ref})
 
 
 # Qwen3-Embedding model card: queries carry a one-line task instruction, documents do not. BGE-M3 takes plain

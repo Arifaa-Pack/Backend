@@ -111,8 +111,13 @@ class MessageBurst(Protocol):
     three short WhatsApp or Telegram lines or emails in a row gets ONE answer to all of them, not three."""
 
     async def unanswered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> tuple[str, ...] | None:
-        """None when a newer buyer message on the thread exists (its turn answers all of them); else the
-        texts of the buyer's messages on the thread since our last message to it, oldest first."""
+        """None when a newer buyer message on the thread waits for its turn (that one answers all of them),
+        or a turn has read this one already; else the texts of the buyer's messages on the thread that no
+        turn has read, oldest first."""
+        ...
+
+    async def answered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> None:
+        """The turn is done: this message and the ones before it are never read as new again."""
         ...
 
 
@@ -311,15 +316,27 @@ class AgentHandlers:
 
     async def _message(self, event: Event) -> None:
         m = parse_payload(event, MessageReceived)
+        try:
+            read = await self._turn(event, m)
+        except Exception:
+            # the turn is done and only its sending failed: a newer message is a new one, never both again
+            if self.burst is not None and await self.service.has_unsent(event.event_id):
+                await self.burst.answered(m.thread_ref, m.message_ref)
+            raise
+        if read and self.burst is not None:
+            await self.burst.answered(m.thread_ref, m.message_ref)
+
+    async def _turn(self, event: Event, m: MessageReceived) -> bool:
+        """The turn this message starts. False: a newer message's turn answers it."""
         if not m.sender_verified:  # M8: a forged sender gets no AI answer (staff review it)
             log.info("agents.unverified_sender_no_reply", message_ref=str(m.message_ref))
-            return
+            return True
         if m.junk:  # #145 (16 Dec): filed as junk by the spam filter: staff check it, the AI never answers
             log.info("agents.junk_email_no_reply", message_ref=str(m.message_ref))
-            return
+            return True
         if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
             log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
-            return
+            return True
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref, service = m.deal_ref, self.service
         link = None
@@ -335,7 +352,7 @@ class AgentHandlers:
         if deal_ref is None or not m.text.strip():
             reason = "no_deal" if deal_ref is None else "empty_text"
             log.info("agents.message_skipped", message_ref=str(m.message_ref), reason=reason)
-            return
+            return True
         if addr is not None:  # 19 Dec: the link opened a separate chat: say so first
             await self._link_notice(link, addr, deal_ref, event, m.text)
         bind_ids(deal_ref=deal_ref)  # WP-G4b: the deal this turn runs on (resolved or linked just now)
@@ -346,7 +363,8 @@ class AgentHandlers:
         if addr is not None and opened and addr.channel == "telegram":
             notes = await self._enquiry_list(addr, deal_ref, event, thread_key)
         text = m.text
-        if self.burst is not None and self.merge_seconds > 0:
+        again = self.burst is not None and await self.service.has_unsent(event.event_id)
+        if self.burst is not None and self.merge_seconds > 0 and not again:
             # wait out the rest of the merge window, counted from the message: under load the queue has
             # usually spent it already, so only a quiet worker waits (never longer than the window)
             age = (datetime.now(UTC) - m.received_at).total_seconds()
@@ -356,7 +374,7 @@ class AgentHandlers:
             texts = await self.burst.unanswered(m.thread_ref, m.message_ref)
             if texts is None:
                 log.info("agents.merged_into_newer_message", message_ref=str(m.message_ref))
-                return
+                return False
             text = "\n".join(t for t in texts if t.strip()) or m.text
             if len(texts) > 1:
                 log.info("agents.messages_merged", message_ref=str(m.message_ref), count=len(texts))
@@ -383,6 +401,7 @@ class AgentHandlers:
             ),
             deliver,
         )
+        return True
 
     async def last_resort(self, event: Event) -> None:
         """D9 (architecture guide): the buyer's turn failed for a reason that is not the model (a database

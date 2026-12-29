@@ -52,7 +52,7 @@ from kx.agents.guard.text import (
 from kx.agents.knowledge.service import KnowledgeSearch
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.memory.service import History, Memory, TurnStore
-from kx.agents.roles.language import language_name, reply_language
+from kx.agents.roles.language import language_name, reply_language, shows_language
 from kx.agents.roles.registry import (
     AgentRegistry,
     DefaultPromptStore,
@@ -116,7 +116,7 @@ from kx.agents.runtime.questions import (
     without_closing_question,
     without_questions,
 )
-from kx.agents.runtime.runs import RunStatus, RunStore, UsageMeter
+from kx.agents.runtime.runs import RunStatus, RunStore, Unsent, UsageMeter
 from kx.agents.site.actions import usable_manifest, without_site_ids
 from kx.agents.site.models import SiteAction, SiteContext, visit_thread
 from kx.agents.tracing.service import Tracer, current_trail
@@ -234,7 +234,7 @@ def with_intro_line(reply: str, intro: str) -> str:
             return reply
         return reply.replace(said, f"{intro}{said[len(said.rstrip()) :]}", 1)
     first, *rest = SENTENCE_END.split(reply.strip(), maxsplit=1)
-    if rest and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
+    if any(rest) and len(first) <= _GREETING_CHARS and first.rstrip().endswith(_EXCLAIMS):
         return f"{first} {intro} {rest[0]}"
     return f"{intro} {reply.strip()}"
 
@@ -391,6 +391,14 @@ _ALSO_ASKED: Final = (
 )
 
 
+# 29 Dec: the payment part of a message, or a card for our team, beside something else they said
+_SAID_BESIDE: Final = (
+    "One part of the buyer's message is done already: our team has it, and the buyer reads this together "
+    'with your answer: "{line}" Do not repeat it and say nothing more about that part, or about payment. '
+    "Answer or do the rest of what they wrote."
+)
+
+
 def _with_ours(ctx: AgentContext, line: str, deal: DealContext) -> str:
     """A fixed line of ours, then our own question for what the order still needs, if anything: no model
     reads it (they may all be down)."""
@@ -431,6 +439,7 @@ class GraphRunner:
     async def run(
         self, rt: Route, ctx: AgentContext, text: str, history: Sequence[BaseMessage], config: RunnableConfig
     ) -> tuple[str | None, RunStatus]:
+        beside = ""
         if rt.graph is GraphName.DEAL:
             out = await self._deal.ainvoke({"text": text, "history": list(history)}, config, context=ctx)
             if question := out.get("also_asked"):
@@ -438,7 +447,12 @@ class GraphRunner:
                     ctx, [*history, HumanMessage(text)], config, out, question
                 ), "ok"
             if out.get("status") != "conversation":
-                return out.get("reply"), out.get("status", "ok")
+                said = out.get("reply") or ""
+                if not said.strip() and ctx.log.show_order is None:  # 29 Dec: a refused or empty draft
+                    said = _with_ours(ctx, ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language), ctx.deal)
+                return said, out.get("status", "ok")
+            if beside := out.get("beside") or "":
+                ctx.turn_notes = (*ctx.turn_notes, _SAID_BESIDE.format(line=beside))
             # #247: not about the quotation (a product, the factory ...): the conversation agent answers it
             # with its tools and approved content, as the role that answers on an open quote
             ctx.spec = self.registry.get(AiRole.COMMUNICATION)
@@ -449,6 +463,15 @@ class GraphRunner:
                     {"text": text, "reply": None, "outcome": None}, cfg, context=ctx, version="v2"
                 )
                 return res.value.get("reply"), "ok"
+        reply = await self._by_agent(ctx, text, history, config)
+        if beside and ctx.log.confirm is None:  # a stop or a deletion: only the one question goes out
+            reply = before_the_question(reply, beside)
+        return reply, "ok"
+
+    async def _by_agent(
+        self, ctx: AgentContext, text: str, history: Sequence[BaseMessage], config: RunnableConfig
+    ) -> str:
+        """The conversation agent's answer, or a fixed line of ours: never nothing."""
         agent = self._agents[ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART]
         try:
             out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
@@ -462,10 +485,10 @@ class GraphRunner:
             if ctx.channel in WEBSITE_CHANNELS:
                 # WP-H3: the website is never handed over (§18), and "a member of our team will reply" there
                 # promised contact before the visitor had said how to reach them
-                return _with_ours(ctx, ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language), ctx.deal), "ok"
+                return _with_ours(ctx, ctx.prompts.phrase(Phrase.SAFE_REPLY, ctx.language), ctx.deal)
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
-        return reply, "ok"
+        return reply
 
     async def _with_answer(
         self,
@@ -784,7 +807,7 @@ class AgentService:
     async def _handle_turn(self, turn: InboundTurn, deliver: Deliver | None = None) -> TurnResult:
         deal = _log_context(await self.gateway.deal_context(turn.deal_id))
         turn = replace(turn, contact_ref=deal.contact.contact_id)  # whose memory this is (fix.md 30)
-        language = reply_language(turn.text, turn.language or deal.contact.language)
+        language = await self._language(turn, deal)
         if (stopped := await self._stop_flow(turn, language, deliver)) is not None:
             return stopped
         claim = None
@@ -897,7 +920,23 @@ class AgentService:
             ctx.log.guard_events.append(GuardEventRecord("injection", "flagged", {"text": flagged}))
         assert claim is not None
         send = _follow_moves(ctx, deliver, turn.retarget)
+        if claim.unsent is not None:
+            return await self._send_again(ctx, rt, claim.run_id, claim.unsent, send)
         return await self._execute(ctx, rt, claim.run_id, turn.text, history.messages, deliver=send)
+
+    async def _language(self, turn: InboundTurn, deal: DealContext) -> str:
+        """The language to answer in: the script they write in; a number, "ok" or an address goes on in the
+        language of the chat (29 Dec); else the page's or the one on file."""
+        stored = turn.language or deal.contact.language
+        if self.db is not None and not shows_language(turn.text):
+            async with self.db.transaction(LogicalDb.AGENTS) as s:
+                stored = await TurnStore.language_of(s, turn.thread_key) or stored
+        return reply_language(turn.text, stored)
+
+    async def _language_on(self, deal: DealContext, channel: Channel) -> str:
+        """The language of a message we start ourselves: the one the buyer's chat there went on in."""
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            return await TurnStore.language_on(s, deal.deal_id, channel) or deal.contact.language
 
     def _holding_line(
         self, rt: Route, deal: DealContext, history: Sequence[BaseMessage], language: str
@@ -1073,7 +1112,7 @@ class AgentService:
         deal = await self.gateway.deal_context(deal_id)
         spec = self.registry.get(AiRole.QUOTATION)
         rt = Route("reply", GraphName.QUOTATION, AiRole.QUOTATION, f"quote_{outcome.get('kind')}")
-        language = deal.contact.language
+        language = await self._language_on(deal, channel)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             claim = await RunStore.claim(
                 s,
@@ -1351,7 +1390,7 @@ class AgentService:
         if not deal.ai_enabled:
             return None
         spec = self.registry.get(role)
-        language = deal.contact.language
+        language = await self._language_on(deal, channel)
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             claim = await RunStore.claim(
                 s,
@@ -1760,6 +1799,7 @@ class AgentService:
         started = time.perf_counter()
         config = self._config(ctx, rt.graph.value, run_id)
         kept: str | None = None  # #179: what the AI's history keeps of the reply (the check without values)
+        made: Unsent | None = None
         # #179: the answer to a contact check is read while the AI answers (checkpoint 1, 16 Dec: read first,
         # it added 2 s to the turn and passed the website's 25-second limit)
         reading = (
@@ -1775,13 +1815,22 @@ class AgentService:
                 reply = None
             if reply or ctx.log.confirm is not None:  # #302: the confirm question goes out even without text
                 reply, kept = await self._finished(ctx, rt, text, reply or "", history)
+                made = Unsent(
+                    reply,
+                    kept,
+                    _tag(ctx),
+                    _status(ctx.log, graph_status),
+                    ctx.language,
+                    ctx.log.moved_to,
+                )
                 if deliver is not None and await deliver(reply, ctx.language) is False:
                     reply = None  # #382: the buyer never reads it: not in the AI's memory, nor as sent
         except Exception as exc:
             if reading is not None and not reading.done():
                 reading.cancel()
             async with self.db.transaction(LogicalDb.AGENTS) as s:
-                await RunStore.fail(s, run_id, f"{type(exc).__name__}: {exc}")
+                await RunStore.fail(s, run_id, f"{type(exc).__name__}: {exc}", unsent=made)
+            await self._spent(ctx)  # the models were paid all the same
             raise
         status = _status(ctx.log, graph_status)
         buyer = await self._who_it_is_now(ctx)
@@ -1811,13 +1860,7 @@ class AgentService:
             )
         if reply:
             await self._timeline(ctx.deal_id, "out", ctx.channel, reply, ctx.spec.role)
-        if self.on_spend is not None and ctx.log.cost_usd:
-            try:
-                await self.on_spend(ctx.log.cost_usd)
-                if ctx.channel in PUBLIC_CHANNELS and self.on_public_spend is not None:
-                    await self.on_public_spend(ctx.log.cost_usd)  # M6 website sub-cap
-            except Exception:  # metering must never fail the buyer's turn
-                log.warning("agents.spend_record_failed", exc_info=True)
+        await self._spent(ctx)
         if ctx.conversation_id is not None:
             summaries = self._summaries(ctx.conversation_id, ctx.deal_id, force=status == "handoff")
             if deliver is None and ctx.channel in WEBSITE_CHANNELS:
@@ -1830,6 +1873,58 @@ class AgentService:
             else:
                 await summaries
         return TurnResult(reply, rt, status, ctx.language, run_id, ctx.log)
+
+    async def has_unsent(self, event_id: uuid.UUID) -> bool:
+        """The turn of this event is finished, and its reply waits to be sent again."""
+        if self.db is None:
+            return False
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            return await RunStore.has_unsent(s, event_id)
+
+    async def _spent(self, ctx: AgentContext) -> None:
+        """What the turn cost, for the daily AI budget (D34) and the website's part of it (M6)."""
+        await self._count_spend(ctx.log.cost_usd)
+        if ctx.log.cost_usd and ctx.channel in PUBLIC_CHANNELS and self.on_public_spend is not None:
+            try:
+                await self.on_public_spend(ctx.log.cost_usd)
+            except Exception:  # metering must never fail the buyer's turn
+                log.warning("agents.spend_record_failed", exc_info=True)
+
+    async def _send_again(
+        self, ctx: AgentContext, rt: Route, run_id: uuid.UUID, unsent: Unsent, deliver: Deliver | None
+    ) -> TurnResult:
+        """The job's next try after a failed send: the same words, and nothing is read or decided again."""
+        assert rt.graph is not None
+        ctx.log.moved_to = unsent.moved_to
+        try:
+            told = deliver is None or await deliver(unsent.reply, unsent.language) is not False
+        except Exception as exc:
+            async with self.db.transaction(LogicalDb.AGENTS) as s:
+                await RunStore.fail(s, run_id, f"{type(exc).__name__}: {exc}", unsent=unsent)
+            raise
+        log.info("turn.sent_again", told=told)
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            if ctx.conversation_id is not None:
+                if unsent.moved_to is not None:
+                    await TurnStore.set_deal(s, ctx.conversation_id, unsent.moved_to)
+                if told:
+                    text, lang = unsent.kept or unsent.reply, unsent.language
+                    await TurnStore.append(
+                        s, ctx.conversation_id, "ai", text, role=unsent.role, language=lang
+                    )
+            await RunStore.finish(
+                s,
+                run_id,
+                status=unsent.status,
+                log=ctx.log,
+                graph=rt.graph.value,
+                deal_ref=ctx.deal_id,
+                latency_ms=0,
+            )
+        if told:
+            await self._timeline(ctx.deal_id, "out", ctx.channel, unsent.reply, ctx.spec.role)
+        reply = unsent.reply if told else None
+        return TurnResult(reply, rt, unsent.status, unsent.language, run_id, ctx.log)
 
     async def _who_it_is_now(self, ctx: AgentContext) -> uuid.UUID | None:
         """The details given in this turn may have shown who the buyer is (D-4): the chat's memory goes with

@@ -71,6 +71,9 @@ def ids_of(args: Mapping[str, Any]) -> dict[str, object]:
 _SCHEMAS: Final = frozenset({"automation"})
 DISPATCH_GRACE: Final = timedelta(seconds=60)  # a kicked job not claimed by then may be kicked again
 STUCK_AFTER: Final = timedelta(minutes=15)  # longest legitimate task run (PDF + upload + send)
+# 29 Dec: how long a running job keeps the others on its lock waiting. A worker stopped in the middle leaves
+# its job "running" until STUCK_AFTER; the buyer's next message must not wait that long for its answer
+LOCK_HELD: Final = timedelta(minutes=5)
 
 # {t} = <schema>.scheduled_jobs (validated schema name, never user input)
 _SQL: Final[dict[str, str]] = {
@@ -109,8 +112,8 @@ _SQL: Final[dict[str, str]] = {
     "head": "SELECT lock_key, created_at FROM {t} WHERE id = :id AND status = 'todo' AND run_at <= :now",
     "lock": "SELECT pg_advisory_xact_lock(hashtextextended(:k, 7))",
     "blocked": (
-        "SELECT EXISTS (SELECT 1 FROM {t} o WHERE o.lock_key = :k AND o.id <> :id AND (o.status = 'running' "
-        "OR (o.status = 'todo' AND o.run_at <= :now "
+        "SELECT EXISTS (SELECT 1 FROM {t} o WHERE o.lock_key = :k AND o.id <> :id AND ("
+        "(o.status = 'running' AND o.updated_at > :alive) OR (o.status = 'todo' AND o.run_at <= :now "
         "AND (o.created_at, o.id) < (CAST(:created AS timestamptz), CAST(:id AS uuid)))))"
     ),
     "take": (
@@ -371,7 +374,13 @@ class JobStore:
                 await s.execute(self._q["lock"], {"k": head.lock_key})
                 blocked = await s.scalar(
                     self._q["blocked"],
-                    {"k": head.lock_key, "id": job_id, "now": now, "created": head.created_at},
+                    {
+                        "k": head.lock_key,
+                        "id": job_id,
+                        "now": now,
+                        "alive": now - LOCK_HELD,
+                        "created": head.created_at,
+                    },
                 )
                 if blocked:
                     return None
@@ -389,15 +398,18 @@ class JobStore:
             max_attempts=row.max_attempts,
         )
 
+    async def _next_on_lock(self, s: Any, job: Job) -> list[Kick]:
+        """The next job on the same thread runs straight away."""
+        if job.lock_key is None:
+            return []
+        row = (await s.execute(self._q["next_on_lock"], {"k": job.lock_key, "now": self._now()})).first()
+        return [] if row is None else [Kick(row.id, row.task)]
+
     async def finish(self, job: Job) -> None:
-        nxt = None
         async with self._db.transaction(self._logical) as s:
             await s.execute(self._q["finish"], {"id": job.id, "now": self._now()})
-            if job.lock_key is not None:  # the next job on the same thread runs straight away
-                found = await s.execute(self._q["next_on_lock"], {"k": job.lock_key, "now": self._now()})
-                nxt = found.first()
-        if nxt is not None:
-            await self._kick([Kick(nxt.id, nxt.task)])
+            nxt = await self._next_on_lock(s, job)
+        await self._kick(nxt)
 
     async def fail(self, job: Job, error: str, *, retry: bool, backoff_seconds: int = 6) -> str:
         """Retry later (back-off) while attempts remain; else `failed`. Returns the new status."""
@@ -408,6 +420,8 @@ class JobStore:
             await s.execute(
                 self._q["fail"], {"id": job.id, "st": status, "at": run_at, "err": error[:2000], "now": now}
             )
+            nxt = await self._next_on_lock(s, job)  # 29 Dec: a failure frees the thread as well
+        await self._kick(nxt)
         return status
 
 
