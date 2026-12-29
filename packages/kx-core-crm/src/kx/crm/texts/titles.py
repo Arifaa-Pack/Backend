@@ -98,6 +98,8 @@ TITLES: Final[dict[str, str]] = {
     "ai.stop_confirm": "Confirm a stop",
     "ai.summary_not_arrived": "Requirement summary not delivered",
     "ai.takeover_fallback": "Holding line on a taken-over chat",
+    "ai.telegram_link": "Before the Telegram link",
+    "ai.telegram_link_share": "After the Telegram link: who may see it",
     "ai.voice_filler": "Call: one moment",
     "ai.voice_filler_product": "Call: one moment (product known)",
     "ai.voice_goodbye": "Call: goodbye",

@@ -394,7 +394,7 @@ async def demand_for(
                 DealRequirement.spec,
                 DealRequirement.pieces_per_unit,
             )
-            .add_columns(Product.cms_product_id)
+            .add_columns(func.coalesce(Product.cms_product_id, Product.spec["_cms_proposed"].astext))
             .outerjoin(Product, Product.id == DealRequirement.product_id)
             .where(DealRequirement.deal_id == deal_id, DealRequirement.quantity.is_not(None))
             .order_by(DealRequirement.created_at, DealRequirement.id)
@@ -453,7 +453,7 @@ async def variants_of(
             await session.execute(
                 select(Product)
                 .where(
-                    func.lower(Product.cms_product_id) == website_product_id.lower(),
+                    Product.of_website_product(website_product_id),
                     Product.sellable.is_(True),
                     Product.is_active.is_(True),
                 )

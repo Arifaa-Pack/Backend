@@ -262,6 +262,8 @@ CONFIRM_PHRASES: Final[dict[str, Phrase]] = {"stop": Phrase.STOP_CONFIRM, "delet
 # the Telegram link (fix.md 25, "link_details:name,contact"): the system notes that it asked, never the AI
 KNOWN_ROLE: Final = "known_buyer"
 LINK_ROLE: Final = "link_details"
+# what our salesperson reads when the system leaves the item to them (`_item_left_to_team`)
+ITEM_NOT_MATCHED: Final = "the chat could not tell which exact catalogue item it is"
 CONFIRM_READ: Final = (
     'Our last message asked the buyer: "{question}" Read the buyer\'s reply below, in any language, with '
     "that in mind. answer: yes when they confirm (yes, please do, a thumbs up, or the same request again); "
@@ -1519,12 +1521,16 @@ class AgentService:
         link (the model never called offer_telegram_link). A website reply that promises the Telegram link
         carries it; not the answer to a stop (26 Dec, #380: it names /stop on Telegram and the unsubscribe
         link, and promised neither). 28 Dec (fix.md 25): while the buyer's name, or a phone or email, still
-        has to be asked for, the promise gives way to that question (`_our_question`)."""
+        has to be asked for, the promise gives way to that question (`_our_question`). 29 Dec (live check: "ok
+        telegram, im eddie, eddie@..." was asked for the name): the tool may have looked before the details of
+        the same message were saved, so what is missing is looked up again here; when nothing is, the link
+        goes out now, in our own words, as the AI was told not to mention it."""
         if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
             return reply
         if any(call.tool == "record_stop" for call in ctx.log.tool_calls):
             return reply
-        if not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
+        held = bool(ctx.log.link_held)
+        if not held and not (TELEGRAM_WORD.search(reply) and LINK_WORD.search(reply)):
             return reply
         url = ctx.channel_links.telegram_url(ctx.deal_id)
         if url is None:
@@ -1532,11 +1538,13 @@ class AgentService:
                 "turn.telegram_link_unavailable", cause="no_telegram_bot", fix=FIXES["no_telegram_bot"]
             )
             return reply
-        ctx.log.link_held = ctx.log.link_held or ask_before_link(await self._deal_now(ctx), ctx.link_asked)
+        ctx.log.link_held = ask_before_link(await self._deal_now(ctx), ctx.link_asked)
         if ctx.log.link_held:
             return "".join(p for p in pieces(reply) if not LINK_WORD.search(p)).strip()
-        log.info("turn.telegram_link_added")
-        return f"{reply.rstrip()}\n{url}"
+        log.info("turn.telegram_link_added", held=held)
+        ours = self.prompts.phrase(Phrase.TELEGRAM_LINK, ctx.language) if held else ""
+        share = self.prompts.phrase(Phrase.TELEGRAM_LINK_SHARE, ctx.language)  # #365
+        return "\n".join((f"{reply.rstrip()} {ours}".strip(), url, share))
 
     def _our_question(self, ctx: AgentContext) -> str | None:
         """The one question the system itself puts under this reply, in fixed words, so it never depends on
@@ -1909,11 +1917,31 @@ class AgentService:
             self.runner.models, ctx, deal, text, reply, self._open(ctx, deal), summary=waits
         )
         if question is None:
+            if await self._item_left_to_team(ctx, deal, reply):
+                due = self._first_summary_due(ctx, await self._deal_now(ctx))
+                return reply, _End("confirm" if due else show)
             return reply, _End(show)
         if question == waits:
             return reply, _End("confirm")
         log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
         return reply, _End(show, question)
+
+    async def _item_left_to_team(self, ctx: AgentContext, deal: DealContext, reply: str) -> bool:
+        """29 Dec (live check): "our team prepares your quotation" on an order with every detail but our exact
+        catalogue item, which the AI had neither matched nor reported: the deal stayed in New and nobody had
+        it. The item is ours to find, so unless this reply asks the buyer which one they mean, our
+        salesperson gets the order now. Matched later after all, it is quoted by itself (fix.md 45)."""
+        only_that = tuple(deal.missing_fields) == ("product_details",)
+        if deal.stage is not DealStage.NEW or not only_that or questions_in(reply):
+            return False
+        try:
+            result = await self.gateway.price_by_hand(ctx.deal_id, ITEM_NOT_MATCHED, ctx.spec.role)
+        except Exception:  # the reply still goes; the next one tries again
+            log.exception("turn.item_not_left_to_team", cause="team_not_told", fix=FIXES["team_not_told"])
+            return False
+        ctx.log.quote_requested = result.qualified
+        log.info("turn.item_left_to_team", passed_on=result.qualified)
+        return result.qualified
 
     def _first_summary_due(self, ctx: AgentContext, deal: DealContext) -> bool:
         """Before the first quotation, once the order is complete: the buyer reads it back once, without a

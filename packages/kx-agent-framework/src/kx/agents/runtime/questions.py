@@ -132,7 +132,7 @@ async def right_question(  # noqa: PLR0917 - the reply with everything it is jud
     the whole summary with it."""
     asks = questions_in(reply)
     if not asks:
-        ours = to_ask(open_, ctx.asked_lately, ctx.asked_twice)
+        ours = _ours(open_, deal, ctx.asked_lately, ctx.asked_twice)
         question = summary if ours is None else ours.question
         if question is None:
             return reply, None
@@ -144,13 +144,23 @@ async def right_question(  # noqa: PLR0917 - the reply with everything it is jud
     verdict = await _verdict(models, ctx, deal, buyer_text, reply, question, open_)
     if verdict in _KEEP:
         return reply, None
-    ours = to_ask(open_, (*ctx.asked_lately, question), (*ctx.asked_twice, question))
+    ours = _ours(open_, deal, (*ctx.asked_lately, question), (*ctx.asked_twice, question))
     instead = None if verdict == "closing" else summary if ours is None else ours.question
     head = _without(reply, question)
     log.info("turn.question_replaced", verdict=verdict, **content(question=question, instead=instead))
     if not head and instead is None:  # the reply was only that question: never go quiet
         return reply, None
     return head, instead
+
+
+def _ours(
+    open_: Sequence[Needed], deal: DealContext, lately: Sequence[str], twice: Sequence[str]
+) -> Needed | None:
+    """The question the system would ask. 29 Dec (live check): "do you have a bottle for vodka?" went to our
+    team, and the same reply went on with "Which of our products are you looking for?": while our team owes
+    the buyer an answer, that one is not ours to ask (the AI may still help them choose)."""
+    team_owes = any(q.answer is None for q in deal.team_questions)
+    return to_ask([n for n in open_ if not (team_owes and n.phrase is Phrase.NEXT_PRODUCT)], lately, twice)
 
 
 async def _verdict(  # noqa: PLR0917

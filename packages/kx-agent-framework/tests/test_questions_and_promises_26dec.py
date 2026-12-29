@@ -184,6 +184,20 @@ async def test_a_product_question_asked_again_word_for_word_becomes_our_next_one
     assert await _ends(_gateway(), f"{deep} {hot}", asked_lately=(WHICH,)) == (f"{deep} {hot}", 0)
 
 
+async def test_no_which_product_while_our_team_owes_them_an_answer() -> None:
+    """29 Dec (live check): "do you have a bottle for vodka?" went to our team, and the same reply went on with
+    "Which of our products are you looking for?"."""
+    line = "It is a lovely range."
+    waits = (TeamQuestion(asked="a bottle for vodka"),)
+    assert await _ends(_gateway(team_questions=waits), line) == (line, 0)
+    answered = (TeamQuestion(asked="a bottle for vodka", answer="Our PET range fits."),)
+    out, _ = await _ends(_gateway(team_questions=answered), line, QuestionRead(verdict="needed"))
+    assert out == f"{line} {PROMPTS.phrase(Phrase.NEXT_PRODUCT, 'en')}"
+    # the AI may still help them choose
+    hot = "Will the food go in hot or cold?"
+    assert await _ends(_gateway(team_questions=waits), f"{line} {hot}") == (f"{line} {hot}", 0)
+
+
 async def test_foil_is_asked_in_kg_without_a_reading() -> None:
     """27 Dec (Hamthan): foil is counted in kg only; "How many units of foil?" is our mistake."""
     gw = _with_line(product_text="Aluminium Foil 30 cm", unit="kg", quantity=None)

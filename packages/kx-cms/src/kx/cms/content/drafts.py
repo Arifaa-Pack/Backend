@@ -104,8 +104,8 @@ async def save_product_draft(
     key = found[0].key if found else slug(content.cms_product_id)
     data: dict[str, Any] = dict(found[1]) if found else {}
     en: dict[str, Any] = move_legacy_packing("products", dict(data.get(BASE_LOCALE, {})))
-    if created:
-        en.update({"ref": content.code, "family": (content.category_code or "").lower()})
+    if created:  # 29 Dec: "ERP_FOR_SALE" is no family id, so 11 new ERP items never became a draft
+        en.update({"ref": content.code[:40], "family": slug(content.category_code or "")[:40]})
     en["name"] = content.name
     specs = dict(en.get("specs") or {})
     for field, value in content.fields.items():

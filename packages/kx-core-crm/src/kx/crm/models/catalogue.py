@@ -10,7 +10,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import CHAR, Boolean, Date, Integer, Numeric, SmallInteger, Text
+from sqlalchemy import CHAR, Boolean, ColumnElement, Date, Integer, Numeric, SmallInteger, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -91,6 +91,19 @@ class Product(SoftDeleted, Base):
     website_warned_at: Mapped[datetime | None] = mapped_column(TZ)
     created_at: Mapped[datetime] = created_at()
     updated_at: Mapped[datetime] = updated_at()
+
+    @property
+    def website_id(self) -> str | None:
+        """The website product this item is sold as: the linked one, else the one it was made for (#173)."""
+        return self.cms_product_id or (self.spec or {}).get("_cms_proposed")
+
+    @classmethod
+    def of_website_product(cls, cms_id: str) -> ColumnElement[bool]:
+        """The items a website product is sold as. 29 Dec (live check): "FOIL-45-BLUE", added in the CRM with
+        its price, was made for the website's `foil-45-blue` and waited to be linked at the next publish, so
+        a buyer's complete enquiry never found it and stayed in New."""
+        made_for = cls.spec["_cms_proposed"].astext
+        return func.lower(func.coalesce(cls.cms_product_id, made_for)) == cms_id.strip().lower()
 
 
 class ErpCost(Base):

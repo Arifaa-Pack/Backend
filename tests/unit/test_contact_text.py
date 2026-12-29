@@ -87,6 +87,35 @@ def test_a_slip_of_a_provider_is_a_doubt_with_what_they_meant(written: str, mean
 
 
 @pytest.mark.parametrize(
+    ("text", "written", "meant"),
+    [
+        ("rizu.pots76gmail.com", "rizu.pots76gmail.com", "rizu.pots76@gmail.com"),
+        ("my mail is Omar_91Hotmail.com thanks", "Omar_91Hotmail.com", "omar_91@hotmail.com"),
+        ("omaryahoo.co.in, call me later", "omaryahoo.co.in", "omar@yahoo.co.in"),
+    ],
+)
+def test_a_forgotten_at_sign_is_a_doubt_with_what_they_meant(text: str, written: str, meant: str) -> None:
+    """29 Dec (live check): it was read as nothing, and the buyer was asked for "a phone number or email"."""
+    (f,) = read_contact(text).emails
+    assert (f.value, f.written, f.sure, f.doubt, f.suggestion) == ("", written, False, "no_at", meant)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I use gmail.com",
+        "see https://mail.gmail.com/inbox",
+        "www.hotmail.com",
+        "sales@olive.com",  # an address of its own
+        "our site is olive.com",  # ends in live.com
+        "rizu@gmail.com, not rizugmail.com",  # the right one is there
+    ],
+)
+def test_a_web_address_or_a_whole_email_is_no_forgotten_at_sign(text: str) -> None:
+    assert "no_at" not in [f.doubt for f in read_contact(text).emails]
+
+
+@pytest.mark.parametrize(
     ("text", "doubt"),
     [
         ("ismail at gmail dot com", "spelled_out"),  # how a voice transcript writes it

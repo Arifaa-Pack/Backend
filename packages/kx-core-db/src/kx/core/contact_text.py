@@ -9,7 +9,8 @@ reply. This is the rule layer that reads every website message first:
   against the mail providers buyers use (gmail.com, outlook.com, yahoo.co.in, rediffmail.com, ...) and the
   real domain endings (.com, .ae, .in, .co.uk, ...). A domain one slip away from a provider ("gmial.com",
   "gmail.con", "hotmial.com") or an ending that does not exist (".comm", ".cmo") is a doubt, with the
-  address the buyer probably meant: never corrected silently, the assistant asks.
+  address the buyer probably meant: never corrected silently, the assistant asks. So is an "@" forgotten
+  before a provider ("rizu.pots76gmail.com", 29 Dec).
 * **Phones.** `phonenumbers` finds valid numbers in the text; a number written with its country code ("+91",
   "00971") is sure, one without it (we assumed the country) is a doubt. Quantities and sizes are never phones.
   Of two numbers, the one the buyer calls their WhatsApp is just that; a number that is no complete one
@@ -40,6 +41,7 @@ from kx.core.visible_text import visible_text
 Kind = Literal["email", "phone"]
 Doubt = Literal[
     "typo_domain",
+    "no_at",  # 29 Dec: "rizu.pots76gmail.com" is no address yet: only the suggestion is one
     "unknown_ending",
     "spelled_out",
     "several",
@@ -239,6 +241,15 @@ _EMAIL_NO_DOT: Final = re.compile(
 _SPELLED: Final = re.compile(
     rf"(?<![\w%+.])({_ATOM}(?:{_SEP_LOCAL}{_ATOM}){{0,6}}){_SEP_AT}({_LABEL}(?:{_SEP_DOT}{_LABEL}){{0,4}})"
     rf"{_SEP_DOT}([a-z]{{2,24}})\b",
+    re.IGNORECASE,
+)
+# "rizu.pots76gmail.com": the "@" forgotten before a provider (29 Dec, live check: the buyer was asked for "a
+# phone number or email" as if nothing had come). Only providers whose name ends no ordinary word ("olive.com"
+# is no live.com), and never a piece of a web address
+_NO_AT: Final = re.compile(
+    r"(?<![\w@.%+/:-])([a-z0-9][a-z0-9._%+-]{0,61}[a-z0-9_])("
+    + "|".join(re.escape(p) for p in _BY_USE if len(p.partition(".")[0]) >= 5 and p != "email.com")
+    + r")(?![\w@-]|\.\w)",
     re.IGNORECASE,
 )
 _AT_WORD: Final = re.compile(r"\bat\b|[\(\[\{]\s*at\s*[\)\]\}]", re.IGNORECASE)
@@ -611,6 +622,9 @@ def _emails(text: str) -> list[tuple[int, Found]]:
             continue
         spelled = Found("email", f.value, m.group(0).strip(), False, "spelled_out", f.suggestion)
         found.setdefault(f.value, (m.start(), spelled))
+    if not found and (slip := _NO_AT.search(text)) is not None:
+        meant = f"{slip.group(1)}@{slip.group(2)}".lower()
+        return [(slip.start(), Found("email", "", slip.group(0), False, "no_at", meant))]
     return sorted(found.values(), key=lambda x: x[0])
 
 

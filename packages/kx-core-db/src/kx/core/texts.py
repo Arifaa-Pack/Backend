@@ -533,6 +533,35 @@ _define(
     zh="可以先告诉我您的姓名吗\uff1f这样转过去时我们的团队就知道您是谁。",
     si="පළමුව ඔබගේ නම ලබා දිය හැකිද? එවිට මාරු වන විට අපගේ කණ්ඩායම ඔබව හඳුනාගනී.",
 )
+_define(
+    "ai.telegram_link",
+    "ai",
+    "Tap this link to open our Telegram; this enquiry goes on there:",
+    "29 Dec: before the Telegram link when the system adds it itself, because the buyer gave their name and "
+    "contact in the same message in which they chose Telegram. The link follows on its own line.",
+    ar="اضغط على هذا الرابط لفتح تيليجرام الخاص بنا، وهناك نتابع هذا الطلب:",
+    hi="हमारा Telegram खोलने के लिए इस लिंक पर टैप करें; आपकी यह पूछताछ वहीं आगे बढ़ेगी:",
+    ta="எங்கள் Telegram-ஐத் திறக்க இந்த இணைப்பைத் தட்டவும்; இந்த விசாரணை அங்கே தொடரும்:",
+    zh="点击此链接打开我们的 Telegram\uff0c本次询价将在那里继续\uff1a",
+    si="අපගේ Telegram විවෘත කිරීමට මෙම සබැඳිය තට්ටු කරන්න; මෙම විමසුම එහි දිගටම සිදු වේ:",
+)
+_define(
+    "ai.telegram_link_share",
+    "ai",
+    "The link works for 24 hours. Anyone who opens it can see this enquiry, so please share it only with "
+    "people who may see it.",
+    "#365 (26 Dec): after a Telegram link which the system adds to the AI's reply. The AI says the same in "
+    "its own words when it gives the link itself.",
+    ar="يعمل الرابط لمدة 24 ساعة. كل من يفتحه يمكنه رؤية هذا الطلب، لذا يرجى مشاركته فقط "
+    "مع من يحق لهم رؤيته.",
+    hi="यह लिंक 24 घंटे तक काम करता है। इसे खोलने वाला कोई भी व्यक्ति यह पूछताछ देख सकता है, इसलिए कृपया इसे "
+    "केवल उन्हीं लोगों को भेजें जो इसे देख सकते हैं।",
+    ta="இந்த இணைப்பு 24 மணி நேரம் செயல்படும். இதைத் திறக்கும் எவரும் இந்த விசாரணையைப் பார்க்க முடியும், எனவே "
+    "பார்க்கக்கூடியவர்களுடன் மட்டும் பகிருங்கள்.",
+    zh="链接 24 小时内有效。打开它的人都能看到本次询价\uff0c请只分享给可以查看的人。",
+    si="සබැඳිය පැය 24ක් ක්‍රියා කරයි. එය විවෘත කරන ඕනෑම කෙනෙකුට මෙම විමසුම දැකිය හැක, එබැවින් එය දැකිය හැකි අය "
+    "සමඟ පමණක් බෙදා ගන්න.",
+)
 _CHECK_LABEL = "#179: a label in the contact check, before the stored value."
 _define("ai.check_name", "ai", "Name", _CHECK_LABEL, ar="الاسم", hi="नाम", ta="பெயர்", zh="姓名", si="නම")
 _define(

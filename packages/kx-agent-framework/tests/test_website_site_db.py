@@ -600,6 +600,23 @@ async def test_a_mistyped_email_is_asked_once_and_saved_on_yes(env: Env) -> None
 
 
 @pytest.mark.db
+async def test_an_email_without_its_at_sign_is_asked_about(env: Env) -> None:
+    """29 Dec (live check): "rizu.pots76gmail.com" was read as nothing. What they wrote is no address, so after
+    a "no" the assistant asks for the right one instead of saving it."""
+    sid, auth = await start(env)
+    reply = await _say(env, sid, auth, "my name is Rizu, rizu.pots76gmail.com")
+    assert "rizu.pots76@gmail.com" in reply and reply.count("?") == 1, reply
+    assert not _emails(env.gateway)
+    await _say(env, sid, auth, "yes")
+    assert _emails(env.gateway) == ["rizu.pots76@gmail.com"]
+
+    sid2, auth2 = await start(env)
+    await _say(env, sid2, auth2, "omar91gmail.com")
+    await _say(env, sid2, auth2, "no")
+    assert _emails(env.gateway) == ["rizu.pots76@gmail.com"]
+
+
+@pytest.mark.db
 async def test_no_to_did_you_mean_keeps_what_they_wrote(env: Env) -> None:
     """WP-H7 review: "sales@olive.com" -> "did you mean sales@live.com?" -> "no" looped for ever."""
     sid, auth = await start(env)

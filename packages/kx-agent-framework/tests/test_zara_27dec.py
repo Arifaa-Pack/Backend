@@ -224,6 +224,41 @@ async def test_a_promised_link_waits_for_the_details_too() -> None:
     assert "https://t.me/ArifaPackbot?start=" in await _finished(ctx, "telegram?", promise)
 
 
+SHARE = (
+    "The link works for 24 hours. Anyone who opens it can see this enquiry, so please share it only with people "
+    "who may see it."
+)
+
+
+async def test_details_given_with_the_choice_of_telegram_are_not_asked_again() -> None:
+    """29 Dec (live check): "telegram please, im Eddie, eddie@...": both tools ran in one step, the link's saw
+    no name yet, and the buyer was asked for the name they had just given."""
+    gw = FakeCrmGateway(_deal(name=None, phone=False))
+    ctx = _ctx(gw, channel_links=LINKS)
+    contact = {"contact": {"name": "Eddie", "email": "eddie@example.ae"}}
+    link = tool_call("offer_telegram_link", {}, call_id="a")
+    save = tool_call("set_contact", contact, call_id="b")
+    both = AIMessage("", tool_calls=[*link.tool_calls, *save.tool_calls])
+    await build_conversation_agent(ModelSet(ScriptedChatModel(script=[both, "Sure!"]))).ainvoke(
+        {"messages": [HumanMessage("telegram please, im Eddie, eddie@example.ae")]}, context=ctx
+    )
+    ctx.log.link_held = ("name", "contact")  # whichever of the two was faster
+    out = (await _finished(ctx, "telegram please", "Telegram it is, Eddie!")).splitlines()
+    assert out[0] == (
+        "Telegram it is, Eddie! Tap this link to open our Telegram; this enquiry goes on there:"
+    )
+    assert out[1].startswith("https://t.me/ArifaPackbot?start=") and out[2].startswith(SHARE)
+    assert not ctx.log.link_question_sent
+
+
+async def test_a_link_the_system_adds_says_who_may_see_it() -> None:
+    """#365 (26 Dec) counts for every link, also for one the AI promised and forgot."""
+    ctx = _ctx(FakeCrmGateway(_deal()), channel_links=LINKS)
+    out = (await _finished(ctx, "telegram?", "Tap the link below for our Telegram!")).splitlines()
+    assert out[0] == "Tap the link below for our Telegram!"
+    assert out[1].startswith("https://t.me/ArifaPackbot?start=") and out[2].startswith(SHARE)
+
+
 async def test_have_you_ordered_before_is_the_replys_one_question() -> None:
     """28 Dec (fix.md 1): the system asks, in fixed words; the AI never says that the account is known."""
     ctx = _ctx(FakeCrmGateway(_deal()), channel="telegram", ask_known=True)

@@ -526,7 +526,7 @@ async def line_not_matched(session: AsyncSession, req: DealRequirement) -> Prici
         rows = await session.execute(
             select(Product.sku)
             .where(
-                func.lower(Product.cms_product_id) == str(website).lower(),
+                Product.of_website_product(str(website)),
                 Product.sellable,
                 Product.is_active,
             )

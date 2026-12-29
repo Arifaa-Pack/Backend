@@ -8,10 +8,10 @@ Now every website message (chat and voice) is read first, in three layers:
 
 1. **Rules** (`kx.core.contact_text`): emails (plain, spaced, spelled out) and phones (`phonenumbers`). What
    is sure is saved on the deal at once, so the assistant sees it this very turn.
-2. **The stronger model** (the SMART tier) looks at a doubt only: a slip such as "gmial.com", an address
-   spelled out, several given, a number without its country code, or an "@" the rules could not read. Its
-   answer is checked by the rules again; it is saved without a question only when both agree on exactly what
-   the visitor wrote. A correction ("gmial" -> "gmail") is never saved silently.
+2. **The stronger model** (the SMART tier) looks at a doubt only: a slip such as "gmial.com" or a forgotten
+   "@" (29 Dec), an address spelled out, several given, a number without its country code, or an "@" the
+   rules could not read. Its answer is checked by the rules again; it is saved without a question only when
+   both agree on exactly what the visitor wrote. A correction ("gmial" -> "gmail") is never saved silently.
    Someone else's address ("send the quote to my manager, boss@firm.com", #380) is not asked about: unless
    the model is sure it is the visitor's own, the salesperson gets it as a question to decide on.
 3. **One question.** A doubt that remains becomes the turn's question, a fixed editable text ("Just to
@@ -275,8 +275,9 @@ class ContactReader:
             log.info("website.contact_doubt", kind="phone", doubt="incomplete", asked=True)
             current_trail().set(contact_doubt="phone:incomplete")
             return ContactCheck(tuple(notes), question, None, {"asked": sorted(asked | {doubt.written})})
-        # a slip, an unknown ending or a missing country code is always asked: the model cannot settle it
-        asked_anyway = doubt.doubt in ("typo_domain", "no_country_code", "unknown_ending")
+        # a slip, a forgotten "@", an unknown ending or a missing country code is always asked: the model
+        # cannot settle it
+        asked_anyway = doubt.doubt in ("typo_domain", "no_at", "no_country_code", "unknown_ending")
         reading = None if asked_anyway else await self._verify(text, doubt)
         agreed = _agreed(reading, doubt, found)
         if agreed is not None:

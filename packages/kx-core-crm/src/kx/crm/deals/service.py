@@ -771,7 +771,7 @@ def _fold(text: str | None) -> str | None:
 
 async def _line_key(session: AsyncSession, r: DealRequirement) -> ProductKey:
     product = await session.get(Product, r.product_id) if r.product_id else None
-    website = (r.spec or {}).get("website_product") or (product.cms_product_id if product else None)
+    website = (r.spec or {}).get("website_product") or (product.website_id if product else None)
     return ProductKey(
         product_id=r.product_id,
         website=str(website).lower() if website else None,
@@ -784,7 +784,7 @@ async def _line_key(session: AsyncSession, r: DealRequirement) -> ProductKey:
 async def _patch_key(session: AsyncSession, data: dict[str, Any]) -> ProductKey:
     sku, text = data.get("product_sku"), data.get("product_text")
     product, web = await _product_for(session, sku) if sku is not None else (None, None)
-    website = web.cms_id if web is not None else (product.cms_product_id if product else None)
+    website = web.cms_id if web is not None else (product.website_id if product else None)
     return ProductKey(
         product_id=product.id if product else None,
         website=website.lower() if website else None,
@@ -1332,12 +1332,19 @@ async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None
     """The CRM product for what the AI or the buyer called it: the CRM code itself, else the one sellable ERP
     item of the website product named by its id or its reference (D61). (None, website product) when that
     product has several packings or none yet."""
-    exact = select(Product).where(
-        Product.sku == code, Product.is_active, Product.sellable, Product.deleted_at.is_(None)
+    key = code.strip().lower()  # 29 Dec (live check): the website's `foil-45-blue` is our FOIL-45-BLUE
+    exact = (
+        select(Product)
+        .where(
+            func.lower(Product.sku) == key,
+            Product.is_active,
+            Product.sellable,
+            Product.deleted_at.is_(None),
+        )
+        .order_by((Product.sku == code).desc())
     )
-    if (product := (await session.execute(exact)).scalar_one_or_none()) is not None:
+    if (product := (await session.execute(exact)).scalars().first()) is not None:
         return product, None
-    key = code.strip().lower()
     web = (
         (
             await session.execute(
@@ -1355,9 +1362,7 @@ async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None
         (
             await session.execute(
                 select(Product).where(
-                    func.lower(Product.cms_product_id) == web.cms_id.lower(),
-                    Product.sellable,
-                    Product.is_active,
+                    Product.of_website_product(web.cms_id), Product.sellable, Product.is_active
                 )
             )
         )

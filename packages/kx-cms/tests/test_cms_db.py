@@ -292,6 +292,26 @@ async def test_workbook_saves_a_product_draft_never_live(dbs: Databases) -> None
     )
 
 
+async def test_a_new_erp_item_becomes_a_draft_whatever_its_category_is_called(dbs: Databases) -> None:
+    """29 Dec: "ERP_FOR_SALE" is no family id, so 11 new items of 27 Dec never reached the CMS. The draft is
+    there now, and the editor picks its family before it can go live."""
+    svc = ContentService()
+    change = ProductContentChanged(
+        code="83185-01-ARF-1X400-PCS",
+        name="Aluminium Container 83185",
+        category_code="ERP_FOR_SALE",
+        fields={"unit": "pcs", "packing": "1*400 PCS"},
+        cms_product_id="83185-01-arf-1x400-pcs",
+    )
+    async with dbs.transaction(LogicalDb.CMS) as s:
+        key, created = await save_product_draft(s, change, svc)
+        doc = await svc.get(s, "products", key)
+    assert created and doc.draft is not None and doc.draft.data["en"]["family"] == "erp-for-sale"
+    with pytest.raises(RuleViolation, match="publish the family"):
+        async with dbs.transaction(LogicalDb.CMS) as s:
+            await svc.publish(s, "products", key, actor="user:1")
+
+
 async def test_import_site_is_idempotent(dbs: Databases) -> None:
     catalogue = {
         "families": [

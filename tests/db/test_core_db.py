@@ -14,7 +14,12 @@ pytestmark = pytest.mark.db
 
 
 async def test_outbox_relay_in_order_once(databases) -> None:  # type: ignore[no-untyped-def]
+    async def drop(e: Event) -> None:
+        """What another test left in the same database is not ours to count."""
+
     async with databases.transaction(LogicalDb.CRM) as s:
+        while await relay_once(s, "crm", drop):
+            pass
         for i in range(3):
             await Outbox.add(
                 s,

@@ -162,6 +162,33 @@ async def test_the_first_summary_comes_when_nothing_is_missing(gw: FakeCrmGatewa
     assert (FIRST_ASKS in text) is shown
 
 
+def _not_matched() -> FakeCrmGateway:
+    """Every detail is there but our own exact catalogue item."""
+    gw = asked(DealStage.NEW, product_sku=None)
+    gw.deal = gw.deal.model_copy(update={"missing_fields": ("product_details",)})
+    return gw
+
+
+async def test_an_order_whose_item_we_did_not_match_goes_to_the_salesperson() -> None:
+    """29 Dec (live check): "our team prepares your quotation", and the deal stayed in New with nobody told."""
+    gw = _not_matched()
+    text, _ = await finished(gw, "Thank you, Omar! Our team prepares your quotation.")
+    assert names(gw) == ["price_by_hand", "read_back_terms"] and gw.deal.stage is DealStage.QUALIFIED
+    assert text.endswith(FIRST_ASKS)  # and the buyer reads the order back, as before any first quotation
+
+
+async def test_which_one_they_mean_is_asked_first() -> None:
+    gw = _not_matched()
+    which = "We have it round and in gold. Which one would you like?"
+    text, _ = await finished(gw, which)
+    assert text == which and names(gw) == [] and gw.deal.stage is DealStage.NEW
+    gw = _not_matched()
+    more = gw.deal.model_copy(update={"missing_fields": ("product_details", "needed_by")})
+    gw.deal = more
+    await finished(gw, "Noted.")
+    assert "price_by_hand" not in names(gw)  # the buyer has something to tell us first
+
+
 @pytest.mark.parametrize("what", ["handoff", "no_question", "ask_again"])
 async def test_no_summary_over_a_hand_over_a_goodbye_or_a_question_that_needs_its_answer(what: str) -> None:
     gw = asked()

@@ -50,6 +50,7 @@ from kx.crm.models import (
     ErpLinkRule,
     OutboxEvent,
     Product,
+    ProductCategory,
     ProductPriceTier,
     StockItem,
     WebsiteProduct,
@@ -904,6 +905,40 @@ async def test_opt_ins_are_recorded_with_their_wording(databases: Any) -> None:
         rows = (await s.execute(select(Consent).where(Consent.contact_id == contact.id))).scalars().all()
     granted = [(r.channel, r.status, r.wording, r.captured_via) for r in rows if r.status == "granted"]
     assert granted == [("whatsapp", "granted", "Yes, WhatsApp is fine", "web_chat")]
+
+
+@pytest.mark.db
+@pytest.mark.usefixtures("seed")
+async def test_an_item_made_for_a_website_product_is_found_before_it_is_linked(databases: Any) -> None:
+    """29 Dec (live check): FOIL-45-BLUE was added in the CRM with its price and waited for its website product
+    to be published once more; the AI names it `foil-45-blue`, so a complete enquiry stayed without its item."""
+    from kx.crm.deals import service as deal_svc
+
+    await _clean(databases)
+    async with databases.transaction(LogicalDb.CRM) as s:
+        if await s.get(ProductCategory, "FOIL") is None:
+            s.add(ProductCategory(code="FOIL", name="Foil"))
+            await s.flush()
+        item = Product(
+            sku="FOIL-45-BLUE",
+            name="Aluminium foil 45 cm, blue",
+            category_code="FOIL",
+            spec={"_cms_proposed": "foil-45-blue"},
+        )
+        s.add(item)
+        foil = ProductPublished(
+            code="FOIL-45", cms_id="foil-45-blue", name="Foil 45 cm", ref="F45B", category_code="foil"
+        )
+        await catalogue.mirror_product(s, foil, datetime.now(UTC))
+        for linked in (None, "foil-45-blue"):  # before and after the website product is published again
+            item.cms_product_id = linked
+            await s.flush()
+            for name in ("foil-45-blue", "Foil-45-Blue", "F45B"):  # its id in any capitals, or its reference
+                deal = await deal_svc.resolve_deal(s, "web_chat", None, uuid.uuid4(), ACTOR)
+                line = await deal_svc.patch_requirement(s, deal, RequirementPatch(product_sku=name), ACTOR)
+                assert line.product_id == item.id, (linked, name)
+            found = await variants_of(s, "foil-45-blue", now=datetime.now(UTC))
+            assert [v.sku for v in found] == ["FOIL-45-BLUE"], linked
 
 
 @pytest.mark.db

@@ -127,6 +127,8 @@ class Phrase(StrEnum):
     LINK_DETAILS = "link_details"
     LINK_DETAILS_CONTACT = "link_details_contact"
     LINK_DETAILS_NAME = "link_details_name"
+    TELEGRAM_LINK = "telegram_link"  # 29 Dec: before the link the system adds itself
+    TELEGRAM_LINK_SHARE = "telegram_link_share"  # #365: after it
     # #314 (16 Dec): the short spoken filler when a voice answer takes over 1.5 s
     VOICE_FILLER = "voice_filler"
     VOICE_FILLER_PRODUCT = "voice_filler_product"  # {product}
