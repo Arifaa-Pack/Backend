@@ -15232,6 +15232,18 @@
             "description": "One name for the request: this page, the Inbox, the alerts",
             "default": ""
           },
+          "assigned_to_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned To Name",
+            "description": "Who handles it; a salesperson can't look a colleague's name up"
+          },
           "deal_number": {
             "anyOf": [
               {

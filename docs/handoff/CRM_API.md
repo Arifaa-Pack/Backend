@@ -1838,6 +1838,7 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
     "buyer_confirmed": false,
     "company_name": "<company_name>",
     "title": "",
+    "assigned_to_name": "<assigned_to_name>",
     "deal_number": "<deal_number>",
     "waits_for": "team",
     "waits_since": "2026-12-15T09:00:00+04:00",
@@ -1952,6 +1953,7 @@ BE-21 (19 Dec): how many open and closed cards the list has with these filters (
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2031,6 +2033,7 @@ Take the change request (starts work; the SLA keeps running).
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2256,6 +2259,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2353,6 +2357,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2448,6 +2453,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2547,6 +2553,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2642,6 +2649,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2737,6 +2745,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -2832,6 +2841,7 @@ Decline the change request with a reason the buyer is told. 28 Dec: the enquiry 
   "buyer_confirmed": false,
   "company_name": "<company_name>",
   "title": "",
+  "assigned_to_name": "<assigned_to_name>",
   "deal_number": "<deal_number>",
   "waits_for": "team",
   "waits_since": "2026-12-15T09:00:00+04:00",
@@ -10849,6 +10859,7 @@ The §13.2 card: the buyer's words, what changes, the SLA timer. 28 Dec: `type` 
 | `buyer_confirmed` | boolean | no | default `false` |
 | `company_name` | string or null | no |  |
 | `title` | string | no | One name for the request: this page, the Inbox, the alerts default `""` |
+| `assigned_to_name` | string or null | no | Who handles it; a salesperson can't look a colleague's name up |
 | `deal_number` | string or null | no |  |
 | `waits_for` | `team` \| `buyer` \| `approval` | no | default `"team"` |
 | `waits_since` | string (date-time) or null | no |  |

@@ -722,6 +722,9 @@ class ChangeRequestOut(_Out):
     company_name: str | None = None
     # 28 Dec
     title: str = Field(default="", description="One name for the request: this page, the Inbox, the alerts")
+    assigned_to_name: str | None = Field(
+        default=None, description="Who handles it; a salesperson can't look a colleague's name up"
+    )
     deal_number: str | None = None
     waits_for: Literal["team", "buyer", "approval"] = "team"
     waits_since: datetime | None = None

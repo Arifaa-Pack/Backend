@@ -96,6 +96,7 @@ async def test_only_the_manager_or_the_md_answers_a_price(
     (seen,) = listed
     title = "Price request: AED 100.00 per unit for 100 units (50,000 pcs)"
     assert (seen["title"], seen["type"], seen["waits_for"], seen["actions"]) == (title, "price", "team", [])
+    assert seen["assigned_to_name"] == "The Manager"  # who has it: a salesperson can't list the staff
     assert seen["buyer_text"] == "100, that is my final offer"  # the first ask got our counter-offer
     ask = {k: seen["ask"][k] for k in ("unit_price", "quantity", "quoted_price", "offer_price")}
     assert ask == {"unit_price": "100", "quantity": "100", "quoted_price": "125", "offer_price": "121.67"}

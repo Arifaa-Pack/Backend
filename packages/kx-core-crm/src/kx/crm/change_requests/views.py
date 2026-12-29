@@ -24,7 +24,7 @@ from kx.crm._shared.schemas import ChangeRequestOut, RequestAction, RevisionBrie
 from kx.crm.approvals import api as approvals
 from kx.crm.change_requests.cards import OPEN, title
 from kx.crm.deals import api as deal_svc
-from kx.crm.models import Approval, ChangeRequest, Deal, Quote, QuoteVersion
+from kx.crm.models import Approval, ChangeRequest, Deal, Quote, QuoteVersion, User
 
 _ANOTHER_CHANGE: Final = '$[*] ? (@.state == "open" && @.field != "quantity")'
 
@@ -55,6 +55,9 @@ async def cards_out(
         for d in (await session.execute(select(Deal).where(Deal.id.in_({c.deal_id for c in rows})))).scalars()
     }
     prepared = await _prepared(session, [c.resolved_version_id for c in rows])
+    handlers = {c.assigned_to for c in rows if c.assigned_to is not None}
+    found_names = await session.execute(select(User.id, User.full_name).where(User.id.in_(handlers)))
+    names = dict(found_names.tuples().all())
     out = []
     for cr in rows:
         deal = deals[cr.deal_id]
@@ -63,6 +66,7 @@ async def cards_out(
         extra = {
             **buyers.get(cr.deal_id, {}),
             "title": title(cr),
+            "assigned_to_name": names.get(cr.assigned_to) if cr.assigned_to is not None else None,
             "deal_number": deal.number,
             "revision": revision,
             "actions": _actions(p, deal, cr, approval),
