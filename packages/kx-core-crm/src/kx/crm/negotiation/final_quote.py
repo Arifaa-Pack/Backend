@@ -36,11 +36,17 @@ _NO_ANSWER: Final[dict[str, str]] = {
 
 async def fallback_quote(session: AsyncSession, deal: Deal) -> QuoteVersion | None:
     """The sent quote a staff member may turn into the final quote: the deal is in QUOTATION or NEGOTIATION
-    and its latest version went to the buyer. None otherwise."""
-    if DealStage(deal.stage) not in FALLBACK_STAGES:
-        return None
-    latest = await quotes.latest_version(session, deal.id)
-    return latest if latest is not None and latest.status == "sent" else None
+    and the buyer has it, with no newer one in the making. None otherwise."""
+    return await _they_have(session, deal) if DealStage(deal.stage) in FALLBACK_STAGES else None
+
+
+async def _they_have(session: AsyncSession, deal: Deal) -> QuoteVersion | None:
+    """29 Dec: the newest version may have been stopped or rejected before it reached the buyer (they changed
+    the order, the manager said no to a price): then the one before it still counts."""
+    newest = await quotes.newest_version(session, deal.id)
+    if newest is not None and newest.status == "rejected":
+        return await quotes.with_buyer(session, deal.id)
+    return newest if newest is not None and newest.status == "sent" else None
 
 
 async def staff_final_quote(
@@ -54,12 +60,13 @@ async def staff_final_quote(
     Idempotent: a final version already waiting for Approval 2 (a double click, or the AI's own) is returned,
     never a second one."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    latest = await quotes.latest_version(session, deal.id)
-    if latest is not None and latest.kind == "final" and latest.status in FINAL_PENDING:
-        return latest
+    pending = await quotes.latest_version(session, deal.id)
+    if pending is not None and pending.kind == "final" and pending.status in FINAL_PENDING:
+        return pending
+    latest = await _they_have(session, deal)
     stage = DealStage(deal.stage)
     # #319 (16 Dec): a deal whose quote is drafted but not sent is still QUALIFIED; say what is missing
-    if stage in (DealStage.QUALIFIED, *FALLBACK_STAGES) and (latest is None or latest.status != "sent"):
+    if stage in (DealStage.QUALIFIED, *FALLBACK_STAGES) and latest is None:
         raise RuleViolation(
             "the latest quote version has not been sent to the buyer: approve and send it first",
             reason="quote_not_sent",

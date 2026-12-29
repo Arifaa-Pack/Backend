@@ -343,9 +343,13 @@ async def open_changes(session: AsyncSession, deal_id: uuid.UUID) -> list[dict[s
 
 
 # ---------------------------------------------------------------- the people who act
-async def _card(session: AsyncSession, cr_id: uuid.UUID, *, lock: bool = True) -> tuple[ChangeRequest, Deal]:
-    cr = await get_or_404(session, ChangeRequest, cr_id, f"change request {cr_id} not found", lock=lock)
-    return cr, await deal_svc.get_deal(session, cr.deal_id)
+async def _card(session: AsyncSession, cr_id: uuid.UUID) -> tuple[ChangeRequest, Deal]:
+    """The card and its deal, locked, the deal first: a buyer's message takes them in this order too. Taken
+    the other way round, the two waited for each other and one of them failed (29 Dec)."""
+    cr = await get_or_404(session, ChangeRequest, cr_id, f"change request {cr_id} not found")
+    deal = await deal_svc.get_deal(session, cr.deal_id, lock=True)
+    await session.refresh(cr, with_for_update=True)
+    return cr, deal
 
 
 async def _mine(session: AsyncSession, cr_id: uuid.UUID, p: Principal) -> tuple[ChangeRequest, Deal]:
@@ -524,13 +528,22 @@ async def resolve(
 _SENT: Final = "resolved, quotation v{} went out"
 
 
-def _says(row: dict[str, Any], version: QuoteVersion, lines: Sequence[QuoteLine]) -> bool:
-    """The quotation that goes out says what this row asked for (or was made for it)."""
+def _says(row: dict[str, Any], version: QuoteVersion, lines: Sequence[QuoteLine], raised: datetime) -> bool:
+    """The quotation that goes out says what this row asked for (or was made for it). `raised`: when the
+    request was opened, for a row that does not say when it came."""
     if row.get("version_id") is not None:
         return bool(row["version_id"] == str(version.id))
     value, field = row.get("value"), row.get("field")
     line = next((ln for ln in lines if ln.line_no == (row.get("line_no") or 1)), None)
+    since = datetime.fromisoformat(str(row["at"])) if row.get("at") else raised
     match field:
+        case "quantity" if value is None:
+            # 29 Dec: no figure could be put on it (no price covers the quantity, a hand-priced order that
+            # changed), so the quotation made for it afterwards answers it. It stayed open for ever, stopped
+            # the follow-ups and kept the buyer's yes waiting. What the buyer said in words is answered by a
+            # quotation a person made, not by one the system drafted meanwhile
+            by_person = version.created_by_type == "user"
+            return since < version.created_at and (by_person or not row.get("words"))
         case "quantity":
             return line is not None and value is not None and Decimal(str(value)) == line.quantity
         case "product":
@@ -539,7 +552,7 @@ def _says(row: dict[str, Any], version: QuoteVersion, lines: Sequence[QuoteLine]
             asked_for = version.delivery_requested_date
             return value is not None and asked_for is not None and asked_for.isoformat() == str(value)
         case "delivery_place" | "collection" | "unit_price":  # the approver saw it
-            return value is not None and str(row.get("at") or "") < version.created_at.isoformat()
+            return value is not None and since < version.created_at
         case _:
             return False
 
@@ -559,7 +572,7 @@ async def resolve_for_version(
             continue
         rows = open_rows(cr)
         linked = cr.resolved_version_id == version.id and not any(r.get("version_id") for r in rows)
-        met = rows if linked else [r for r in rows if _says(r, version, lines)]
+        met = rows if linked else [r for r in rows if _says(r, version, lines, cr.created_at)]
         if rows and not met:
             continue
         deal = await deal_svc.get_deal(session, quote.deal_id)
@@ -574,6 +587,36 @@ async def resolve_for_version(
         await close(session, cr, deal, status="resolved", said=said, actor=actor, now=now)
         done += 1
     return done
+
+
+async def follow_version(session: AsyncSession, deal: Deal, version: QuoteVersion, now: datetime) -> None:
+    """29 Dec: a newer quotation took the place of the one that waited with the buyer's changes (corrected
+    from the deal page, or typed by hand), so the request goes on with it. A change the new one does not say
+    is with our team again. Before, the request kept pointing at the replaced one and never closed."""
+    cr = await open_card(session, deal.id, but=tuple(SINGLE))
+    if cr is None or cr.resolved_version_id in (None, version.id):
+        return
+    old = await session.get(QuoteVersion, cr.resolved_version_id)
+    if old is None or old.status != "superseded":
+        return
+    lines = await quotes.lines_of(session, version.id)
+    rows, held = [], False
+    for row in cr.fields:
+        if row.get("state", "open") != "open" or row.get("version_id") != str(old.id):
+            rows.append(row)
+            continue
+        plain = {k: v for k, v in row.items() if k != "version_id"}
+        if row.get("value") is None or _says(plain, version, lines, cr.created_at):
+            rows.append({**plain, "version_id": str(version.id)})
+            held = True
+        else:
+            rows.append({**plain, "waits": "team"})
+    linked_as_a_whole = not any(r.get("version_id") for r in cr.fields)
+    cr.fields = rows
+    cr.resolved_version_id = version.id if held or linked_as_a_whole else None
+    if changes.waits_now(cr, now):  # whoever left it out is on it already: nobody is alerted
+        cr.status, cr.started_at = "in_progress", cr.started_at or now
+    await session.flush()
 
 
 async def answer(
@@ -656,8 +699,6 @@ async def decline(
     with the refused date or quantity."""
     if not reason.strip():
         raise RuleViolation("declining needs a reason the AI can pass on to the buyer")
-    cr, _ = await _card(session, cr_id, lock=False)
-    await deal_svc.get_deal(session, cr.deal_id, lock=True)  # the deal first, as every change of its order
     cr, deal = await _mine(session, cr_id, p)
     actor = Actor.user(p)
     if cr.resolved_version_id is not None:
@@ -676,14 +717,16 @@ async def decline(
 async def sweep_escalations(session: AsyncSession, deps: CrmDeps, now: datetime | None = None) -> int:
     """§13.5 / §16: an open card nobody acted on for 120 alert-hour minutes is escalated to the manager
     (marked on the card and the timeline; automation's ladder already alerts the manager). A card that waits
-    for the buyer or an approval waits for nobody here; a price request is the manager's already."""
+    for the buyer or an approval waits for nobody here; a price request is the manager's already. A deal
+    somebody works on at this moment is left for the next sweep."""
     now = now or deps.now()
     s = await deps.settings.get(session)
     window = s.alert_window()
     cards = list(
         (
             await session.execute(
-                select(ChangeRequest)
+                select(ChangeRequest, Deal)
+                .join(Deal, Deal.id == ChangeRequest.deal_id)
                 .where(
                     ChangeRequest.status == "open",
                     ChangeRequest.waits_for == "team",
@@ -691,17 +734,16 @@ async def sweep_escalations(session: AsyncSession, deps: CrmDeps, now: datetime 
                     ChangeRequest.escalated_at.is_(None),
                 )
                 .order_by(ChangeRequest.created_at)
-                .with_for_update(skip_locked=True)
+                .with_for_update(of=(Deal, ChangeRequest), skip_locked=True)
                 .limit(200)
             )
-        ).scalars()
+        ).tuples()
     )
     done = 0
-    for cr in cards:
+    for cr, deal in cards:
         if window.add_open_minutes(cr.waits_since, s.escalate_after_minutes()) > now:
             continue
         cr.escalated_at = now
-        deal = await deal_svc.get_deal(session, cr.deal_id)
         await record(
             session,
             Actor.system("change_request_sweep"),

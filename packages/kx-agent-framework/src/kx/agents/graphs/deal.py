@@ -156,6 +156,11 @@ _STILL_LOCKED: Final = (
     "confirmed it, and ask ONE clear yes / no question: whether you should change it to exactly what they "
     "mention. State no price."
 )
+_WHICH_PRICE: Final = (
+    "The order has several products: {text}. The buyer named a price without saying which of these it is "
+    "for. Ask ONE short question: which one they mean. Name the products shortly, without their codes. State "
+    "no amount of money and do not repeat theirs."
+)
 _WHICH_PLACE: Final = (
     'The buyer named more than one place to deliver to ("{text}"). Ask ONE short question: which of them it '
     "is, naming both. Ask nothing else."
@@ -199,6 +204,7 @@ Step = Literal[
     "which_city",
     "ajman",
     "which_quantity",
+    "which_price",  # a quotation of several products, and a price for one of them
 ]
 _REFUSED: Final[dict[str, Step]] = {  # what the CRM's refusal of a price or a yes means for the reply
     "revision_waiting": "revision",
@@ -440,8 +446,29 @@ async def _refresh(ctx: AgentContext) -> None:
     ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
 
 
+async def _of_another_line(ctx: AgentContext, text: str, read: Reading, did: Did) -> Did | None:
+    """29 Dec: the CRM negotiates the price of the quotation's first product. A price for another one was
+    judged as if it were for the first ("300 for the lids"): our salesperson gets it in the buyer's words, and
+    when it is not clear which product they mean, we ask. None: it is the first one's."""
+    ask, order = read.ask, ctx.deal.order
+    lines = () if order is None else order.lines
+    if ask.ask_unit_price is None or len(lines) < 2:
+        return None
+    if ask.price_line is None:
+        return did.model_copy(update={"step": "which_price"})
+    if ask.price_line == (lines[0].line_no or 1):
+        return None
+    await _card(ctx, text, "other", "price", text)
+    await _refresh(ctx)
+    log.info("deal.price_of_another_line", line=str(ask.price_line))
+    said = _change_line(ctx)
+    return did.model_copy(update={"step": "card", "lines": tuple(dict.fromkeys((*did.lines, said)))})
+
+
 async def _priced(ctx: AgentContext, text: str, read: Reading, did: Did) -> Did:
     """§12.2: the CRM's answer to the price they named, or to a wish for a better one."""
+    if (elsewhere := await _of_another_line(ctx, text, read, did)) is not None:
+        return elsewhere
     ask = read.ask
     quantity = ask.ask_quantity if one_line(ctx) else None
     basis = None if ask.basis == "none" else ask.basis  # D67: the AI's judgement, the CRM's rules
@@ -463,8 +490,11 @@ async def _judged(ctx: AgentContext, verdict: CounterVerdict, did: Did) -> Did:
 
 async def _agree(ctx: AgentContext, text: str, read: Reading, did: Did) -> Did:
     """28 Dec: "only a clear yes to the latest summary" makes the final quotation. Before it, an agreement
-    shows the summary; it is to our latest price, which also ends an open price request."""
+    shows the summary; it is to our latest price, which also ends an open price request. 29 Dec: a yes to a
+    quotation that has expired gets a new one; it showed the order without a price, and the yes was lost."""
     role = ctx.spec.role
+    if ctx.deal.quote_expired:
+        return await _requoted(ctx, text, read, did)
     try:
         if ctx.deal.agreement == "to_confirm":
             await ctx.gateway.mark_agreed(ctx.deal_id, role)
@@ -486,17 +516,22 @@ async def _refused(ctx: AgentContext, text: str, read: Reading, did: Did, exc: R
     reason = str(exc.extra.get("reason") or "")
     log.info("deal.refused", reason=reason)
     await _refresh(ctx)
-    if reason == "quote_expired":  # a new one at today's prices, for approval
-        wish = _wish(read.ask, firm=True)
-        if wish is not None and did.change is None:
-            return did.model_copy(update={"change": await _change_order(ctx, wish, text)})
-        await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
-        await _refresh(ctx)
-        return did.model_copy(update={"step": "requoted"})
+    if reason == "quote_expired":
+        return await _requoted(ctx, text, read, did)
     step = _REFUSED.get(reason)
     if step is None:
         raise exc
     return did.model_copy(update={"step": step})
+
+
+async def _requoted(ctx: AgentContext, text: str, read: Reading, did: Did) -> Did:
+    """Our quotation has expired: a new one at today's prices, for approval, with what they change in it."""
+    wish = _wish(read.ask, firm=True)
+    if wish is not None and did.change is None:
+        return did.model_copy(update={"change": await _change_order(ctx, wish, text)})
+    await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
+    await _refresh(ctx)
+    return did.model_copy(update={"step": "requoted"})
 
 
 def _logged(verdict: CounterVerdict) -> CounterVerdict:
@@ -701,6 +736,10 @@ class _Writer:
             )
         if did.step == "which_quantity":
             return await self._which_quantity()
+        if did.step == "which_price":
+            lines = () if ctx.deal.order is None else ctx.deal.order.lines
+            items = "; ".join(without_code(ln.description) for ln in lines)
+            return await self._compose(_WHICH_PRICE.format(text=items), ())
         if did.step == "requoted":
             name = team_member(ctx.deal.salesperson_name, ctx.language)
             safe = ctx.prompts.phrase(Phrase.QUOTE_IN_PREPARATION, ctx.language)

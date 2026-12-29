@@ -189,7 +189,9 @@ async def _again(
     """One offer in several messages ("300, final offer", then "and 60 kg") stays one request; the manager and
     the salesperson hear every new figure, and once an hour that the buyer asked the same again (#8)."""
     held, new = cr.ask or {}, ask.as_json()
-    asks = {**held, **new, **{k: held.get(k) for k in _FIGURES if new[k] is None}}
+    # a figure they do not repeat still counts, for the same product in the same unit (29 Dec)
+    same = all(held.get(k) in (None, new[k]) for k in ("product", "unit", "pieces_per_unit"))
+    asks = {**held, **new, **({k: held.get(k) for k in _FIGURES if new[k] is None} if same else {})}
     before = ask_words(held)
     changed = any(asks.get(k) != held.get(k) for k in (*_FIGURES, "product"))
     cr.ask = asks

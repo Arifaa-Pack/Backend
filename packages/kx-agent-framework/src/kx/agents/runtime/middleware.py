@@ -450,6 +450,12 @@ def _request_lines(d: DealContext) -> Iterator[str]:
             f"({d.revision_waiting}); the buyer gets it shortly, with its price. Until then offer no new "
             "price and promise no time; answer everything else as usual."
         )
+    if d.quote_expired:
+        yield (
+            "OUR QUOTATION HAS EXPIRED: its last day has passed, so none of its prices counts any more; "
+            "never repeat one. When they want to go on, say that a new quotation at today's prices is "
+            "prepared for them."
+        )
     req = d.open_request
     if req == "review" and d.stage in BEFORE_QUOTE:
         req = None  # WP-H1: our own review (a failure, a guard), nothing the buyer waits on: never mentioned

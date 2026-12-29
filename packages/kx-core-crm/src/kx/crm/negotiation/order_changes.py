@@ -18,6 +18,7 @@ The buyer's own price is never used (Q3).
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 from typing import Final
 
@@ -123,6 +124,8 @@ async def _saved(
     before = await quotes.order_facts(session, deal.id)
     person = enquiry.BY_HAND if latest.status in _SENT_BACK else None
     saved = await enquiry.save(session, deps, deal, order, wish, words=words, actor=actor, person=person)
+    if wish.product is not None:
+        saved = await _without_the_old_price(session, deps, deal, order, saved, actor=actor)
     text = enquiry.said(saved.changed)
     deal.order_check = None  # what they were shown is not the order any more
     await _tell_the_manager(session, deps, deal, saved.order, words=words, actor=actor)
@@ -145,6 +148,25 @@ async def _saved(
     view = await view_of(session, deal, saved.order)
     kind = "person" if saved.why is not None else "summary" if view.complete else "noted"
     return OrderChangeResult(kind=kind, text=text, reason=saved.why, changed=saved.changed, order=view)
+
+
+async def _without_the_old_price(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, before: Order, saved: enquiry.Saved, *, actor: Actor
+) -> enquiry.Saved:
+    """29 Dec: the buyer takes another product, so the price they had asked for says nothing any more: the
+    request closes instead of asking the manager for that figure on the new product. What our price list does
+    not cover goes to the salesperson, which the open price request had held back."""
+    was, now = before.main, saved.order.main
+    if was is None or now is None or was.product_id == now.product_id:
+        return saved
+    why = "the buyer chose another product"
+    if not await change_requests.price_settled(session, deal, actor, deps.now(), why=why):
+        return saved
+    if now.why is None or saved.why is not None:
+        return saved
+    reason = quotes.WHY[now.why]
+    await change_requests.to_team(session, deps, deal, reason, version=saved.order.version, actor=actor)
+    return replace(saved, why=reason)
 
 
 async def _tell_the_manager(

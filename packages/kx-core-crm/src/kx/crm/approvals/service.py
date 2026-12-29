@@ -353,7 +353,7 @@ async def decide(
                 ),
             )
             if approval.kind == "special_price":
-                await _special_price_rejected(session, s, deal, actor=actor, now=now)
+                await _special_price_rejected(session, deps, s, deal, version, actor=actor, now=now)
         case _:
             version.status = "correction_requested"
             await change_requests.version_stopped(session, deal, version.id, waits="team", now=now)
@@ -482,14 +482,25 @@ async def _price_of(session: AsyncSession, version: QuoteVersion) -> str:
 
 
 async def _special_price_rejected(
-    session: AsyncSession, s: BusinessSettings, deal: Deal, *, actor: Actor, now: datetime
+    session: AsyncSession,
+    deps: CrmDeps,
+    s: BusinessSettings,
+    deal: Deal,
+    version: QuoteVersion,
+    *,
+    actor: Actor,
+    now: datetime,
 ) -> None:
     """WP-E28 (#101, §12.2 rule 4): a special price the manager rejects on the approval screen is a decline,
     as with the "Decline" button on the buyer's price request: the request is closed and the AI tells the
     buyer at once, politely, with our last valid offer (28 Dec, decision 5; before, the salesperson got a task
-    to tell them). The manager's note was written for the team: it stays on the approval."""
+    to tell them). The manager's note was written for the team: it stays on the approval. 29 Dec: the
+    quotation the buyer has counts again, so their "ok, then your price" is taken; it waited for the refused
+    one."""
     if await change_requests.price_declined(session, deal, _NOT_APPROVED, actor, now) is None:
         return  # the salesperson proposed it unasked: the rejection on their screen is the answer
+    why = "the special price was not approved"
+    await quotes.take_back(session, deps, deal, version, actor=actor, why=why)
     await deal_svc.restart_if_waiting(session, s, deal, actor, now)
 
 
@@ -542,7 +553,8 @@ async def sweep_overdue(session: AsyncSession, deps: CrmDeps, now: datetime | No
         .join(Deal, Deal.id == Quote.deal_id)
         .where(Approval.status == "pending", Approval.deadline_at <= now, Deal.deleted_at.is_(None))
         .order_by(Approval.deadline_at)
-        .with_for_update(of=Approval, skip_locked=True)
+        # 29 Dec: with its deal, as a buyer's message takes them; one in use waits for the next sweep
+        .with_for_update(of=(Deal, Approval), skip_locked=True)
         .limit(200)
     )
     approvals = list((await session.execute(stmt)).scalars())

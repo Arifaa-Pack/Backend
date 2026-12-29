@@ -33,6 +33,7 @@ if TYPE_CHECKING:
         price_settled,
     )
     from kx.crm.change_requests.service import (
+        follow_version,
         open_changes,
         raise_change_request,
         reroute,
@@ -54,6 +55,7 @@ _EXPORTS: dict[str, str] = {
     "to_team": "kx.crm.change_requests.changes",
     "version_stopped": "kx.crm.change_requests.changes",
     "open_changes": "kx.crm.change_requests.service",
+    "follow_version": "kx.crm.change_requests.service",  # 29 Dec: the quotation it waited for was replaced
     # 28 Dec (fix.md 4): a price below the minimum
     "Ask": "kx.crm.change_requests.prices",
     "PriceWhy": "kx.crm.change_requests.prices",
@@ -78,6 +80,7 @@ __all__ = [
     "drop_changes",
     "field_name",
     "follow_ask",
+    "follow_version",
     "in_version",
     "note_changes",
     "open_changes",

@@ -178,7 +178,7 @@ async def check_revision(
         session, base, new.content, {"change_summary": edits.buyer_note, "cover_note": edits.cover_note}
     )
     return await _checked(
-        session, new.drafts, new.lines.why, currency=new.currency, vat=base.vat_rate, unchanged=unchanged
+        session, new.drafts, new.lines.why, currency=new.currency, vat=new.vat, unchanged=unchanged
     )
 
 

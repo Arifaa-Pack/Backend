@@ -49,7 +49,7 @@ from kx.crm.negotiation.enquiry import Saved, Wish
 from kx.crm.negotiation.locks import ensure_discussed, ensure_not_locked
 from kx.crm.pricing.api import MAX_MOVES, RangeState, evaluate_range_counter, lowest_price, units_label
 from kx.crm.quotes import api as quotes
-from kx.crm.quotes.api import WAITING, Order, OrderLine, asks_and_moves, local_today
+from kx.crm.quotes.api import WAITING, Order, OrderLine, asks_and_moves
 from kx.crm.rules import round_verdict
 
 _K = CounterVerdictKind
@@ -88,7 +88,7 @@ async def evaluate_counter(
         return _with_a_person(deal.currency, "ai_paused")
     s = await deps.settings.get(session)
     before = await quotes.order_now(session, deps, deal)
-    await _ensure_open(session, deps, deal, before, s)
+    await _ensure_open(session, deal, before)
     ask = _Ask(ask_unit_price, basis, channel, words)
     saved = await _with_quantity(session, deps, deal, before, ask_quantity, ask=ask, actor=actor)
     order = before if saved is None else saved.order
@@ -153,15 +153,14 @@ def _with_a_person(
     )
 
 
-async def _ensure_open(
-    session: AsyncSession, deps: CrmDeps, deal: Deal, order: Order, s: BusinessSettings
-) -> None:
-    """There is a quotation the price can be discussed on."""
+async def _ensure_open(session: AsyncSession, deal: Deal, order: Order) -> None:
+    """There is a quotation the price can be discussed on. 29 Dec: one the nightly check has marked expired
+    counts as expired too, not as "no quotation yet": the buyer's price was lost then."""
     version = order.version
+    if order.expired:
+        raise RuleViolation("the quote has expired; request a fresh quote", reason="quote_expired")
     if version is None or order.main is None or order.main.quoted is None:
         raise RuleViolation("no approved quote to negotiate on yet", reason="no_quotation")
-    if version.valid_until is not None and version.valid_until < local_today(deps.now(), s):
-        raise RuleViolation("the quote has expired; request a fresh quote", reason="quote_expired")
     latest = await quotes.latest_version(session, deal.id)
     if latest is not None and latest.id != version.id and latest.status in WAITING:
         raise RuleViolation(
@@ -420,7 +419,8 @@ async def manager_offer(
     only while the quotation is discussed, and never above what the buyer was offered for that quantity: a
     special price never raises it (§12.2 rule 1). #156 (4 Dec, Hamthan): the price goes to the buyer straight
     away (`resume`), with no salesperson approval: `negotiation.special_price_set` makes the AI tell the buyer
-    on their channel."""
+    on their channel. 29 Dec: a revised quotation that waits for approval says the price too
+    (`quotes.with_price`)."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     ensure_discussed(deal)
     await ensure_not_locked(session, deal)
@@ -452,6 +452,22 @@ async def manager_offer(
     await change_requests.price_settled(session, deal, actor, now, price=approved)
     if amount != line.quantity or line.why is not None:  # the order follows what the manager approved
         await enquiry.save(session, deps, deal, order, Wish({line.line_no: amount}), words="", actor=actor)
+    waiting = await quotes.latest_version(session, deal.id)
+    if waiting is not None and waiting.id != version.id and waiting.status in WAITING:
+        said = f"the special price the manager gave: {approved}"
+        waiting = await quotes.with_price(
+            session,
+            deps,
+            deal,
+            waiting,
+            line=line,
+            unit_price=unit_price,
+            quantity=amount,
+            currency=version.currency,
+            change=said,
+            actor=actor,
+        )
+        await change_requests.in_version(session, deal, waiting, actor, now)
     if resume:  # #113: the follow-ups start again when the quotation waits for the buyer
         await deal_svc.restart_if_waiting(session, await deps.settings.get(session), deal, actor, now)
 

@@ -105,6 +105,45 @@ def approved_for(
     return made[-1] if made else None
 
 
+@dataclass(frozen=True, slots=True)
+class Granted:
+    """A price the manager or the MD gave on this deal, per `pieces_per_unit` pieces, for `quantity` units."""
+
+    product_id: uuid.UUID
+    unit_price: Decimal
+    quantity: Decimal
+    pieces_per_unit: int
+
+    def covers(self, product_id: uuid.UUID | None, price: Decimal, quantity: Decimal, per: int) -> bool:
+        same = self.product_id == product_id and self.pieces_per_unit == per
+        return same and price >= self.unit_price and quantity >= self.quantity
+
+
+async def granted_on(session: AsyncSession, deal_id: uuid.UUID, currency: str) -> tuple[Granted, ...]:
+    """29 Dec: what the manager approved in the negotiation needs no second approval of theirs when a
+    quotation says it (the same or a higher price, for as much or more, as for a hand price: fix.md 38)."""
+    stmt = (
+        select(NegotiationRound, QuoteLine)
+        .join(QuoteVersion, QuoteVersion.id == NegotiationRound.quote_version_id)
+        .join(QuoteLine, QuoteLine.quote_version_id == QuoteVersion.id)
+        .where(
+            NegotiationRound.deal_id == deal_id,
+            NegotiationRound.verdict == "exception",
+            NegotiationRound.product_id.is_(None),  # another product: its units are not known here
+            QuoteVersion.currency == currency,
+            QuoteLine.line_type == "product",
+        )
+        .order_by(NegotiationRound.round_no, QuoteLine.line_no)
+    )
+    out: dict[uuid.UUID, Granted] = {}
+    for r, line in (await session.execute(stmt)).tuples():
+        if r.id in out or line.product_id is None or r.offered_unit_price is None:
+            continue  # the price is about the first line
+        amount = line.quantity if r.offered_quantity is None else r.offered_quantity
+        out[r.id] = Granted(line.product_id, r.offered_unit_price, amount, line.pieces_per_unit)
+    return tuple(out.values())
+
+
 def offer_in(rounds: Sequence[NegotiationRound], line: QuoteLine) -> Offer | None:
     """Our newest offer in these rounds; None while nothing was offered below the quotation's own price."""
     made = offers_in(rounds, line)

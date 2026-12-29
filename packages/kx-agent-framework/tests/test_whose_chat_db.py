@@ -18,6 +18,7 @@ from test_telegram_agents_db import CHAT_ID, TelegramChat, telegram_message
 from kx.agents.handlers import AgentHandlers
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Turn
+from kx.agents.roles.registry import Phrase
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.service import AgentService, ConfirmAnswer, InboundTurn
 from kx.agents.site.models import visit_thread
@@ -259,3 +260,54 @@ async def test_the_details_before_the_link_are_asked_for_as_the_system_noted(dat
     gw.deal = gw.deal.model_copy(update={"contact": named})
     assert "May I have a phone number or email too?" in await said("I'm Eddie")
     assert "https://t.me/" in await said("I would rather not say")
+
+
+# ------------------------------------------------------------------- whose message it is (29 Dec)
+async def test_an_address_typed_on_the_website_sees_that_website_chat_only(databases: Any) -> None:
+    """The CRM knows the address only from a website chat that was joined to a saved buyer: every tool and
+    reading of the turn goes through that visit, and the reply is theirs, not the saved buyer's."""
+    deal, visit = make_deal(DealStage.NEW), uuid.uuid4()
+    gw = TwoBuyers(deal)
+    gw.chat_visit = visit
+    svc, _ = _service(databases, gw, "Pizza boxes, great! How many?")
+    handlers, sender = _handlers(databases, svc)
+    await handlers._message(telegram_message(deal.deal_id, "Pizza boxes please"))
+    assert gw.visits == [visit] and gw.chats == [("telegram", CHAT_ID, deal.deal_id)]
+    (sent,) = sender.sent
+    assert (sent.to_address, sent.contact_ref) == (CHAT_ID, deal.contact.contact_id)
+
+
+async def test_a_buyer_of_their_own_is_no_guest(databases: Any) -> None:
+    deal = make_deal(DealStage.NEW)
+    gw = TwoBuyers(deal)
+    svc, _ = _service(databases, gw, "Pizza boxes, great! How many?")
+    handlers, _ = _handlers(databases, svc)
+    await handlers._message(telegram_message(None, "Pizza boxes please"))
+    assert gw.visits == [] and gw.chats == [("telegram", CHAT_ID, None)]
+
+
+async def test_a_stop_makes_nobody_a_buyer(databases: Any) -> None:
+    """Whoever only stops us is not matched with an enquiry: the stop has happened already."""
+    gw = TwoBuyers(make_deal(DealStage.NEW))
+    svc, model = _service(databases, gw)
+    handlers, sender = _handlers(databases, svc)
+    await handlers._message(telegram_message(None, "stop", opted_out=True))
+    assert (gw.chats, model.calls, sender.sent) == ([], [], [])
+
+
+async def test_when_the_lookup_fails_the_safe_line_says_nothing_of_the_enquiry(databases: Any) -> None:
+    """The last attempt: whose enquiry it is could not be found out, so the buyer gets the safe line alone."""
+
+    class Broken(TwoBuyers):
+        async def deal_of_chat(self, *args: Any, **kw: Any) -> Any:
+            raise RuntimeError("the database is away")
+
+    deal = make_deal(DealStage.NEW)
+    gw = Broken(deal)
+    svc, _ = _service(databases, gw)
+    handlers, sender = _handlers(databases, svc)
+    await handlers.last_resort(telegram_message(deal.deal_id, "hello?"))
+    (sent,) = sender.sent
+    assert sent.body == svc.prompts.phrase(Phrase.SAFE_REPLY, "en")
+    with pytest.raises(RuntimeError):
+        await handlers.last_resort(telegram_message(None, "hello?"))

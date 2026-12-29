@@ -21,6 +21,7 @@ if TYPE_CHECKING:
         priced_by_hand,
         revise_for_buyer,
         what_changed,
+        with_price,
     )
     from kx.crm.quotes.delivery import day_words, time_words, wanted_by
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
@@ -105,6 +106,7 @@ _EXPORTS: dict[str, str] = {
     "revise_for_buyer": "kx.crm.quotes.buyer_changes",
     "wanted_by": "kx.crm.quotes.delivery",
     "what_changed": "kx.crm.quotes.buyer_changes",
+    "with_price": "kx.crm.quotes.buyer_changes",  # 29 Dec: the manager's price while a revision waits
     "ISSUED": "kx.crm.quotes.service",
     "Letterhead": "kx.crm.quotes.pdf",
     "ManualLine": "kx.crm.quotes.service",
@@ -214,6 +216,7 @@ __all__ = [
     "warn_catalogue_gap",
     "what_changed",
     "with_buyer",
+    "with_price",
 ]
 
 

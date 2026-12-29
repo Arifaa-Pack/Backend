@@ -324,6 +324,8 @@ class DealContext(_Frozen):
     # #368 (26 Dec): what the revised quotation that waits for our salesperson's approval says (never its
     # price), in words
     revision_waiting: str | None = None
+    # 29 Dec: the validity of the quotation they have has ended and no newer one is with them or in the making
+    quote_expired: bool = False
     order: OrderView | None = None  # 28 Dec: the order as it is discussed now
     team_questions: tuple[TeamQuestion, ...] = ()  # #376: with our team, or answered in the last weeks
 

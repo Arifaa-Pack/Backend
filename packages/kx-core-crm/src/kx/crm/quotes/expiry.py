@@ -165,7 +165,7 @@ async def expire_quotes(session: AsyncSession, deps: CrmDeps) -> int:
             .join(Deal, Deal.id == Quote.deal_id)
             .where(QuoteVersion.status.in_(quotes.ISSUED), QuoteVersion.valid_until < today)
             .order_by(QuoteVersion.valid_until)
-            .with_for_update(of=QuoteVersion, skip_locked=True)
+            .with_for_update(of=(Deal, QuoteVersion), skip_locked=True)
         )
     ).tuples()
     expired = 0
@@ -204,7 +204,7 @@ async def expire_outdated(
             Deal.stage.in_(AWAITING),
         )
         .order_by(Deal.number)
-        .with_for_update(of=QuoteVersion, skip_locked=True)
+        .with_for_update(of=(Deal, QuoteVersion), skip_locked=True)
     )
     if products is not None:
         stmt = stmt.where(

@@ -82,6 +82,9 @@ READ: Final = (
     "writing it again ('no, that is my final price'), in an earlier message; price_per: 'unit' when that "
     "price is for one unit (one pack of the quoted pieces, the way our "
     "quotation prices it), 'piece' when it is for a single piece, 'kg' or 'roll' when it is for that; "
+    "price_line (only when our quotation has several lines and they proposed a price): the number of the "
+    "line in our quotation that price is for, from this message or from what was just discussed; empty when "
+    "it is not clear which one; "
     "ask_total: the amount the buyer proposed for the whole order instead of a price per unit (for example "
     "'I can pay 18 for all of it'), ONLY if they wrote that number, and then ask_unit_price stays empty; "
     "ask_quantity: the quantity the buyer wants to order, as they wrote it, only if they stated one, never "
@@ -214,6 +217,11 @@ class BuyerAsk(BaseModel):
         default=None,
         description="'unit' when ask_unit_price is for one unit (pack), 'piece' for one piece, 'kg', 'roll'",
     )
+    # 29 Dec: a price for the second product was judged as one for the first
+    price_line: Number = Field(
+        default=None,
+        description="Several lines only: the number of the quotation line ask_unit_price is for, if clear",
+    )
     # 19 Dec (live test: the buyer's target "18" never reached the CRM): a total for the whole order; the
     # graph turns it into a price per unit (`_from_total`), never the model
     ask_total: Number = Field(
@@ -343,6 +351,7 @@ def _log_ask(read: Reading) -> None:
         intent=ask.intent,
         quantity=str(ask.ask_quantity) if ask.ask_quantity is not None else None,
         lines={c.line: str(c.quantity) for c in ask.change_lines} or None,
+        price_line=None if ask.price_line is None else str(ask.price_line),
         basis=ask.basis,
         change_type=ask.change_type,
         payment=ask.payment is not None,

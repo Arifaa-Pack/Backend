@@ -58,6 +58,7 @@ from kx.crm.quotes.pdf import (
     placeholder_fields,
     quote_message,
 )
+from kx.crm.quotes.repeats import newest_version
 from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import OPEN_STAGES
 
@@ -503,13 +504,8 @@ async def send_once_linked(session: AsyncSession, deps: CrmDeps, deal: Deal, act
 
 async def _newest_status(session: AsyncSession, deal: Deal) -> str | None:
     """A newer version that waits for approval goes to every channel itself: the old one is not sent again."""
-    return await session.scalar(
-        select(QuoteVersion.status)
-        .join(Quote, Quote.id == QuoteVersion.quote_id)
-        .where(Quote.deal_id == deal.id)
-        .order_by(QuoteVersion.created_at.desc())
-        .limit(1)
-    )
+    newest = await newest_version(session, deal.id)  # not one that was stopped before it was approved
+    return None if newest is None else newest.status
 
 
 async def _copy_issued(

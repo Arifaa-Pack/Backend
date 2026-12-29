@@ -91,6 +91,7 @@ from kx.crm.pricing.api import (
 from kx.crm.quotes import grants
 from kx.crm.quotes.delivery import Delivery, delivery_for, wanted_by
 from kx.crm.quotes.issuing import lines_of, local_today
+from kx.crm.quotes.offers import Granted, granted_on
 from kx.crm.quotes.order_lines import save_on_deal
 from kx.crm.quotes.repeats import (
     WAITING,
@@ -184,13 +185,14 @@ class DraftPlan:
     waits for approval, instead of adding another one; `keep`: the prices the buyer has, per product line, in
     order; `change`: what the buyer changed (for the approver); `currency` and `incoterm`: those of the
     quotation it follows (before, a revision fell back to the country's currency and the standard delivery
-    terms, whatever the salesperson had quoted)."""
+    terms, whatever the salesperson had quoted). `settled`: no step of the manager is open any more."""
 
     into: QuoteVersion | None = None
     keep: tuple[KeptPrice, ...] = ()
     change: str | None = None
     currency: str | None = None
     incoterm: str | None = None
+    settled: bool = False  # 29 Dec: the manager has just given the price this version takes in
 
 
 def _cost_snapshot(inp: PricingInputs, pl: PricedLine) -> QuoteLineCost:
@@ -986,6 +988,8 @@ async def take_back(
     quote = await session.get(Quote, version.quote_id)
     assert quote is not None
     await retire_live(session, quote, deps.now())
+    if version.status == "rejected":
+        version.status = "superseded"
     sent = await last_sent(session, quote.id)
     if sent is not None and sent.status == "superseded":
         sent.status, quote.current_version_id = "sent", sent.id
@@ -1067,6 +1071,7 @@ async def by_hand(
     typed_in = "" if terms is None else (terms.currency or "").upper()
     currency = _quotable(typed_in) if typed_in else s.quote_currency(country, deal.currency)
     fx, fx_date = await fx_with_date(session, currency, now.date())
+    granted = await granted_on(session, deal.id, currency)
     drafts: list[DraftLine] = []
     why: list[ManagerWhy | None] = []
     for ln in lines:
@@ -1087,7 +1092,12 @@ async def by_hand(
                 )
             )
         )
-        why.append(await _needs_manager(session, ln, per, fx=fx, s=s, now=now))
+        manager = await _needs_manager(session, ln, per, fx=fx, s=s, now=now)
+        if manager is not None and any(
+            g.covers(ln.product_id, ln.unit_price, ln.quantity, per) for g in granted
+        ):
+            manager = None
+        why.append(manager)
     if terms is not None and (transport := _freight_line((), terms, fx, fx)) is not None:
         drafts.append(transport)
     return ByHand(drafts, tuple(why), currency, fx, fx_date, s.vat_for(country))
@@ -1122,17 +1132,19 @@ async def manual_quote(
     reqs = await deal_svc.requirements_of(session, deal.id)
     contact = await deal_svc.contact_of(session, deal)
     quote = await quote_for(session, deal)
+    newest = await newest_version(session, deal.id)
+    shown = None if newest is None else newest.id
     delivery = _typed_or(  # #368: no delivery time typed: the buyer's date, else the earlier wording
         delivery_time_text,
         None,
-        await delivery_for(session, quote.id, reqs, default=None, today=local_today(now, s)),
+        await delivery_for(session, quote.id, reqs, default=None, today=local_today(now, s), base=shown),
         reqs,
     )
     incoterm = terms.incoterm or s.default_incoterm
     place = _said_or(terms.delivery_place, delivery.place)
     same = await waiting_already(
         session,
-        await newest_version(session, deal.id),
+        newest,
         _content(made.drafts, made.currency, made.vat, incoterm, delivery.text, place),
         seen=terms.seen_version_id,
         words={"change_summary": buyer_note},
@@ -1177,6 +1189,7 @@ async def manual_quote(
     typed = [ln for ln in await lines_of(session, version.id) if ln.line_type == "product"]
     await save_on_deal(session, deal, typed, {ln.line_no: ln.quantity for ln in typed}, actor)
     await pricing_done(session, deal.id, now=now, by=actor.user_id)
+    await change_requests.follow_version(session, deal, version, now)
     await session.flush()
     # #209 (16 Dec): the manager first only below the minimum or without one (was D-5: every hand price)
     return await _after_draft(session, deps, s, deal=deal, version=version, actor=actor, now=now, why=why)
@@ -1423,6 +1436,7 @@ async def _revised_line(
     held: KeptPrice | None,
     buyers_change: bool,
     approved: bool,
+    granted: Sequence[Granted],
     currency: str,
     old_fx: Decimal,
     fx: Decimal,
@@ -1432,7 +1446,8 @@ async def _revised_line(
     """One product line of a revision with the salesperson's edit, and why its price needs the manager first:
     below the minimum, or no minimum is known (#209, D7). 28 Dec: a hand price that was `approved` before
     needs no second approval at this price or more, for this quantity or more; any other one does, also for
-    an item that is not in the catalogue (that way round the manager was still open). #368: another quantity
+    an item that is not in the catalogue (that way round the manager was still open). 29 Dec: the same for a
+    price the manager gave in the negotiation (`granted`). #368: another quantity
     the buyer asked for keeps the price they have from us (`held`) in its tier, else the list price
     counts."""
     rebased = fx != old_fx
@@ -1476,6 +1491,8 @@ async def _revised_line(
         new_snap = QuoteLineTier(**{c: getattr(snap, c) for c in _TIER_COLS})
     elif not (approved and price >= old_price and qty >= line.quantity):
         why = "no_catalogue_price"
+    if why is not None and any(g.covers(line.product_id, price, qty, line.pieces_per_unit) for g in granted):
+        why = None
     values = LineValues(
         line.description, qty, line.unit, price, total, line.product_id, pieces_per_unit=line.pieces_per_unit
     )
@@ -1572,11 +1589,12 @@ class _RevisedLines:
 
 async def _revised_lines(
     session: AsyncSession,
+    deal: Deal,
     base: QuoteVersion,
     products: Sequence[tuple[QuoteLine, QuoteLineTier | None]],
     edits: QuoteEdits,
-    plan: DraftPlan,
     *,
+    plan: DraftPlan,
     currency: str,
     fx: Decimal,
     s: BusinessSettings,
@@ -1590,6 +1608,7 @@ async def _revised_lines(
     repriced = False
     why: list[ManagerWhy | None] = []
     approved = await _price_approved(session, base)
+    granted = await granted_on(session, deal.id, currency)
     for n, (line, old_snap) in enumerate(products):
         draft, first = await _revised_line(
             session,
@@ -1599,6 +1618,7 @@ async def _revised_lines(
             held=_kept_for(plan.keep, n, line.product_id),
             buyers_change=plan.change is not None,
             approved=approved,
+            granted=granted,
             currency=currency,
             old_fx=base.fx_rate_to_aed,
             fx=fx,
@@ -1639,6 +1659,7 @@ class Revision:
     incoterm: str
     delivery: Delivery
     place: str | None
+    vat: Decimal
 
     @property
     def why(self) -> ManagerWhy | None:
@@ -1646,9 +1667,7 @@ class Revision:
 
     @property
     def content(self) -> Content:
-        return _content(
-            self.drafts, self.currency, self.base.vat_rate, self.incoterm, self.delivery.text, self.place
-        )
+        return _content(self.drafts, self.currency, self.vat, self.incoterm, self.delivery.text, self.place)
 
 
 async def revision(
@@ -1678,7 +1697,9 @@ async def revision(
         fx, fx_date = await fx_with_date(session, currency, now.date())
     based = await tiers_of(session, base.id)
     products = [(line, snap) for line, snap in based if line.line_type != "freight"]  # #322: carried below
-    lines = await _revised_lines(session, base, products, edits, plan, currency=currency, fx=fx, s=s, now=now)
+    lines = await _revised_lines(
+        session, deal, base, products, edits, plan=plan, currency=currency, fx=fx, s=s, now=now
+    )
     drafts = list(lines.drafts)
     if (freight := _freight_line([ln for ln, _ in based], edits, base.fx_rate_to_aed, fx)) is not None:
         drafts.append(freight)
@@ -1686,9 +1707,12 @@ async def revision(
     delivery = _typed_or(
         edits.delivery_time_text,
         base if edits.seen_version_id is None else None,
-        await delivery_for(session, base.quote_id, reqs, default=None, today=local_today(now, s)),
+        await delivery_for(
+            session, base.quote_id, reqs, default=None, today=local_today(now, s), base=base.id
+        ),
         reqs,
     )
+    country = next((r.delivery_country for r in reqs if r.delivery_country), None)
     return Revision(
         base=base,
         products=[line for line, _ in products],
@@ -1700,6 +1724,8 @@ async def revision(
         incoterm=edits.incoterm or base.incoterm,
         delivery=delivery,
         place=_said_or(edits.delivery_place, base.delivery_place),
+        # 29 Dec: the buyer may have named another country since: 5 % in the UAE, 0 % for an export (§10)
+        vat=base.vat_rate if country is None else s.vat_for(country),
     )
 
 
@@ -1774,11 +1800,12 @@ async def revise_quote(
         await retire_live(session, quote, now)
     why = new.why
     if why is None and open_step is not None and open_step.kind == "special_price":
-        why = _reason_of(open_step)  # not approved yet: the manager's step starts again
+        # not approved yet: the manager's step starts again, unless they have just given this price
+        why = None if plan.settled else _reason_of(open_step)
     if plan.change is None:
         summary = edits.note or edits.answers or "Revised by the salesperson"
     elif new.lines.recounted or new.lines.repriced:
-        total = quote_totals((d.priced.line_total for d in drafts), base.vat_rate).total
+        total = quote_totals((d.priced.line_total for d in drafts), new.vat).total
         summary = await _list_summary(session, drafts, currency, total)
     else:
         summary = _SAME_LINES
@@ -1793,7 +1820,7 @@ async def revise_quote(
         currency=currency,
         fx=fx,
         drafts=drafts,
-        vat=base.vat_rate,
+        vat=new.vat,
         incoterm=new.incoterm,
         lane_id=base.freight_lane_id,
         s=s,
@@ -1816,6 +1843,7 @@ async def revise_quote(
     )
     if plan.into is None:  # in place, `tell_buyer_what_changed` words it again
         version.change_summary = edits.buyer_note
+        await change_requests.follow_version(session, deal, version, now)
     version.cover_note = cover_note
     await session.flush()
     # #327 (16 Dec): a revised quote keeps the deal in NEGOTIATION, with the "Quotation in progress" badge

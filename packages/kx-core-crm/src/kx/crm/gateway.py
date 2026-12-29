@@ -845,6 +845,7 @@ async def build_context(
     estimate = await _latest_estimate(s, deal.id)
     owner = await staff.owner_of(s, deal)
     ours = order.main if order.version is not None else None
+    in_the_making = await order_changes.revision_waiting(s, deal)
     return DealContext(
         deal_id=deal.id,
         number=deal.number,
@@ -871,7 +872,8 @@ async def build_context(
         latest_offer=None if ours is None else ours.unit_price,
         latest_offer_quantity=None if ours is None else ours.quantity,
         salesperson_phone=owner.phone_e164 if owner else None,  # 19 Dec (Q1): the work phone
-        revision_waiting=await order_changes.revision_waiting(s, deal),
+        revision_waiting=in_the_making,
+        quote_expired=order.expired and in_the_making is None,
         order=view,
         team_questions=await change_requests.team_questions(s, deal.id, deps.now()),  # #376
     )

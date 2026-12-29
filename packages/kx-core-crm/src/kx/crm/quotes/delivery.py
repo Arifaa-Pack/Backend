@@ -19,10 +19,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.crm.models import Approval, DealRequirement, QuoteVersion
+from kx.crm.models import Approval, DealRequirement, QuoteSendGrant, QuoteVersion
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,13 +87,24 @@ async def delivery_for(
     *,
     default: str | None,
     today: date,
+    base: uuid.UUID | None = None,
 ) -> Delivery:
-    """The delivery time and place for the next version of this quotation (see the module's order)."""
+    """The delivery time and place for the next version of this quotation (see the module's order). 29 Dec: a
+    version that was stopped or refused before it reached the buyer says nothing any more, unless the next one
+    starts from it (`base`): a declined change left its date in the summary and on the final quotation."""
+    received = select(QuoteSendGrant.quote_version_id).where(QuoteSendGrant.consumed_at.is_not(None))
     versions = list(
         (
             await session.execute(
                 select(QuoteVersion)
-                .where(QuoteVersion.quote_id == quote_id)
+                .where(
+                    QuoteVersion.quote_id == quote_id,
+                    or_(
+                        QuoteVersion.status.not_in(("superseded", "rejected")),
+                        QuoteVersion.id.in_(received),
+                        QuoteVersion.id == base,
+                    ),
+                )
                 .order_by(QuoteVersion.version_no.desc())
             )
         ).scalars()

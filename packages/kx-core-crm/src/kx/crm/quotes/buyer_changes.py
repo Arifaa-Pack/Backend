@@ -24,12 +24,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import ChangeField
 from kx.core.currencies import quote_currency
+from kx.core.errors import RuleViolation
 from kx.core.logging import get_logger
 from kx.core.texts import TEXTS
 from kx.crm._shared.journal import Actor
@@ -61,6 +62,9 @@ from kx.crm.quotes.service import (
     revise_quote,
     tiers_of,
 )
+
+if TYPE_CHECKING:
+    from kx.crm.quotes.order import OrderLine
 
 log = get_logger(__name__)
 
@@ -324,6 +328,53 @@ async def revise_for_buyer(
     else:
         edits = QuoteEdits(lines=await _line_edits(session, base, lines, quantities))
         version = await revise_quote(session, deps, deal.id, edits, actor, plan=plan)
+    await tell_buyer_what_changed(session, deal, version)
+    return version
+
+
+async def with_price(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal: Deal,
+    waiting: QuoteVersion,
+    *,
+    line: OrderLine,
+    unit_price: Decimal,
+    quantity: Decimal,
+    currency: str,
+    change: str,
+    actor: Actor,
+) -> QuoteVersion:
+    """29 Dec: the manager gave the buyer a price while a revised quotation waits for approval: that quotation
+    says it now, and the salesperson approves it afresh. Before, the AI told the buyer 300 and the quotation
+    that followed still said 350. `line`: the order's line the price is for. A waiting quotation with another
+    product, unit or currency is refused with the reason: two prices for one order help nobody."""
+    lines = _products([ln for ln, _ in await tiers_of(session, waiting.id)])
+    there = next(
+        (
+            ln
+            for ln in lines
+            if ln.product_id == line.product_id and ln.pieces_per_unit == line.pieces_per_unit
+        ),
+        None,
+    )
+    if there is None or waiting.currency != currency:
+        raise RuleViolation(
+            f"version {waiting.version_no} of the quotation waits for approval with another product or "
+            "currency: approve it, send it back or reject it first",
+            reason="revision_waiting",
+            version_no=waiting.version_no,
+        )
+    plan = DraftPlan(
+        into=waiting,
+        keep=await _kept(session, waiting),
+        change=change,
+        currency=_currency(waiting),
+        incoterm=waiting.incoterm,
+        settled=True,
+    )
+    edits = QuoteEdits(lines=(LineEdit(there.line_no, quantity=quantity, unit_price=unit_price),))
+    version = await revise_quote(session, deps, deal.id, edits, actor, plan=plan)
     await tell_buyer_what_changed(session, deal, version)
     return version
 

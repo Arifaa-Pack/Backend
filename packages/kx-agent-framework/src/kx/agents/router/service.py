@@ -51,6 +51,7 @@ def quote_issued(deal: DealContext) -> bool:
         or bool(deal.allowed_prices)
         or deal.latest_quote is not None
         or deal.revision_waiting is not None  # #368: the sent one is being replaced
+        or deal.quote_expired  # 29 Dec: they had one; it is no first quotation any more
     )
 
 

@@ -134,6 +134,8 @@ class Order:
     collect: bool | None = None  # True: collects from our factory; False: delivered; None: not said
     incoterm: str | None = None
     freight: QuoteLine | None = None
+    # 29 Dec: the buyer's quotation is no longer valid (marked by the nightly check, or past its last day)
+    expired: bool = False
 
     @property
     def main(self) -> OrderLine | None:
@@ -238,7 +240,9 @@ async def order_now(
         collect=next((r.delivery_terms == "collect" for r in reqs if r.delivery_terms), None),
     )
     if version is None:
-        return replace(order, lines=tuple([await _not_quoted(session, r) for r in reqs]))
+        latest = await latest_version(session, deal.id)
+        ended = latest is not None and latest.status == "expired"
+        return replace(order, lines=tuple([await _not_quoted(session, r) for r in reqs]), expired=ended)
     rows = await tiers_of(session, version.id)
     products = [(ln, snap) for ln, snap in rows if ln.line_type == "product"]
     freight = next((ln for ln, _ in rows if ln.line_type != "product"), None)
@@ -270,6 +274,8 @@ async def order_now(
         from_buyer=delivery.from_buyer,
         incoterm=version.incoterm,
         freight=freight,
+        expired=version.status == "expired"
+        or (version.valid_until is not None and version.valid_until < local_today(now, s)),
     )
 
 

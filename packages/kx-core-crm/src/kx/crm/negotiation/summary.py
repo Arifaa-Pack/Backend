@@ -29,7 +29,9 @@ from kx.crm.negotiation.locks import ensure_discussed, ensure_not_locked, locked
 from kx.crm.quotes import api as quotes
 from kx.crm.quotes.api import WAITING, Order, day_words, in_words
 
-_WITH_A_PERSON: Final = (*WAITING, "rejected", "correction_requested")
+# a person is making another quotation. Not a rejected one (29 Dec): nobody works on it, the buyer never saw
+# it, and the quotation they have can still be agreed to; what they asked for in it waits on the request card
+_WITH_A_PERSON: Final = (*WAITING, "correction_requested")
 _ON_THE_ENQUIRY: Final = ("delivery_place", "collection")  # not printed on the quotation
 Kind = Literal["first", "final"]
 
@@ -106,7 +108,7 @@ def _all_said(order: Order) -> bool:
 
 async def _all_priced(session: AsyncSession, deal: Deal, order: Order) -> bool:
     """Every line has our price and no person is working on another quotation: a yes makes the final one."""
-    if order.version is None or order.why is not None or order.subtotal is None:
+    if order.version is None or order.expired or order.why is not None or order.subtotal is None:
         return False
     latest = await quotes.latest_version(session, deal.id)
     return latest is None or latest.id == order.version.id or latest.status not in _WITH_A_PERSON
@@ -199,6 +201,8 @@ async def confirm(
         ensure_discussed(deal)
         await ensure_not_locked(session, deal)
     order = await quotes.order_now(session, deps, deal)
+    if kind == "final" and order.expired:
+        raise RuleViolation("the quote has expired; request a fresh quote", reason="quote_expired")
     check = _check(deal, kind, order)
     if check is None:
         raise RuleViolation(
