@@ -40,7 +40,7 @@ from kx.crm._shared.schemas import (
 from kx.crm.approvals import api as approvals
 from kx.crm.assignment import api as assignment
 from kx.crm.change_requests import api as change_requests
-from kx.crm.deals import followups, identity, takeover, visitors
+from kx.crm.deals import followups, identity, qualify, takeover, visitors
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals.views import deal_detail, visible_to
 from kx.crm.models import (
@@ -352,6 +352,8 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             deal.owner_user_id, deal.owner_alerted_at = p.user_id, deps.now()  # they made it themselves
         if DealStage(deal.stage) is DealStage.QUALIFIED and deal.owner_user_id is None:
             await assignment.assign(s, deps, deal, actor)
+        for waiting in await deal_svc.lock_waiting(s, deal.primary_contact_id):
+            await qualify.after_save(s, deps, waiting)  # the buyer's other deals may have waited for this
         return await detail(s, deal)
 
     @r.get("/{deal_id}", response_model=DealDetail)
@@ -475,7 +477,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             )
         before = await quotes.order_facts(s, deal.id)
         await deal_svc.add_line(s, deal, body.to_patch(), Actor.user(p))
-        await quotes.follow_order(s, deps, deal, before, Actor.user(p))
+        await qualify.order_saved(s, deps, deal, before, Actor.user(p))
         return await detail(s, deal)
 
     @r.patch("/{deal_id}/requirements/{requirement_id}", response_model=DealDetail)
@@ -491,7 +493,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         patch = body.to_patch().model_copy(update={"requirement_id": requirement_id})
         before = await quotes.order_facts(s, deal.id)
         await deal_svc.patch_requirement(s, deal, patch, Actor.user(p))
-        await quotes.follow_order(s, deps, deal, before, Actor.user(p))
+        await qualify.order_saved(s, deps, deal, before, Actor.user(p))
         if body.units_per_carton is not None:  # #284: the salesperson's carton plan, confirmed and recounted
             await deal_svc.plan_cartons(
                 s,

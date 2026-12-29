@@ -41,7 +41,7 @@ from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import telegram_of, use_telegram_chat
 from kx.crm.catalogue import api as catalogue
-from kx.crm.deals import identity, visitors
+from kx.crm.deals import contact_via, identity, visitors
 from kx.crm.deals.reminder_task import NO_FOLLOW_UPS, reminder_by_hand
 from kx.crm.models import (
     Approval,
@@ -68,9 +68,11 @@ from kx.crm.rules import (
     OPEN_STAGES,
     STAGE_GATES,
     TRANSITIONS,
+    ChannelGap,
     QualificationFacts,
     StageFacts,
     check_transition,
+    in_words,
     missing_fields,
     qualification_level,
 )
@@ -106,6 +108,24 @@ async def contact_of(session: AsyncSession, deal: Deal) -> Contact:
     contact = await session.get(Contact, deal.primary_contact_id)
     assert contact is not None  # FK guarantees it
     return contact
+
+
+async def lock_waiting(session: AsyncSession, *buyers: uuid.UUID) -> list[Deal]:
+    """These buyers' deals that wait for a detail (fix.md 45: `qualify`), locked in one order. Taken before a
+    contact row is changed: a chat holds its deal first and then its contact, so the two never wait for each
+    other."""
+    stmt = select(Deal).where(Deal.primary_contact_id.in_(buyers), waits_for_details())
+    return list((await session.execute(stmt.order_by(Deal.id).with_for_update())).scalars())
+
+
+def waits_for_details() -> ColumnElement[bool]:
+    """Not complete yet: a deal still in NEW, or one a person took on while something was missing."""
+    taken_on = and_(Deal.stage == DealStage.QUALIFIED.value, Deal.qualification == "basic")
+    return and_(
+        or_(Deal.stage == DealStage.NEW.value, taken_on),
+        Deal.deleted_at.is_(None),
+        Deal.opted_out_at.is_(None),
+    )
 
 
 def settle_zone(contact: Contact, delivery_country: str | None = None) -> None:
@@ -324,7 +344,7 @@ def has_product() -> ColumnElement[bool]:
 
 
 WEB_FORM: Final = "web_form"  # the deal source of the website's enquiry desk (CT-01)
-_MANUAL: Final = "manual"  # a deal staff entered by hand (#103)
+MANUAL: Final = "manual"  # a deal staff entered by hand (#103)
 
 
 def asked_for_nothing() -> ColumnElement[bool]:
@@ -333,7 +353,7 @@ def asked_for_nothing() -> ColumnElement[bool]:
     #376) are work. Quiet for 30 days, it is closed (`empty_deals`)."""
     card = exists().where(ChangeRequest.deal_id == Deal.id, ChangeRequest.status.in_(("open", "in_progress")))
     return and_(
-        Deal.source.not_in((WEB_FORM, _MANUAL)),
+        Deal.source.not_in((WEB_FORM, MANUAL)),
         ~has_product(),
         ~exists().where(Task.deal_id == Deal.id, Task.status == "open").correlate(Deal),
         ~card.correlate(Deal),
@@ -490,7 +510,9 @@ async def other_open_deals(
     out: list[OtherDeal] = []
     for other in (await session.execute(stmt)).scalars():
         lines = "; ".join(line_text(r) for r in await requirements_of(session, other.id))
-        out.append(OtherDeal(number=other.number, stage=DealStage(other.stage), products=lines))
+        stage = DealStage(other.stage)
+        missing = await missing_for(session, other) if stage is DealStage.NEW else ()
+        out.append(OtherDeal(number=other.number, stage=stage, products=lines, missing=missing))
     return tuple(out)
 
 
@@ -1458,6 +1480,11 @@ async def patch_contact(
             await _note_typed_buyer(session, deal, contact, saved=target, taken=taken, actor=actor)
     if contact is not buyer and typed.any and contact.same_as_id is None:
         await visitors.mark(session, contact, buyer, "typed")  # both records may hold the detail now
+    if patch.preferred_channel is not None:
+        why = _whose_word(patch, actor)
+        await contact_via.choose_channel(
+            session, contact, patch.preferred_channel, actor, at=datetime.now(UTC), why=why
+        )
     before = _contact_facts(contact)
     await _save_addresses(session, deal, contact, typed, actor, blanks_only=known_only)
     if typed.phone and patch.timezone is None:
@@ -1467,7 +1494,7 @@ async def patch_contact(
             contact.full_name = patch.name
         else:
             await _note_typed_name(session, deal, contact, patch.name, actor)
-    for attr in ("preferred_channel", "language", "timezone"):
+    for attr in ("language", "timezone"):
         if (value := getattr(patch, attr)) is not None:
             setattr(contact, attr, value)
     if contact is not buyer:
@@ -1591,8 +1618,10 @@ async def _tell_the_buyers_record(
 ) -> None:
     """A website chat on the enquiry of a buyer we know from elsewhere: their record gets only what it lacks,
     and the channel they ask for; anything else is a note."""
-    if visitors.may_choose(buyer, patch.preferred_channel):  # before a blank is filled with what was typed
-        buyer.preferred_channel = patch.preferred_channel
+    wanted = patch.preferred_channel
+    if visitors.may_choose(buyer, wanted):  # before a blank is filled with what was typed
+        why = _whose_word(patch, actor)
+        await contact_via.choose_channel(session, buyer, wanted, actor, at=datetime.now(UTC), why=why)
     await _save_addresses(session, deal, buyer, typed, actor, blanks_only=True)
     if patch.name and buyer.full_name is None:
         buyer.full_name = patch.name
@@ -1600,6 +1629,13 @@ async def _tell_the_buyers_record(
         await _note_typed_name(session, deal, buyer, patch.name, actor)
     if patch.company and buyer.company_id is None:
         await _set_company(session, deal, buyer, patch.company)
+
+
+def _whose_word(patch: ContactPatch, actor: Actor) -> str:
+    """Why the channel changed, for the history: the buyer's own words from the chat."""
+    if actor.type == "ai":
+        return contact_via.they_said(patch.consent_wording)
+    return "Chosen on the website" if actor.type == "system" else ""
 
 
 def _name_words(name: str) -> set[str]:
@@ -1641,7 +1677,6 @@ def _contact_facts(contact: Contact) -> dict[str, str | None]:
         "phone": contact.phone_e164,
         "whatsapp": contact.whatsapp_e164,
         "email": contact.email,
-        "preferred_channel": contact.preferred_channel,
         "language": contact.language,
         "timezone": contact.timezone,
     }
@@ -1710,10 +1745,16 @@ async def contact_outcome(
     others = await _held_by_others(session, buyer, contact, typed)
     p_state = _state_of(typed.phone, {buyer.phone_e164, buyer.whatsapp_e164}, "phone" in others)
     e_state = _state_of(typed.email, {buyer.email}, "email" in others)
+    # #181: the detail that is not registered is the main channel
+    other: tuple[str, str] | None = None
     if p_state == "registered" and e_state == "saved" and buyer.preferred_channel in (None, *_PHONE_CHANNELS):
-        buyer.preferred_channel = "email"  # #181: the detail that is not registered is the main channel
+        other = ("email", "phone number")
     elif e_state == "registered" and p_state == "saved" and buyer.preferred_channel in (None, "email"):
-        buyer.preferred_channel = "whatsapp"
+        other = ("whatsapp", "email")
+    if other is not None:
+        why = f"The {other[1]} they gave belongs to another buyer"
+        system = Actor.system("contact_details")
+        await contact_via.choose_channel(session, buyer, other[0], system, at=datetime.now(UTC), why=why)
     if p_state == e_state == "registered":  # #297 / #300
         owner = await session.get(User, deal.owner_user_id) if deal.owner_user_id else None
         return ContactOutcome(
@@ -1893,6 +1934,9 @@ async def _set_company(session: AsyncSession, deal: Deal, contact: Contact, name
 
 
 # ---------------------------------------------------------------- qualification
+ALL_ON_FILE: Final = "everything the quotation needs is on file"
+
+
 async def qualification_facts(session: AsyncSession, deal: Deal) -> QualificationFacts:
     contact = await contact_of(session, deal)
     reqs = await requirements_of(session, deal.id)
@@ -1907,19 +1951,46 @@ async def qualification_facts(session: AsyncSession, deal: Deal) -> Qualificatio
         # to the bot); a quote still needs a phone or an email (#116, 2 Dec)
         or contact.telegram_chat_id is not None
     )
+    # a website chat on a saved buyer's enquiry is never asked who they are or where to write (28 Dec,
+    # fix.md 3): the buyer's record answers, as long as we can reach them
+    never_asked = bool(addresses(contact)) and await visitors.has_website_chat(session, deal)
     return QualificationFacts(
         has_product=any(r.product_id is not None or bool(r.product_text) for r in reqs),
         lines_matched=bool(reqs) and all(r.product_id is not None for r in reqs),
         has_quantity=bool(reqs) and all(r.quantity is not None for r in reqs),
-        has_contact_name=bool(contact.full_name and contact.full_name.strip()),
+        has_contact_name=bool(contact.full_name and contact.full_name.strip()) or never_asked,
         has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
         channel_verified=verified,
-        has_needed_by=any(r.needed_by is not None for r in reqs),  # #319: required for the FULL level
+        has_needed_by=any(r.needed_by is not None for r in reqs),
+        has_place=any(bool(r.delivery_city) or r.delivery_terms == "collect" for r in reqs),
+        channel_gap=None if never_asked else channel_gap(contact),
+        for_a_person=await for_a_person(session, deal),
     )
 
 
+def channel_gap(contact: Contact) -> ChannelGap | None:
+    """fix.md 45 (28 Dec): WhatsApp needs their number and email their address; Telegram only the choice (the
+    link they open there brings the chat)."""
+    match contact.preferred_channel:
+        case "whatsapp":
+            return None if address_on(contact, "whatsapp") else "whatsapp_number"
+        case "email":
+            return None if contact.email else "email_address"
+        case "telegram":
+            return None
+        case _:
+            return "preferred_channel"
+
+
+async def for_a_person(session: AsyncSession, deal: Deal) -> bool:
+    """The salesperson has the "Pricing needed" task: a person prices this deal."""
+    waits = (Task.deal_id == deal.id, Task.kind == "pricing_needed", Task.status == "open")
+    return bool(await session.scalar(select(exists().where(*waits))))
+
+
 async def missing_for(session: AsyncSession, deal: Deal) -> tuple[str, ...]:
-    """What is still missing for the automatic quotation (shown to the AI and on the deal page)."""
+    """What the system still waits for before the deal moves by itself and its quotation is prepared (shown to
+    the AI and on the deal page)."""
     return missing_fields(await qualification_facts(session, deal))
 
 
@@ -1929,23 +2000,29 @@ async def missing_for_basic(session: AsyncSession, deal: Deal) -> list[str]:
 
 
 async def try_qualify(
-    session: AsyncSession, deal: Deal, actor: Actor, now: datetime, *, accept_basic: bool = False
+    session: AsyncSession,
+    deal: Deal,
+    actor: Actor,
+    now: datetime,
+    *,
+    accept_basic: bool = False,
+    why: str | None = None,
 ) -> QualifyResult:
-    """D68 (#103): NEW -> QUALIFIED. FULL (every line a catalogue item with a quantity, and a channel) gives
-    the automatic quotation. BASIC (a product description and a channel) qualifies only when accepted: a
-    deal a salesperson enters by hand, or the AI judging the buyer will not give more; its quote request
-    becomes a "Pricing needed" task (the manual quotation). The level is kept on the deal."""
+    """D68 (#103), fix.md 45 (28 Dec): NEW -> QUALIFIED. By itself (`qualify.after_save`) only once nothing is
+    missing. `accept_basic`: with a product and a way to reach the buyer, by somebody's judgement: a deal a
+    salesperson enters or moves by hand, or one the AI reported because the rest will not come (`why`). The
+    level is kept on the deal."""
     facts = await qualification_facts(session, deal)
-    level = qualification_level(facts)
-    if level is None or (level == "basic" and not accept_basic and deal.qualification != "basic"):
-        return QualifyResult(qualified=False, missing_fields=missing_fields(facts))
+    level, missing = qualification_level(facts), missing_fields(facts)
+    if level is None or (missing and not accept_basic):
+        return QualifyResult(qualified=False, missing_fields=missing)
     if deal.qualification != level and not (deal.qualification == "full" and level == "basic"):
         deal.qualification = level
         await session.flush()
     if DealStage(deal.stage) is DealStage.NEW:
-        await move_stage(
-            session, deal, DealStage.QUALIFIED, actor, now=now, reason=f"requirements complete ({level})"
-        )
+        on_file = f"still missing: {in_words(missing)}" if missing else ALL_ON_FILE
+        reason = f"{why}; {on_file}" if why else on_file
+        await move_stage(session, deal, DealStage.QUALIFIED, actor, now=now, reason=reason)
         await record(
             session,
             actor,
@@ -1960,7 +2037,7 @@ async def try_qualify(
                 DealQualified(deal_ref=deal.id, contact_ref=deal.primary_contact_id),
             ),
         )
-    return QualifyResult(qualified=True, missing_fields=missing_fields(facts), level=level)
+    return QualifyResult(qualified=True, missing_fields=missing, level=level)
 
 
 async def create_manual_deal(
@@ -1991,7 +2068,9 @@ async def create_manual_deal(
     contact = await find_contact(session, kind, value)
     if contact is None:
         contact = await _insert_contact(session, channel, kind, value, None)
-    deal = await create_deal(session, contact, source=_MANUAL, actor=actor)
+    else:  # what we learn about them here may be all that their other deals waited for (`qualify`)
+        await lock_waiting(session, contact.id)
+    deal = await create_deal(session, contact, source=MANUAL, actor=actor)
     await patch_contact(
         session, deal, ContactPatch(name=name, phone=phone, email=email, company=company), actor
     )

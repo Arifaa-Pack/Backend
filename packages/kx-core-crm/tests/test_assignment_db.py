@@ -13,7 +13,7 @@ from decimal import Decimal as D
 
 import httpx
 import pytest
-from conftest import LIST_SKU, MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, new_phone
+from conftest import LIST_SKU, MD_ID, MGR_ID, SALES2_ID, SALES_ID, assign, complete, new_phone
 from sqlalchemy import select, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
@@ -71,7 +71,7 @@ async def test_a_known_buyer_gets_a_salesperson_who_is_alerted_once(
     deal_id = await new_deal(gw)
     who = await owner(databases, deal_id)
     assert who in (SALES_ID, SALES2_ID)
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    await complete(gw, deal_id)
     assert await owner(databases, deal_id) == who
     (assigned,) = await outbox(databases, ev.DEAL_ASSIGNED, deal_id)
     assert assigned["assigned_to"]["user_ref"] == str(who) and assigned["reason"] in (
@@ -145,7 +145,7 @@ async def test_the_rules_move_a_deal_at_qualification_unless_a_person_moved_it(
                 async with databases.transaction(CRM) as s:
                     await assignment.reassign(s, deps, deal_id, SALES2_ID, MGR)
             await gw.set_contact(deal_id, ContactPatch(language="ar"), AiRole.CONTACT_CAPTURE)
-            await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)
+            await complete(gw, deal_id)
             assert await owner(databases, deal_id) == (SALES2_ID if by_hand else SALES_ID)
     finally:
         await set_setting(databases, "assignment.rules", [])
@@ -176,7 +176,7 @@ async def test_returning_customer_goes_to_their_last_salesperson(databases: Data
     gw = CrmGatewayImpl(databases, deps)
     phone = new_phone()
     first = await new_deal(gw, phone=phone)
-    await gw.try_qualify(first, AiRole.LEAD_QUALIFICATION)
+    await complete(gw, first)
     await assign(databases, first, SALES2_ID)
     async with databases.transaction(CRM) as s:  # the first deal ends; the buyer comes back later
         deal = await deals.get_deal(s, first, lock=True)
@@ -185,7 +185,7 @@ async def test_returning_customer_goes_to_their_last_salesperson(databases: Data
         )
     second = await new_deal(gw, phone=phone)
     assert second != first
-    await gw.try_qualify(second, AiRole.LEAD_QUALIFICATION)
+    await complete(gw, second)
     assert await owner(databases, second) == SALES2_ID
     assert (await outbox(databases, ev.DEAL_ASSIGNED, second))[-1]["reason"] == "returning_customer"
 
@@ -197,12 +197,12 @@ async def test_language_rule_and_away_backup(databases: Databases, deps: CrmDeps
     await set_setting(databases, "assignment.rules", ["language"])
     try:
         arabic = await new_deal(gw, language="ar", country="SA")
-        await gw.try_qualify(arabic, AiRole.LEAD_QUALIFICATION)
+        await complete(gw, arabic)
         assert await owner(databases, arabic) == SALES_ID  # §23 scenario 7: Sara speaks Arabic
         await set_user(databases, SALES_ID, is_away=True, backup_user_id=SALES2_ID)
         try:
             covered = await new_deal(gw, language="ar", country="SA")
-            await gw.try_qualify(covered, AiRole.LEAD_QUALIFICATION)
+            await complete(gw, covered)
             assert await owner(databases, covered) == SALES2_ID  # Sara away: her backup Ravi
         finally:
             await set_user(databases, SALES_ID, is_away=False, backup_user_id=None)
@@ -213,7 +213,7 @@ async def test_language_rule_and_away_backup(databases: Databases, deps: CrmDeps
 async def test_away_salesperson_open_approvals_go_to_the_backup(databases: Databases, deps: CrmDeps) -> None:
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await new_deal(gw)
-    await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)
+    await complete(gw, deal_id)
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AI)
     async with databases.transaction(CRM) as s:
@@ -234,7 +234,7 @@ async def test_scenario_6_manager_reassigns_and_the_pending_approval_follows(
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await new_deal(gw)
-    await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)
+    await complete(gw, deal_id)
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AI)
     before = await open_approval(databases, deal_id)
@@ -267,7 +267,7 @@ async def test_scenario_8_md_takes_over_and_hands_back(
     client, auth = api
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await new_deal(gw)
-    await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)
+    await complete(gw, deal_id)
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AI)
     auth.as_(Role.SALES, SALES_ID)

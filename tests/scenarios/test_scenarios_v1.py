@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import update
 
 from kx.agents.graphs.deal import BuyerAsk
-from kx.agents.testing import INTRO, tool_call
+from kx.agents.testing import INTRO
 from kx.core.auth import Principal, Role
 from kx.core.contracts import AiRole, ContactPatch
 from kx.core.db import Databases
@@ -66,11 +66,12 @@ async def decide(w: World, deal_id: uuid.UUID, who: Principal, decision: str = "
 
 
 async def request_quote(w: World, deal_id: uuid.UUID) -> None:
-    """#246 (16 Dec): the qualified deal's first quote needs no price word. In production the CRM drafts it at
-    full qualification (`on_deal_qualified`); this world runs no CRM jobs, so the AI's request_quote drafts it
-    in the buyer's turn, as it does when it is first. Approval 1 opens (quote.submitted) and the AI's cover
-    line (D9) is stored as `AgentHandlers._cover_note` stores it."""
-    reply = await w.ai(deal_id, "Please send me the price.", [tool_call("request_quote"), PREPARING])
+    """#246 (16 Dec), fix.md 45 (28 Dec): the qualified deal's first quote needs no price word and no tool. In
+    production the CRM's job drafts it (`on_deal_qualified`); this world runs no CRM jobs, so it is drafted
+    here. Approval 1 opens (quote.submitted) and the AI's cover line (D9) is stored as
+    `AgentHandlers._cover_note` stores it."""
+    await w.gw.request_quote(deal_id, AiRole.QUOTATION)
+    reply = await w.ai(deal_id, "Please send me the price.", [PREPARING])
     assert reply == PREPARING
     await w.gw.set_cover_note(deal_id, COVER, AiRole.QUOTATION)
 
@@ -398,22 +399,26 @@ async def test_scenario_7_arabic_buyer_on_whatsapp(world: World) -> None:
         await w.gw.update_requirement(
             deal_id,
             RequirementPatch(
-                product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31), delivery_country="SA"
+                product_sku=C.LIST_SKU,
+                quantity=D(50_000),
+                needed_by=date(2099, 1, 31),
+                delivery_country="SA",
+                delivery_city="Riyadh",
             ),
             AiRole.LEAD_QUALIFICATION,
         )
         await w.gw.set_contact(
             deal_id,
-            ContactPatch(name="عبدالله", language="ar", timezone="Asia/Riyadh"),
+            ContactPatch(name="عبدالله", language="ar", timezone="Asia/Riyadh", preferred_channel="whatsapp"),
             AiRole.CONTACT_CAPTURE,
         )
-        assert (await w.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
         await w.pump()
         assert (await w.gw.deal_context(deal_id)).salesperson_name == "Sara"  # the language rule
+        await w.gw.request_quote(deal_id, AiRole.QUOTATION)  # as the CRM's job does by itself
         reply = await w.ai(
             deal_id,
             "أرسل لي السعر من فضلك",
-            [tool_call("request_quote"), "شكراً لك! يتم الآن إعداد عرض السعر ومراجعته من فريق المبيعات."],
+            ["شكراً لك! يتم الآن إعداد عرض السعر ومراجعته من فريق المبيعات."],
         )
         assert reply and "عرض السعر" in reply
         await decide(w, deal_id, SARA)

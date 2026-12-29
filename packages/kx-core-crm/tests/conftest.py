@@ -258,6 +258,18 @@ async def assign(dbs: object, deal_id: uuid.UUID, user_id: uuid.UUID | None) -> 
         await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values(owner_user_id=user_id))
 
 
+async def complete(gw: object, deal_id: uuid.UUID, channel: str = "whatsapp") -> None:
+    """28 Dec (fix.md 45): the last details of an order a test filled in: where the quotation goes, and that
+    they collect it from the factory. The system then moves the deal to QUALIFIED by itself."""
+    from kx.core.contracts import AiRole, ContactPatch, DealStage, RequirementPatch
+
+    chosen = ContactPatch(preferred_channel=channel)  # type: ignore[arg-type]
+    await gw.set_contact(deal_id, chosen, AiRole.CONTACT_CAPTURE)  # type: ignore[attr-defined]
+    collect = RequirementPatch(delivery_terms="collect")
+    await gw.update_requirement(deal_id, collect, AiRole.LEAD_QUALIFICATION)  # type: ignore[attr-defined]
+    assert (await gw.deal_context(deal_id)).stage is DealStage.QUALIFIED  # type: ignore[attr-defined]
+
+
 async def set_setting(dbs: object, key: str, value: object) -> None:
     import orjson
     from sqlalchemy import text

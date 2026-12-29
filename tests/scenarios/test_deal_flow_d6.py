@@ -38,45 +38,54 @@ async def lines(w: World, deal: uuid.UUID) -> list[m.DealRequirement]:
         return await deal_svc.requirements_of(s, deal)
 
 
-async def test_full_level_needs_no_name_country_or_city_on_a_verified_channel(world: World) -> None:
-    """#103: a catalogue item with its quantity and a verified channel (the buyer wrote on WhatsApp)."""
-    w = world
-    deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
-    full = RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31))  # #319
-    await w.gw.update_requirement(deal, full, AI)
-    result = await w.gw.try_qualify(deal, AI)
-    assert (result.qualified, result.level, result.missing_fields) == (True, "full", ())
+async def level(w: World, deal: uuid.UUID) -> tuple[str, str | None]:
     async with w.dbs.transaction(CRM) as s:
         d = await deal_svc.get_deal(s, deal)
-        assert (d.stage, d.qualification) == ("QUALIFIED", "full")
+        return d.stage, d.qualification
 
 
-async def test_basic_level_only_when_accepted_and_it_goes_to_the_salesperson(world: World) -> None:
+async def test_the_deal_moves_by_itself_once_every_detail_is_on_file(world: World) -> None:
+    """28 Dec (Hamthan, fix.md 45): everything deal 097 needed was saved at 18:46 and it stayed in New. No tool
+    of the AI decides the move any more; the save that brings the last detail does it."""
+    w = world
+    deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
+    order = RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31))  # #319
+    await w.gw.update_requirement(deal, order, AI)
+    ctx = await w.gw.deal_context(deal)
+    assert ctx.missing_fields == ("contact_name", "preferred_channel", "delivery_place")
+    buyer = ContactPatch(name="Ahmed", preferred_channel="whatsapp")
+    await w.gw.set_contact(deal, buyer, AiRole.CONTACT_CAPTURE)
+    assert await level(w, deal) == ("NEW", None)
+    await w.gw.update_requirement(deal, RequirementPatch(delivery_city="Dubai"), AI)
+    assert await level(w, deal) == ("QUALIFIED", "full")
+
+
+async def test_an_order_that_cannot_be_completed_goes_to_the_salesperson(world: World) -> None:
+    """Only the AI can read that the rest will not come; the salesperson sees why, and what is missing."""
     w = world
     deal = await w.gw.resolve_deal("whatsapp", C.new_phone(), None)
     await w.gw.update_requirement(deal, RequirementPatch(product_text="some kind of food tray"), AI)
-    first = await w.gw.try_qualify(deal, AI)
-    assert not first.qualified and first.missing_fields == (
-        "product_details",
-        "quantity",
-        "needed_by",  # #319: the delivery date, for the automatic quotation
-    )  # the AI keeps asking
-    basic = await w.gw.try_qualify(deal, AI, accept_basic=True)  # the buyer will not give more
-    assert (basic.qualified, basic.level) == (True, "basic")
-    await w.gw.request_quote(deal, AiRole.QUOTATION)  # a manual quotation: "Pricing needed"
-    rows = await w.sql("SELECT kind FROM crm.tasks WHERE deal_id = :d AND kind = 'pricing_needed'", d=deal)
-    assert rows == [("pricing_needed",)]
+    assert await level(w, deal) == ("NEW", None)  # the AI keeps asking
+    told = await w.gw.price_by_hand(deal, "a 40 cm tray, not in our catalogue", AI)
+    assert (told.qualified, told.level) == (True, "basic") and "quantity" in told.missing_fields
+    assert await level(w, deal) == ("QUALIFIED", "basic")
+    query = "SELECT payload->>'reason' FROM crm.tasks WHERE deal_id = :d AND kind = 'pricing_needed'"
+    ((why,),) = await w.sql(query, d=deal)
+    assert why.startswith("a 40 cm tray, not in our catalogue. Still missing:") and "the quantity" in why
 
 
-async def test_an_unverified_channel_still_needs_the_name(world: World) -> None:
+async def test_a_website_visitor_who_said_everything_but_the_name(world: World) -> None:
     w = world
     deal = await w.gw.resolve_deal("web_chat", None, uuid.uuid4())
-    full = RequirementPatch(product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31))  # #319
-    await w.gw.update_requirement(deal, full, AI)
-    await w.gw.set_contact(deal, ContactPatch(phone=C.new_phone()), AiRole.CONTACT_CAPTURE)
-    assert (await w.gw.try_qualify(deal, AI)).missing_fields == ("contact_name",)
+    order = RequirementPatch(
+        product_sku=C.LIST_SKU, quantity=D(50_000), needed_by=date(2099, 1, 31), delivery_terms="collect"
+    )
+    await w.gw.update_requirement(deal, order, AI)
+    reach = ContactPatch(phone=C.new_phone(), preferred_channel="whatsapp")
+    await w.gw.set_contact(deal, reach, AiRole.CONTACT_CAPTURE)
+    assert (await w.gw.deal_context(deal)).missing_fields == ("contact_name",)
     await w.gw.set_contact(deal, ContactPatch(name="Ahmed"), AiRole.CONTACT_CAPTURE)
-    assert (await w.gw.try_qualify(deal, AI)).level == "full"
+    assert await level(w, deal) == ("QUALIFIED", "full")
 
 
 async def test_a_second_product_never_overwrites_the_first(world: World) -> None:

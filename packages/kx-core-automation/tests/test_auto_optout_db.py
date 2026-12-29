@@ -206,6 +206,30 @@ async def test_requirement_summary_goes_as_a_whatsapp_template_with_the_pdf(
     assert tuple(row) == ("failed", "summary_pdf", "undeliverable:template")
 
 
+async def test_requirement_summary_goes_into_the_telegram_chat_they_chose(auto_db: Any, clock: Clock) -> None:
+    """28 Dec (fix.md 46): one channel for everything we send; the PDF with its words, nothing on WhatsApp."""
+    from test_auto_db import RecordingSender, build
+
+    from kx.core import events as ev
+    from kx.core.event_payloads import RequirementSummary, make_event
+
+    summary = RequirementSummary(
+        deal_ref=uuid.uuid4(),
+        contact_ref=uuid.uuid4(),
+        deal_number="D-2026-00097",
+        pdf_s3_key="pack/summaries/D-97.pdf",
+        caption="Hi Rohi, here's the summary of what we discussed.",
+        telegram="123456789",
+        language="en",
+    )
+    sender = RecordingSender()
+    handlers, *_ = build(auto_db, clock, sender)
+    assert await handlers.dispatch(make_event(ev.DEAL_REQUIREMENT_SUMMARY, "deal", summary.deal_ref, summary))
+    (sent,) = sender.requests
+    assert (sent.kind, sent.channel, sent.to_address) == (OutboundKind.SUMMARY_PDF, "telegram", "123456789")
+    assert (sent.body, sent.media_s3_key) == (summary.caption, summary.pdf_s3_key)
+
+
 def _wa_stop(env: Env, at: Any) -> optout.StopRecord:
     return optout.StopRecord(
         scope="whatsapp",

@@ -8,7 +8,7 @@ Telegram; "15 rolls noted" of a foil we sell by weight.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -21,12 +21,16 @@ from kx.agents.graphs.quotation import COVER_NOTE, cover_line
 from kx.agents.guard.text import foil_in_kg
 from kx.agents.llm.service import ModelSet
 from kx.agents.runtime.middleware import EMOJI_REMINDER, buyer_zone, deal_facts, in_the_right_year
-from kx.agents.runtime.next_step import asks_to_confirm, questions_in, without_last_emojis
+from kx.agents.runtime.next_step import (
+    asks_to_confirm,
+    questions_in,
+    quote_destination,
+    without_last_emojis,
+)
 from kx.agents.runtime.questions import without_closing_question
 from kx.agents.runtime.service import with_confirm_question
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.agents.tools.enquiries import line_words
-from kx.agents.tools.service import quote_destination
 from kx.core.contracts import AiRole, DealStage, RequirementView
 from kx.core.identity import recipient_hash
 
@@ -114,11 +118,12 @@ async def test_rolls_of_foil_are_asked_in_kg_while_the_foil_is_still_open(unit: 
 
 
 async def test_the_choice_left_to_us_is_not_asked_again() -> None:
-    gw = FakeCrmGateway(make_deal(DealStage.QUALIFIED))
+    gw = FakeCrmGateway(make_deal(DealStage.NEW))
     contact = gw.deal.contact.model_copy(update={"preferred_channel": None, "has_email": True})
     gw.deal = gw.deal.model_copy(update={"contact": contact})
     said = "whatsapp or email, whatever is easy"
-    (told,) = await _tools(gw, said, ("request_quote", {}), role=AiRole.LEAD_QUALIFICATION)
+    report = ("price_by_hand", {"why": "a tray we do not have"})
+    (told,) = await _tools(gw, said, report, role=AiRole.LEAD_QUALIFICATION)
     assert "left the choice to us" in told and "do not ask" in told
 
 
@@ -145,18 +150,8 @@ def test_a_date_without_its_year_is_the_next_one(said: str, read: int, meant: in
     assert got.year - day.year == meant
 
 
-async def test_a_deal_that_qualifies_has_its_quotation_requested_in_the_same_step() -> None:
-    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"missing_fields": ()}))
-    contact = gw.deal.contact.model_copy(update={"preferred_channel": "email", "has_email": True})
-    gw.deal = gw.deal.model_copy(update={"contact": contact})
-    calls = (("try_qualify", {}), ("request_quote", {}))
-    first, again = await _tools(gw, "please quote", *calls, role=AiRole.LEAD_QUALIFICATION)
-    assert "Quotation requested" in first and "already requested" in again
-    assert "do not ask again for the product" in first and "qualified" not in first.lower()
-    assert [c[0] for c in gw.calls].count("request_quote") == 1
-
-
-async def test_the_items_to_choose_from_come_with_the_missing_details() -> None:
+def _by_email(*missing: str) -> FakeCrmGateway:
+    """8325 containers on the enquiry, the quotation by email; `missing`: what the CRM still waits for."""
     line = RequirementView(
         requirement_id=uuid.uuid7(),
         product_sku=None,
@@ -166,14 +161,39 @@ async def test_the_items_to_choose_from_come_with_the_missing_details() -> None:
         unit="pcs",
         application=None,
         delivery_country="AE",
-        delivery_city=None,
+        delivery_city="Dubai",
         needed_by=None,
     )
-    deal = make_deal(DealStage.NEW, missing=("product_details",))
-    contact = deal.contact.model_copy(update={"preferred_channel": "email", "has_email": True})
-    gw = FakeCrmGateway(deal.model_copy(update={"requirements": (line,), "contact": contact}))
-    (told,) = await _tools(gw, "please quote", ("try_qualify", {}), role=AiRole.LEAD_QUALIFICATION)
-    assert "product_variants of ac-8325" in told and str(line.requirement_id) in told
+    deal = make_deal(DealStage.NEW, missing=missing)
+    by_email = {"preferred_channel": "email", "quote_channel": "email", "has_email": True}
+    contact = deal.contact.model_copy(update=by_email)
+    return FakeCrmGateway(deal.model_copy(update={"requirements": (line,), "contact": contact}))
+
+
+def _saves(gw: FakeCrmGateway, **detail: Any) -> tuple[str, dict[str, Any]]:
+    (line,) = gw.deal.requirements
+    return "update_requirement", {"requirement": {"requirement_id": str(line.requirement_id), **detail}}
+
+
+async def test_the_save_that_completes_the_order_says_what_follows() -> None:
+    """27 Dec: the quotation was requested in the same step, one round of the model less. 28 Dec (fix.md 45):
+    nobody requests it any more; the CRM moves the deal at this save and the answer says so."""
+    gw = _by_email("needed_by")
+    when = _saves(gw, needed_by="2099-01-31")
+    (told, again) = await _tools(gw, "by 31 January 2099", when, when, role=AiRole.LEAD_QUALIFICATION)
+    assert gw.deal.stage is DealStage.QUALIFIED
+    assert "Everything needed is on file" in told and "goes out by email" in told
+    assert "do not ask again for the product" in told and "qualified" not in told.lower()
+    assert "Everything needed is on file" not in again  # said once a turn
+    assert [name for name, _ in gw.calls] == ["update_requirement", "update_requirement"]
+
+
+async def test_the_items_to_choose_from_come_with_the_last_detail_but_that_one() -> None:
+    gw = _by_email("product_details", "needed_by")
+    when = _saves(gw, needed_by=date(2099, 1, 31).isoformat())
+    (told,) = await _tools(gw, "by 31 January 2099", when, role=AiRole.LEAD_QUALIFICATION)
+    assert "product_variants of ac-8325" in told and str(gw.deal.requirements[0].requirement_id) in told
+    assert gw.deal.stage is DealStage.NEW
 
 
 @pytest.mark.parametrize(

@@ -166,37 +166,39 @@ async def test_the_reply_goes_with_the_deal_the_turn_moved_to() -> None:
     assert _follow_moves(ctx, deliver, None) is deliver  # no retarget (a website turn): the reply as before
 
 
-async def test_the_turn_that_qualifies_the_deal_requests_the_quotation() -> None:
+_WHEN: Any = {"requirement": {"product_text": "cling film", "needed_by": "2099-01-31"}}  # the last detail
+
+
+async def test_the_save_that_completes_the_deal_moves_it_in_the_same_turn() -> None:
     """Live test 2 Dec (Claude): "please prepare the quotation" qualified the deal, but the turn still saw stage
-    NEW and could not request the quote, so nothing happened until the buyer wrote again."""
-    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"missing_fields": ()}))
-    ctx, results = await _turn(
-        gw, tool_call("try_qualify", {}), tool_call("request_quote", {}), "On its way."
-    )
-    assert [c[0] for c in gw.calls] == ["try_qualify", "request_quote"]
-    # 27 Dec: requested in the same step, so a model that still calls the tool asks for nothing twice
-    assert "Quotation requested" in results[0] and "already requested" in results[1]
-    assert ctx.deal.stage is DealStage.QUALIFIED
+    NEW and nothing happened until the buyer wrote again. 28 Dec (fix.md 45): deal 097 had everything and
+    stayed in NEW, because the AI had to ask for the move; the last detail does it now."""
+    gw = FakeCrmGateway(make_deal(DealStage.NEW, missing=("needed_by",)))
+    ctx, (told,) = await _turn(gw, tool_call("update_requirement", _WHEN), "On its way.")
+    assert ctx.deal.stage is DealStage.QUALIFIED and ctx.log.quote_requested
+    assert "Everything needed is on file" in told and "Our team prepares and reviews the quotation" in told
+    assert [name for name, _ in gw.calls] == ["update_requirement"]
 
 
 def _with_contact(gw: FakeCrmGateway, **contact: Any) -> None:
     gw.deal = gw.deal.model_copy(update={"contact": gw.deal.contact.model_copy(update=contact)})
 
 
-async def test_the_quote_request_says_the_one_channel_the_quotation_goes_to() -> None:
+async def test_the_answer_says_the_one_channel_the_quotation_goes_to() -> None:
     """Live Telegram test, 3 Dec: the AI promised the quotation by email; the CRM sent it to Telegram only
     (one channel: the buyer's preferred one). The tool now names that channel; #148 (16 Dec): an email copy
     only through quote_by_email_too, never promised on the AI's own word."""
-    gw = FakeCrmGateway(make_deal(DealStage.QUALIFIED))
-    _with_contact(gw, quote_channel="whatsapp")  # the CRM's answer; this turn is on WhatsApp
-    _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "then sends it here in this chat" in results[0] and "call quote_by_email_too" in results[0]
-    _with_contact(gw, quote_channel="email", preferred_channel="phone")  # never the AI's own guess
-    _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "then sends it by email" in results[0]
-    _with_contact(gw, quote_channel=None)
-    _, results = await _turn(gw, tool_call("request_quote", {}), "On its way.")
-    assert "once we have a way to reach them" in results[0]
+
+    async def told(**contact: Any) -> str:
+        gw = FakeCrmGateway(make_deal(DealStage.NEW, missing=("needed_by",)))
+        _with_contact(gw, **contact)
+        return (await _turn(gw, tool_call("update_requirement", _WHEN), "On its way."))[1][0]
+
+    here = await told(quote_channel="whatsapp")  # the CRM's answer; this turn is on WhatsApp
+    assert "then it goes out here in this chat" in here and "call quote_by_email_too" in here
+    # never the AI's own guess
+    assert "then it goes out by email" in await told(quote_channel="email", preferred_channel="phone")
+    assert "once we have a way to reach them" in await told(quote_channel=None)
 
 
 async def test_a_consent_is_recorded_on_the_channel_the_buyer_said_yes_on() -> None:
@@ -211,12 +213,30 @@ async def test_a_consent_is_recorded_on_the_channel_the_buyer_said_yes_on() -> N
 
 async def test_unmatched_catalogue_items_are_ours_to_match_never_the_buyers() -> None:
     """Live test 2 Dec (Claude): product and quantity known, the exact item not matched (the 8325 has several
-    items, all priced by the sales team); the AI asked the buyer for "a photo or a link". The tool now says to
-    save the item codes, or to accept the basic level and request the quotation for the salesperson."""
-    gw = FakeCrmGateway(make_deal(DealStage.NEW).model_copy(update={"missing_fields": ("product_details",)}))
-    _, results = await _turn(gw, tool_call("try_qualify", {}), "Thank you.")
-    assert "item code" in results[0] and "accept_basic=true" in results[0] and "request_quote" in results[0]
-    assert "Never ask the buyer for a code, a photo or a link" in results[0]
+    items, all priced by the sales team); the AI asked the buyer for "a photo or a link". The answer to a save
+    says to match the item from its codes, or to leave it to our salesperson with price_by_hand."""
+    gw = FakeCrmGateway(make_deal(DealStage.NEW, missing=("product_details", "needed_by")))
+    _, (told,) = await _turn(gw, tool_call("update_requirement", _WHEN), "Thank you.")
+    assert "item code" in told and "call price_by_hand" in told
+    assert "Never ask the buyer for a code, a photo or a link" in told
+
+
+async def test_an_order_that_cannot_be_completed_is_reported_to_our_salesperson() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.NEW, missing=("quantity", "needed_by")))
+    report = tool_call("price_by_hand", {"why": "a custom print; does not want to say how many"})
+    _, (told,) = await _turn(gw, report, "Thank you.")
+    assert told.startswith("not passed on yet") and "which product" in told  # nobody could price nothing
+    line = tool_call("update_requirement", {"requirement": {"product_text": "printed lunch box"}})
+    ctx, (_, told) = await _turn(gw, line, report, "Our salesperson prepares it.")
+    assert told.startswith("passed on: our salesperson prepares this quotation by hand")
+    assert "the quantity, the delivery date" in told and "never press the buyer" in told
+    assert ctx.deal.stage is DealStage.QUALIFIED and ctx.log.quote_requested
+
+
+async def test_a_quotation_that_is_out_is_no_order_to_report() -> None:
+    gw = FakeCrmGateway(make_deal(DealStage.QUOTATION))
+    _, (told,) = await _turn(gw, tool_call("price_by_hand", {"why": "wants it cheaper"}), "Let me ask.")
+    assert "raise_change_request" in told and gw.calls == []
 
 
 # ---------------------------------------------------------------- 4 Dec: the second product never replaces

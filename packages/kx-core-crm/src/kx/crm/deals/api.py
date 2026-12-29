@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
+    from kx.crm.deals.contact_via import choose_channel
     from kx.crm.deals.followups import on_quote_sent, pause, restart_if_waiting, stop_followups
     from kx.crm.deals.identity import (
         ask_email_again,
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
         is_confirmed,
         saved_buyer_ref,
     )
+    from kx.crm.deals.qualify import after_save, order_saved
     from kx.crm.deals.reach import stopped_channels
     from kx.crm.deals.reminder_task import reminder_by_hand
     from kx.crm.deals.service import (
@@ -32,6 +34,7 @@ if TYPE_CHECKING:
         contact_of,
         get_deal,
         hand_over,
+        lock_waiting,
         move_stage,
         patch_requirement,
         put_back,
@@ -72,6 +75,11 @@ _EXPORTS: dict[str, str] = {
     "as_it_was": "kx.crm.deals.service",
     "put_back": "kx.crm.deals.service",
     "channel_state": "kx.crm.deals.takeover",
+    # 28 Dec (fix.md 45, 46): what every save of a deal or of its buyer starts
+    "after_save": "kx.crm.deals.qualify",
+    "choose_channel": "kx.crm.deals.contact_via",
+    "lock_waiting": "kx.crm.deals.service",
+    "order_saved": "kx.crm.deals.qualify",
     "claim_details": "kx.crm.deals.identity",
     "close_open_requests": "kx.crm.deals.takeover",
     "contact_of": "kx.crm.deals.service",
@@ -111,12 +119,14 @@ _EXPORTS: dict[str, str] = {
 __all__ = [
     "BUYER_CHANNELS",
     "add_note",
+    "after_save",
     "as_it_was",
     "ask_email_again",
     "buyer_id_of",
     "buyer_of_deal",
     "buyers_by_deal",
     "channel_state",
+    "choose_channel",
     "claim_details",
     "close_open_requests",
     "contact_of",
@@ -128,11 +138,13 @@ __all__ = [
     "get_deal",
     "hand_over",
     "is_confirmed",
+    "lock_waiting",
     "move_stage",
     "not_the_same",
     "on_quote_sent",
     "only_repeats",
     "open_request",
+    "order_saved",
     "patch_requirement",
     "pause",
     "put_back",

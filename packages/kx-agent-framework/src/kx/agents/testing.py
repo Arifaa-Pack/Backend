@@ -11,7 +11,7 @@ import hashlib
 import math
 import re
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from datetime import date, datetime
 from decimal import ROUND_CEILING, Decimal
 from typing import Any, Final, Literal
@@ -51,6 +51,7 @@ from kx.core.contracts import (
     OrderChangeResult,
     OrderLineView,
     OrderView,
+    OtherDeal,
     OutboundRequest,
     QualifyResult,
     QuoteEmailCopy,
@@ -285,6 +286,28 @@ def _with_patch(lines: Sequence[RequirementView], patch: RequirementPatch) -> tu
     return (*lines, RequirementView(requirement_id=uuid.uuid4(), spec={}, **(blank | where | given)))
 
 
+# 28 Dec (fix.md 45): the details a save may be the last to bring, named as the CRM's `rules.missing_fields`
+_DETAILS_OF: Final[dict[str, tuple[str, ...]]] = {
+    "product_sku": ("product", "product_details"),
+    "product_text": ("product",),
+    "units": ("quantity",),
+    "quantity": ("quantity",),
+    "delivery_city": ("delivery_place",),
+    "delivery_terms": ("delivery_place",),
+    "needed_by": ("needed_by",),
+    "name": ("contact_name",),
+    "phone": ("contact_phone_or_email",),
+    "email": ("contact_phone_or_email", "email_address"),
+    "whatsapp": ("contact_phone_or_email", "whatsapp_number"),
+    "preferred_channel": ("preferred_channel",),
+}
+
+
+def _given(patch: RequirementPatch | ContactPatch) -> frozenset[str]:
+    fields = (f for f in _DETAILS_OF if getattr(patch, f, None) is not None)
+    return frozenset(d for f in fields for d in _DETAILS_OF[f])
+
+
 def _line_words(line: OrderLineView) -> str:
     return quantity_words(line.quantity or Decimal(0), line.pieces_per_unit, line.unit)
 
@@ -418,6 +441,18 @@ class FakeCrmGateway:
             raise RuleViolation("refused by the CRM", reason=self.refuse_update)
         deal = await self.deal_context(deal_id)
         await self._put(deal_id, requirements=_with_patch(deal.requirements, patch))
+        await self._on_file(deal_id, _given(patch))
+
+    async def _on_file(self, deal_id: uuid.UUID, details: Iterable[str]) -> None:
+        """28 Dec (fix.md 45): as the CRM, the save that brings the last missing detail moves the deal."""
+        deal, given = await self.deal_context(deal_id), frozenset(details)
+        missing = tuple(d for d in deal.missing_fields if d not in given)
+        if missing == deal.missing_fields:
+            return
+        complete = not missing and deal.stage is DealStage.NEW
+        await self._put(
+            deal_id, missing_fields=missing, stage=DealStage.QUALIFIED if complete else deal.stage
+        )
 
     async def _put(self, deal_id: uuid.UUID, **update: Any) -> DealContext:
         saved = (await self.deal_context(deal_id)).model_copy(update=update)
@@ -534,9 +569,23 @@ class FakeCrmGateway:
             "whatsapp_ref": _ref("phone", patch.whatsapp) or c.whatsapp_ref,
         }
         self.deal = self.deal.model_copy(update={"contact": c.model_copy(update=update)})
+        await self._on_file(self.deal.deal_id, _given(patch))
+        self._others_on_file(_given(patch))
         return ContactOutcome(
             phone="saved" if patch.phone else "none", email="saved" if patch.email else "none"
         )
+
+    def _others_on_file(self, given: frozenset[str]) -> None:
+        """A detail of the buyer counts for all their enquiries (28 Dec): the others may move with it."""
+
+        def after(other: OtherDeal) -> OtherDeal:
+            missing = tuple(d for d in other.missing if d not in given)
+            moved = bool(other.missing) and not missing and other.stage is DealStage.NEW
+            stage = DealStage.QUALIFIED if moved else other.stage
+            return other.model_copy(update={"missing": missing, "stage": stage})
+
+        others = tuple(after(o) for o in self.deal.other_open_deals)
+        self.deal = self.deal.model_copy(update={"other_open_deals": others})
 
     async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
         """#179: the details a test set in `check`, shown once."""
@@ -558,14 +607,21 @@ class FakeCrmGateway:
             self.deal = self.deal.model_copy(update={"contact": c.model_copy(update={"confirmed": True})})
         return ticked
 
-    async def try_qualify(
-        self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
-    ) -> QualifyResult:
-        self.calls.append(("try_qualify", None))
-        qualified = not self.deal.missing_fields
-        if qualified and self.deal.stage is DealStage.NEW:  # as the CRM does: NEW -> QUALIFIED
-            self.deal = self.deal.model_copy(update={"stage": DealStage.QUALIFIED})
-        return QualifyResult(qualified=qualified, missing_fields=self.deal.missing_fields)
+    async def price_by_hand(self, deal_id: uuid.UUID, why: str, actor: AiRole) -> QualifyResult:
+        """28 Dec (fix.md 45): as the CRM, an order that cannot be completed moves as it is, once there is a
+        product and a phone or an email."""
+        self.calls.append(("price_by_hand", why))
+        deal = await self.deal_context(deal_id)
+        known = {
+            "product": bool(deal.requirements),
+            "contact_phone_or_email": deal.contact.has_phone or deal.contact.has_email,
+        }
+        if needs := tuple(d for d, there in known.items() if not there):
+            return QualifyResult(qualified=False, missing_fields=needs)
+        if deal.stage is DealStage.NEW:
+            await self._put(deal_id, stage=DealStage.QUALIFIED)
+        level: Literal["basic", "full"] = "basic" if deal.missing_fields else "full"
+        return QualifyResult(qualified=True, missing_fields=deal.missing_fields, level=level)
 
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         self.calls.append(("request_quote", None))

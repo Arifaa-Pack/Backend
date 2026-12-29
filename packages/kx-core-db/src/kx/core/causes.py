@@ -208,6 +208,9 @@ FIXES: Final[dict[str, str]] = {
     "is none",
     "product_choice_read_failed": "the FAST model did not say whether the buyer chose the product the AI was "
     "about to save (#380), so it was not saved and the AI asks which one; check that model when it repeats",
+    "channel_choice_read_failed": "the FAST model did not say whether the buyer chose another channel for "
+    "our messages (28 Dec), so the AI's own reading of the choice was saved; the deal's history shows the "
+    "change with the buyer's words; check that model when it repeats",
     "team_not_told": "the AI told the buyer that our team will answer, and the CRM did not open the card "
     "(#376): the exception above says why; raise the question on the deal by hand",
     "phone_invalid": "a typed phone number could not be read: the person was asked to write it with the "
@@ -253,6 +256,8 @@ FIXES: Final[dict[str, str]] = {
     "is not affected)",
     "first_quote_not_drafted": "the quote could not be drafted when the deal was fully qualified: open the "
     "deal and press Request quote; the error line has the reason",
+    "other_deal_not_checked": "a detail of the buyer was saved, but one of their other deals could not be "
+    "looked at: it moves to Qualified at the next saved detail, or by hand on the deal page (28 Dec)",
     "no_telegram_bot": "no Telegram bot is configured, so no Telegram link can be given: set "
     "KX_AUTO_TELEGRAM__BOT_USERNAME and the bot token",
     "terms_not_read_back": "the buyer's yes does not stand for the order as it is now (28 Dec: a yes counts "

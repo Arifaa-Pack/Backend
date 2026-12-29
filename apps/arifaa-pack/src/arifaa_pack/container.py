@@ -690,7 +690,8 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
             outbound=outbound,
             ladder=ladder,
             pause_alerts=PauseAlerts(auto_s, voice, outbound),
-            followups=FollowUps(dbs, auto_s, outbound, writer=agent_service),  # #330: the day-10 reason
+            # #330: the day-10 reason; 28 Dec (fix.md 46): the buyer's channel on the day it goes out
+            followups=FollowUps(dbs, auto_s, outbound, writer=agent_service, buyers=gateway),
             handlers=auto_handlers,
             scraper=PriceScraper(
                 databases=dbs, http=http, sources=auto_s.price_sources, timezone=core.company_timezone

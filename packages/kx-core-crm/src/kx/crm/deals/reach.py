@@ -15,7 +15,8 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from kx.crm._shared.buyer_channels import WrittenChannel, addresses
+from kx.core.contracts import BuyerAddress
+from kx.crm._shared.buyer_channels import WrittenChannel, address_on, addresses
 from kx.crm.deals.service import contact_of
 from kx.crm.models import Consent, Contact, Deal
 
@@ -54,6 +55,13 @@ async def reach(session: AsyncSession, contact: Contact) -> WrittenChannel | Non
     no address."""
     stopped = await stopped_channels(session, contact.id)
     return next((channel for channel, _ in addresses(contact) if channel not in stopped), None)
+
+
+async def address_now(session: AsyncSession, contact: Contact) -> BuyerAddress | None:
+    """fix.md 46 (28 Dec): where a message that was planned earlier goes today."""
+    channel = await reach(session, contact)
+    address = None if channel is None else address_on(contact, channel)
+    return None if channel is None or address is None else BuyerAddress(channel=channel, address=address)
 
 
 async def buyer_reach(session: AsyncSession, deal: Deal) -> BuyerReach:

@@ -1614,8 +1614,7 @@ class AgentService:
         if ctx.log.passed_on or ctx.log.handoff or not buyer_text.strip():
             return None
         unknown = not_known(reply)  # 27 Dec: "our product information doesn't say ..." is theirs to answer
-        quote = ctx.log.quote_requested or any(c.tool == "request_quote" for c in ctx.log.tool_calls)
-        if unknown is not None or quote:
+        if unknown is not None or ctx.log.quote_requested:
             return unknown
         return promised_answer(reply, before_quote=ctx.deal.stage in BEFORE_QUOTE)
 
@@ -1924,9 +1923,10 @@ class AgentService:
             return False
         if ctx.log.handoff or ctx.log.no_question or ctx.log.ask_again:
             return False
-        if deal.stage is DealStage.QUALIFIED:  # the quotation is being prepared from exactly this
-            return True
-        return not deal.missing_fields and not self._open(ctx, deal)
+        open_ = self._open(ctx, deal)
+        if deal.stage is DealStage.QUALIFIED:  # the quotation is being prepared from exactly this, once we
+            return all(n.phrase is not Phrase.NEXT_AJMAN for n in open_)  # know what "Ajman" means (42)
+        return not deal.missing_fields and not open_
 
     def _yes_still_open(self, ctx: AgentContext, deal: DealContext, said: Sequence[str]) -> str | None:
         """The question of a summary the buyer read and did not answer, when it may be asked again."""
@@ -2111,10 +2111,12 @@ class AgentService:
         try:
             if self.budget_left is not None and not await self.budget_left():
                 return
+            order = (await self.gateway.deal_context(deal_ref)).order
             await self.turns.deal_summary(
                 self.db,
                 self.runner.models.for_tier(ModelTier.FAST),
                 conversation_id,
+                on_file="" if order is None else in_words(order),  # 28 Dec (fix.md 31)
                 handoff=force,
                 config=self.tracer.config(
                     "memory.deal_summary", conversation_id=conversation_id, deal_ref=deal_ref

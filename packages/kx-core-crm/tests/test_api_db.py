@@ -67,7 +67,11 @@ async def test_staff_api_flow(api: tuple[httpx.AsyncClient, Auth], databases: An
     assert bad.status_code == 422 and bad.headers["content-type"] == "application/problem+json"
 
     deal = (await client.get(f"/v1/deals/{deal_ids[0]}")).json()
-    assert deal["stage"] == "NEW" and deal["missing_fields"] == [] and deal["contact"]["full_name"] == "Omar"
+    assert deal["stage"] == "NEW" and deal["contact"]["full_name"] == "Omar"
+    assert deal["missing_fields"] == [
+        "preferred_channel",
+        "delivery_place",
+    ]  # a person may move it all the same
 
     # stage machine via HTTP: LOST without reason is a problem+json 422; stale version is 409
     r = await client.post(

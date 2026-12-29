@@ -15,6 +15,8 @@ CRM-owned fields), orders, FX rates.
 
 import re
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, Final, Literal, Self
@@ -51,6 +53,7 @@ from kx.crm.models import (
 from kx.crm.pricing.api import current_tiers_many
 
 Limit = Annotated[int, Query(ge=1, le=100)]
+_CHANNEL: Final = "preferred_channel"
 
 
 class _Row(BaseModel):
@@ -478,6 +481,14 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             raise NotFound("contact not found")
         return found
 
+    @asynccontextmanager
+    async def _their_deals(s: AsyncSession, *buyers: uuid.UUID) -> AsyncIterator[None]:
+        """28 Dec (fix.md 45): a detail typed here may be all that a deal of this buyer waited for."""
+        waiting = await deals.lock_waiting(s, *buyers)
+        yield
+        for deal in waiting:
+            await deals.after_save(s, ctx.deps, deal)
+
     async def _detail_row(s: AsyncSession, c: Contact) -> ContactDetailRow:
         (row,) = await _contact_rows(s, [c])
         saved = await s.get(Contact, c.same_as_id) if c.same_as_id is not None else None
@@ -509,7 +520,10 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         c = await _contact(s, p, contact_id)
         if body.buyer_id is not None and body.buyer_id != c.same_as_id:
             await _contact(s, p, body.buyer_id)  # only a buyer they may see
-        return await _detail_row(s, await deals.same_buyer(s, c, body.buyer_id, Actor.user(p)))
+        both = [i for i in (c.id, body.buyer_id or c.same_as_id) if i is not None]
+        async with _their_deals(s, *both):
+            buyer = await deals.same_buyer(s, c, body.buyer_id, Actor.user(p))
+        return await _detail_row(s, buyer)
 
     @r.post("/contacts/{contact_id}/not-same-buyer", response_model=ContactDetailRow)
     async def not_same_buyer(contact_id: uuid.UUID, s: Session, p: Staff) -> ContactDetailRow:
@@ -537,14 +551,19 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         c = await _contact(s, p, contact_id)
         if changes.get("company_id") is not None:  # L3: only a company this salesperson may see
             await _company(s, p, changes["company_id"])
-        before = {k: getattr(c, k) for k in changes}
-        for k, v in changes.items():
-            setattr(c, k, v)
-        moved = await deals.edit_identity(s, c, addresses, note, Actor.user(p)) if addresses else {}
-        await s.flush()
-        await record(
-            s, Actor.user(p), "contact.updated", "contact", c.id, before=before, after={**changes, **moved}
-        )
+        actor = Actor.user(p)
+        async with _their_deals(s, c.id):
+            if _CHANNEL in changes:  # one channel for all their deals, shown in the history of each
+                wanted = changes.pop(_CHANNEL)
+                await deals.choose_channel(s, c, wanted, actor, at=ctx.deps.now())
+            before = {k: getattr(c, k) for k in changes}
+            for k, v in changes.items():
+                setattr(c, k, v)
+            moved = await deals.edit_identity(s, c, addresses, note, actor) if addresses else {}
+            await s.flush()
+            if changes or moved:
+                now = {**changes, **moved}
+                await record(s, actor, "contact.updated", "contact", c.id, before=before, after=now)
         return await _detail_row(s, c)
 
     @r.post("/contacts/{contact_id}/claim-details", response_model=ContactDetailRow)
@@ -561,15 +580,16 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         if not details:
             raise RuleViolation("give the phone, email or Telegram id that now belongs to this buyer")
         c = await _contact(s, p, contact_id)
-        moved = await deals.claim_details(s, c, details, body.note.strip(), Actor.user(p))
-        await record(
-            s,
-            Actor.user(p),
-            "contact.details_claimed",
-            "contact",
-            c.id,
-            after={**moved, "note": body.note.strip()},
-        )
+        async with _their_deals(s, c.id):
+            moved = await deals.claim_details(s, c, details, body.note.strip(), Actor.user(p))
+            await record(
+                s,
+                Actor.user(p),
+                "contact.details_claimed",
+                "contact",
+                c.id,
+                after={**moved, "note": body.note.strip()},
+            )
         return await _detail_row(s, c)
 
     # ---------------------------------------------------------------- companies (§20.6)

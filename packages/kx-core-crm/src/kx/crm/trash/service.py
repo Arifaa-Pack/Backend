@@ -122,10 +122,11 @@ async def order_followed(
     session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor
 ) -> AsyncIterator[None]:
     """#368 (26 Dec): a product line leaves the deal or comes back, and a quotation that still waits for
-    approval says the same. The caller holds the deal row."""
+    approval says the same; a deal whose only unclear line is gone may have everything now (28 Dec). The
+    caller holds the deal row."""
     before = await quotes.order_facts(session, deal.id)
     yield
-    await quotes.follow_order(session, deps, deal, before, actor)
+    await deals.order_saved(session, deps, deal, before, actor)
 
 
 async def restore_item(

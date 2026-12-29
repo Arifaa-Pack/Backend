@@ -2,9 +2,11 @@
 
 "At the end of qualification the AI sends a one-page PDF to WhatsApp (or email) listing the products,
 quantities and specifications; delivery country and city; needed-by date; next steps. It never includes
-prices. Sending it confirms the phone number." The CRM renders and stores it; automation sends it (an
-approved WhatsApp template with a document header, since the buyer usually has not written to WhatsApp
-yet; else email).
+prices. Sending it confirms the phone number." The CRM renders and stores it; automation sends it (on WhatsApp
+an approved template with a document header, since the buyer usually has not written there yet).
+
+28 Dec (fix.md 46): it goes on the channel the buyer chose, like everything else we send them; a buyer who
+said "email me" gets no WhatsApp message. Without a choice WhatsApp comes first: it confirms the number.
 
 If it cannot be delivered: "If the buyer has left, the summary goes by email (if we have it). Otherwise the
 salesperson is told." (§8.2 step 4).
@@ -12,8 +14,9 @@ salesperson is told." (§8.2 step 4).
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from decimal import Decimal, InvalidOperation
-from typing import Literal
+from typing import Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.event_payloads import RequirementSummary
 from kx.core.identity import phone_kind, sha256_hex
+from kx.crm._shared.buyer_channels import WrittenChannel, address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm.company import api as company_svc
 from kx.crm.contacts import api as phone
@@ -38,7 +42,13 @@ from kx.crm.quotes.api import (
     summary_phrase,
 )
 
-Route = Literal["whatsapp", "email"]
+# by the channel the buyer chose: the ones to try, the first with an address they did not stop
+_ROUTES: Final[Mapping[str | None, tuple[WrittenChannel, ...]]] = {
+    "email": ("email",),
+    "telegram": ("telegram", "email"),
+}
+_NO_CHOICE: Final[tuple[WrittenChannel, ...]] = ("whatsapp", "email")
+_NAMES: Final[Mapping[str, str]] = {"whatsapp": "WhatsApp", "email": "email", "telegram": "Telegram"}
 
 
 async def build_summary(
@@ -96,28 +106,38 @@ def _line(req: DealRequirement, name: str | None, sku: str | None) -> SummaryLin
     )
 
 
-def _whatsapp_number(contact: Contact) -> str | None:
-    number = contact.whatsapp_e164 or contact.phone_e164
-    return number if number and phone_kind(number) != "landline" else None
+def _address(contact: Contact, channel: WrittenChannel) -> str | None:
+    address = address_on(contact, channel)
+    if channel == "whatsapp" and address and phone_kind(address) == "landline":
+        return None
+    return address
 
 
 async def send_requirement_summary(
-    session: AsyncSession, deps: CrmDeps, deal: Deal, *, only: Route | None = None
+    session: AsyncSession, deps: CrmDeps, deal: Deal, *, not_on: str | None = None
 ) -> bool:
-    """Render, store and announce the summary. False when there is no address: the salesperson is told."""
+    """Render, store and announce the summary. `not_on`: the channel it could not be delivered on. False when
+    no address is left: the salesperson is told, unless the buyer reads the order in our Telegram chat or
+    still has to open its link."""
     contact = await deal_svc.contact_of(session, deal)
-    whatsapp = _whatsapp_number(contact) if only in (None, "whatsapp") else None
-    email = contact.email if only in (None, "email") else None
-    if whatsapp is None and email is None:
-        await phone.tell_salesperson(
-            session, deal, "no WhatsApp number or email to send the Requirement Summary to"
-        )
+    stopped = await reach.stopped_channels(session, contact.id)
+    routes = _ROUTES.get(contact.preferred_channel, _NO_CHOICE)
+    open_ = ((c, _address(contact, c)) for c in routes if c not in stopped and c != not_on)
+    channel, address = next(((c, a) for c, a in open_ if a), (None, None))
+    if channel is None:
+        if not_on is not None:
+            why = f"the Requirement Summary did not reach the buyer on {_NAMES[not_on]}"
+        elif contact.preferred_channel == "telegram":
+            return False
+        else:
+            why = "no WhatsApp number or email to send the Requirement Summary to"
+        await phone.tell_salesperson(session, deal, why)
         return False
     doc = await build_summary(session, deps, deal, contact)
     pdf = await deps.renderer.summary_pdf(doc)
     key = summary_key(deps.company_code, deal.number, sha256_hex(pdf))
     await deps.uploader.upload(key, pdf)
-    where = "WhatsApp" if whatsapp else "email"
+    where = _NAMES[channel]
     await record(
         session,
         Actor.system("requirement_summary"),
@@ -140,8 +160,9 @@ async def send_requirement_summary(
                 caption=summary_caption(doc),
                 summary_text=summary_phrase(doc),
                 buyer_name=contact.full_name,
-                whatsapp=whatsapp,
-                email=email,
+                whatsapp=address if channel == "whatsapp" else None,
+                email=address if channel == "email" else None,
+                telegram=address if channel == "telegram" else None,
                 language=contact.language,
                 buyer_country=doc.delivery_country,
                 continue_url=deps.continue_link(deal.id) if deps.continue_link else None,  # #299
@@ -151,11 +172,7 @@ async def send_requirement_summary(
     return True
 
 
-async def summary_not_delivered(session: AsyncSession, deps: CrmDeps, deal: Deal) -> None:
-    """The WhatsApp summary failed: email if we have it (and the buyer did not stop our emails), else the
-    salesperson is told."""
-    contact = await deal_svc.contact_of(session, deal)
-    if contact.email and "email" not in await reach.stopped_channels(session, contact.id):
-        await send_requirement_summary(session, deps, deal, only="email")
-    else:
-        await phone.tell_salesperson(session, deal, "the Requirement Summary did not reach WhatsApp")
+async def summary_not_delivered(session: AsyncSession, deps: CrmDeps, deal: Deal, channel: str) -> None:
+    """It failed on WhatsApp or Telegram: by email if we have it (and the buyer did not stop our emails), else
+    the salesperson is told."""
+    await send_requirement_summary(session, deps, deal, not_on=channel)

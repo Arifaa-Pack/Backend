@@ -249,6 +249,7 @@ class OtherDeal(_Frozen):
     number: str
     stage: DealStage
     products: str  # "8325 container x 20,000 pcs; cling film x 50 rolls"
+    missing: tuple[str, ...] = ()  # fix.md 45: what a NEW deal still waits for (`missing_fields`)
 
 
 class TeamQuestion(_Frozen):
@@ -472,7 +473,7 @@ class ContactCheckView(_Frozen):
 
 class QualifyResult(_Frozen):
     qualified: bool
-    missing_fields: tuple[str, ...]  # what is still missing for the automatic quotation (D68)
+    missing_fields: tuple[str, ...]  # what the automatic move still waits for (D68; fix.md 45)
     level: Literal["basic", "full"] | None = None  # D68 (#103): basic = manual quotation, full = automatic
 
 
@@ -726,10 +727,17 @@ class CrmGateway(Protocol):
         the buyer has the double tick. A confirmed email also gets the quotation already sent (#406)."""
         ...
 
-    async def try_qualify(
-        self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
-    ) -> QualifyResult: ...
-    async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None: ...
+    async def price_by_hand(self, deal_id: uuid.UUID, why: str, actor: AiRole) -> QualifyResult:
+        """28 Dec (fix.md 45): the CRM moves a deal to QUALIFIED by itself, at the save that completes it, and
+        prepares the quotation. This is for a deal that cannot be completed: `why` says it in the AI's words
+        (a custom product, a detail the buyer will not give). The salesperson prices it by hand with what is
+        missing in front of them. Not qualified: no product, or no phone or email yet (`missing_fields`)."""
+        ...
+
+    async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
+        """The buyer's expired quotation is drafted again. The first one needs no request."""
+        ...
+
     async def quote_by_email_too(self, deal_id: uuid.UUID, actor: AiRole) -> QuoteEmailCopy:
         """#148 (16 Dec): the buyer asked for the quotation by email as well: "now" (the approved one goes by
         email at once), "on_approval" (each approved version also goes by email), "already" (it went by
@@ -935,6 +943,23 @@ class FollowUpWriter(Protocol):
     cap, a model failure, a guard block)."""
 
     async def followup_line(self, deal_ref: uuid.UUID, language: str) -> str | None: ...
+
+
+class BuyerAddress(_Frozen):
+    """28 Dec (fix.md 46): where a message to a deal's buyer goes today: the channel they want to hear from
+    us on, as long as they did not stop it, and their own address there."""
+
+    channel: Literal["whatsapp", "email", "telegram"]
+    address: str
+
+
+@runtime_checkable
+class BuyerAddresses(Protocol):
+    """One channel per buyer, for everything we send. Implemented by kx.crm (the contact record and the
+    stops), used by kx.automation when a follow-up planned days or weeks ago is due. None: no written channel
+    is left. An AI agent never gets it: it carries a raw address."""
+
+    async def buyer_address(self, deal_id: uuid.UUID) -> BuyerAddress | None: ...
 
 
 @runtime_checkable

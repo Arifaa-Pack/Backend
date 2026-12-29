@@ -15,7 +15,7 @@ from decimal import Decimal as D
 
 import httpx
 import pytest
-from conftest import MGR_ID, SALES_ID, FakeUploader, new_phone
+from conftest import MGR_ID, SALES_ID, FakeUploader, complete, new_phone
 from sqlalchemy import select, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
@@ -90,7 +90,7 @@ async def test_a_product_without_a_price_warns_the_manager_and_the_md(
         AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed"), AiRole.CONTACT_CAPTURE)
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    await complete(gw, deal_id)
     await gw.request_quote(deal_id, AI)  # the AI's quotation tool: "Pricing needed" + the warning
     notices = [
         n

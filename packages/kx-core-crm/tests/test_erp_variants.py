@@ -774,7 +774,7 @@ async def test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
     """#109: Arifa's own roll has 15 kg and the buyer wants 100 kg: the quote line is NJM's (150 kg). #112: NJM's
     ERP cost (30.7771 a 1.5 kg roll = 20.518 a kg) is above the 12.50 list price: the manager and the MD are told
     before anyone approves it, with no figure in the notice."""
-    from conftest import new_phone
+    from conftest import complete, new_phone
 
     from kx.core.contracts import AiRole
     from kx.crm.gateway import CrmGatewayImpl
@@ -802,7 +802,7 @@ async def test_the_quote_takes_the_brand_with_stock_and_warns_below_the_erp_cost
         AiRole.QUOTATION,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Omar", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    await complete(gw, deal_id)
     await gw.request_quote(deal_id, AiRole.QUOTATION)
     async with databases.transaction(LogicalDb.CRM) as s:
         version = await quotes.latest_version(s, deal_id)

@@ -56,16 +56,13 @@ _NEXT_CHANNEL: Final[dict[str, tuple[str, ...]]] = {
 }
 
 
-def switch_channel(contact: Contact, stopped: str) -> None:
+def next_channel(contact: Contact, stopped: str) -> str | None:
     """Step 6: a stop on one written channel moves the buyer's preferred channel to one that still reaches
-    them ("use email instead" on WhatsApp -> email). A preference for another written channel stays: a
-    Telegram buyer who stops email keeps Telegram (#116)."""
+    them ("use email instead" on WhatsApp -> email). None: nothing moves. A preference for another written
+    channel stays: a Telegram buyer who stops email keeps Telegram (#116)."""
     if contact.preferred_channel in _NEXT_CHANNEL and contact.preferred_channel != stopped:
-        return
-    for channel in _NEXT_CHANNEL.get(stopped, ()):
-        if address_on(contact, channel):
-            contact.preferred_channel = channel
-            return
+        return None
+    return next((c for c in _NEXT_CHANNEL.get(stopped, ()) if address_on(contact, c)), None)
 
 
 async def apply_opt_out(
@@ -94,7 +91,8 @@ async def apply_opt_out(
                 captured_via=channel,
             )
         )
-    switch_channel(contact, scope)  # "use email instead": switch the channel (step 6)
+    if (instead := next_channel(contact, scope)) is not None:  # "use email instead" (step 6)
+        await deals.choose_channel(session, contact, instead, actor, at=now, why=_SCOPE_TEXT[scope])
     await session.flush()
     if deal is None:
         return

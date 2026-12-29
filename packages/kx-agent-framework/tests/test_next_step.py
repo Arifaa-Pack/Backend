@@ -25,10 +25,11 @@ from kx.agents.runtime.next_step import (
     once_asked,
     to_ask,
     twice_running,
+    with_buyer_words,
     with_next_question,
 )
-from kx.agents.testing import make_deal
-from kx.core.contracts import DealContext, DealStage, RequirementView, SiteManifest
+from kx.agents.testing import FakeCrmGateway, make_deal, tool_call
+from kx.core.contracts import ContactPatch, DealContext, DealStage, RequirementView, SiteManifest
 
 PROMPTS = DefaultPromptStore()
 WHERE = "Where should we deliver it (city and country), or will you collect it from our Ajman factory?"
@@ -308,16 +309,14 @@ def test_a_fixed_line_is_followed_by_what_the_order_still_needs() -> None:
 
 def test_the_buyers_own_words_go_with_a_channel_choice() -> None:
     """#306 / #177 (16 Dec): the AI reads the choice of channel itself, with negation and context (no word
-    list); the buyer's own message goes with the choice, word for word, as the consent proof the CRM keeps."""
-    from kx.agents.runtime.next_step import only_what_was_said
-    from kx.core.contracts import ContactPatch
-
+    list); the buyer's own message goes with the choice, word for word, as the consent proof the CRM keeps
+    and (28 Dec, fix.md 46) as the reason in the history of their deals."""
     chose = ContactPatch(email="a@b.com", preferred_channel="email", email_opt_in=True)
-    kept, dropped = only_what_was_said(chose, "please email the quotation to a@b.com")
-    assert kept.consent_wording == "please email the quotation to a@b.com" and dropped == []
+    kept = with_buyer_words(chose, " please email the quotation to a@b.com ")
+    assert kept.consent_wording == "please email the quotation to a@b.com"
     assert kept.preferred_channel == "email" and kept.email_opt_in is True
     details = ContactPatch(email="a@b.com", phone="+971501234567")
-    assert only_what_was_said(details, "my email is a@b.com")[0].consent_wording is None  # no choice made
+    assert with_buyer_words(details, "my email is a@b.com") == details  # no choice made
 
 
 async def _web_turn(
@@ -350,16 +349,23 @@ async def _web_turn(
     return [str(m.content) for m in out["messages"] if isinstance(m, ToolMessage)], ctx
 
 
-async def test_on_the_website_nothing_is_qualified_or_requested_before_the_channel() -> None:
+async def test_on_the_website_nothing_is_passed_on_before_the_channel() -> None:
     """WP-H2 (live website test, 15 Dec): "our team will send it on WhatsApp" for a visitor who had typed a
-    phone and an email but never chosen; the Requirement Summary went to WhatsApp the same moment."""
-    from kx.agents.testing import FakeCrmGateway, tool_call
+    phone and an email but never chosen; the Requirement Summary went to WhatsApp the same moment. 28 Dec: the
+    CRM waits for the channel itself; only the AI's own report could still be too early."""
+    gw = FakeCrmGateway(_deal(_line(qty="2000", country="AE"), phone=True, email=True))
+    (told,) = (await _web_turn(gw, tool_call("price_by_hand", {"why": "a 40 cm tray"}), "Which one?"))[0]
+    assert "WhatsApp, by email or on Telegram" in told and gw.calls == []
 
-    deal = _deal(_line(qty="2000", country="AE"), phone=True, email=True, stage=DealStage.QUALIFIED)
-    gw = FakeCrmGateway(deal)
-    results, _ = await _web_turn(gw, tool_call("try_qualify"), tool_call("request_quote"), "Which one?")
-    assert all("WhatsApp, by email or on Telegram" in r for r in results)
-    assert not [c for c in gw.calls if c[0] in ("try_qualify", "request_quote")]
+
+@pytest.mark.parametrize("given", [{"phone": "+971501234567"}, {"email": "asha@biryani.ae"}])
+async def test_one_way_to_reach_them_is_enough(given: dict[str, str]) -> None:
+    """28 Dec (Hamthan, fix.md 29): "ask only what is missing". The website asked every visitor who gave a phone
+    for the email as well (D-4 of 18 Nov, when both were needed to know a buyer; since #366 one is enough)."""
+    gw = FakeCrmGateway(_deal(_line(qty="2000", country="AE")))
+    said = " ".join(given.values())
+    (told,) = (await _web_turn(gw, tool_call("set_contact", {"contact": given}), "Thanks.", said=said))[0]
+    assert told.startswith("saved.") and "email address" not in told and "mobile number" not in told
 
 
 def test_no_contact_card_and_no_enquiry_form_in_the_chat() -> None:
@@ -395,8 +401,6 @@ def test_the_confirm_question_never_loses_the_answer(reply: str, expected: str) 
 
 async def test_the_model_cannot_save_a_doubtful_email_on_the_website() -> None:
     """WP-H7: the model saved "ismail@gmial.com" as typed while the visitor was being asked about it."""
-    from kx.agents.testing import FakeCrmGateway, tool_call
-
     gw = FakeCrmGateway(_deal())
     contact = {"contact": {"name": "Ismail", "email": "ismail@gmial.com"}}
     (result,), _ = await _web_turn(gw, tool_call("set_contact", contact), "Noted.", said="ismail@gmial.com")

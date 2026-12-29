@@ -25,7 +25,7 @@ from kx.automation.handlers import EventHandlers
 from kx.automation.models import Base
 from kx.automation.scraping.service import PriceScraper
 from kx.core import events as ev
-from kx.core.contracts import OutboundRequest
+from kx.core.contracts import BuyerAddress, OutboundRequest
 from kx.core.errors import RuleViolation
 from kx.core.event_payloads import (
     ChangeRequested,
@@ -256,6 +256,50 @@ async def test_a_reminder_the_buyer_asked_for_may_be_our_first_message_there(aut
     await FollowUps(auto_db, SETTINGS, sender).send(action)
     await FollowUps(auto_db, SETTINGS, sender).send(action.model_copy(update={"address": None}))
     assert [r.to_address for r in sender.requests] == ["+971508888888"]
+
+
+class _Buyers:
+    """The CRM's answer to "where do we write to this buyer today?"."""
+
+    def __init__(self, now: BuyerAddress | None) -> None:
+        self.now = now
+
+    async def buyer_address(self, deal_id: uuid.UUID) -> BuyerAddress | None:
+        return self.now
+
+
+@pytest.mark.parametrize(
+    ("now", "goes_to"),
+    [
+        (BuyerAddress(channel="email", address="rohi@buyer.ae"), ("email", "rohi@buyer.ae")),
+        (BuyerAddress(channel="telegram", address="123456789"), ("telegram", "123456789")),
+        # the channel it was planned for: in the thread we have with them, as before
+        (BuyerAddress(channel="whatsapp", address="+971500000001"), ("whatsapp", "+971509999999")),
+        (None, ("whatsapp", "+971509999999")),
+    ],
+)
+async def test_a_follow_up_goes_where_the_buyer_wants_it_that_day(
+    auto_db: Any, now: BuyerAddress | None, goes_to: tuple[str, str]
+) -> None:
+    """28 Dec (fix.md 46): five follow-ups stood on WhatsApp for a buyer who chose Telegram the same evening and
+    then wrote "no no contact me email"."""
+    contact = uuid.uuid4()
+    await sql(
+        auto_db,
+        "INSERT INTO threads (channel_account_id, external_key, contact_ref) "
+        "SELECT id, '+971509999999', :c FROM channel_accounts WHERE external_account_id = 'PNID1'",
+        c=contact,
+    )
+    action = DealNextActionSet(
+        deal_ref=uuid.uuid4(),
+        contact_ref=contact,
+        due_at=datetime.now(UTC),
+        reason="followup_d10",
+        buyer_timezone="Asia/Dubai",
+    )
+    sender = RecordingSender()
+    await FollowUps(auto_db, SETTINGS, sender, buyers=_Buyers(now)).send(action)
+    assert [(r.channel, r.to_address) for r in sender.requests] == [goes_to]
 
 
 async def test_a_deleted_buyers_reminder_is_dropped_with_its_address(auto_db: Any, clock: Clock) -> None:

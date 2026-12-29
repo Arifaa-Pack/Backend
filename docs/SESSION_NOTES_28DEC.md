@@ -18,7 +18,7 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 | A Telegram link and identity | 1, 2, 3, 26, 25, 27, 30, 47 | **built, all tests pass** (28 Dec, night); the two buttons on the CRM's buyers page are still to do |
 | B Requests, Inbox, alerts | 4, 5, 6, 7, 32, 34, 8, 9, 10, 11, 12 | **backend built, all tests pass** (29 Dec, night); the screens are still to do |
 | C AI chat | 13, 14, 15, 16, 29, 35, 37, 42 | **built, all tests pass** (29 Dec, night) |
-| C AI chat | 31 (the facts are built, the notes of the memory are open), 45, 46 | open |
+| C AI chat | 31, 45, 46 | **built, all tests pass** (29 Dec) |
 | D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | open |
 | E Small things | 20, 21, 22, 40, 41, 43 | open |
 | F Order summary flow | 28 | **backend built, all tests pass** (29 Dec, night) |
@@ -43,6 +43,22 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 * One memory per buyer and chat (`<chat>#<buyer>`), so two buyers on one Telegram account never read each other.
 * Staff: `GET /v1/contacts/{id}` has `same_as` and `visitors`; `POST /v1/contacts/{id}/same-buyer` and
   `.../not-same-buyer`.
+
+## 45, 46 and 31 as built (29 Dec)
+
+* **The system moves the deal** (`deals/qualify.py`): every save (AI, contact reader, Telegram link, a colleague, two
+  records joined, an enquiry restored) looks at the whole list of `rules.missing_fields` for **all** open NEW deals of
+  the buyer; the last detail moves the deal and starts the draft. A city, or "we collect", is enough as the place.
+  Every save says what is still missing. Nothing starts after a stop. The old tools `try_qualify` and `request_quote`
+  are gone for the AI; it only reports an order that cannot be completed (`price_by_hand`), and our salesperson gets
+  "Pricing needed" with the reason and what is missing. If the detail comes after all, the draft is made by itself.
+* **One channel per buyer** (`deals/contact_via.py`): the choice is on the contact, so all their deals have it; each open
+  deal's history says "Contact via: Telegram -> Email. The buyer said: ...". A save that would change a chosen channel is
+  read once more (`agents/tools/channel.py`). Follow-ups ask the CRM for the channel and address when they go out
+  (`CrmGateway.buyer_address`), the Requirement Summary PDF follows the choice, two joined records keep the later one.
+* **The AI's own notes** (`agents/memory/notes.py`) hold no date, quantity, place or price; the summary on the deal page
+  takes what the buyer wants from the saved order.
+* Not done on purpose: deals that were already complete before (097) move at the next save, or by hand.
 
 ## Parts B, C13 and F: the design (one piece, because they share one record)
 

@@ -30,6 +30,7 @@ from kx.crm.quotes.pdf import (
     weasyprint_available,
 )
 from kx.crm.rules import (
+    DETAILS,
     OPEN_STAGES,
     OWN_ACTION_STAGES,
     STAGE_GATES,
@@ -38,6 +39,7 @@ from kx.crm.rules import (
     StageFacts,
     check_transition,
     missing_fields,
+    missing_for_a_person,
     missing_for_basic,
     next_stages,
     pause_reason,
@@ -169,6 +171,8 @@ def facts(**over: bool) -> QualificationFacts:
         "has_phone_or_email": True,
         "channel_verified": False,
         "has_needed_by": True,
+        "has_place": True,
+        "channel_gap": None,
     }
     return QualificationFacts(**{**base, **over})
 
@@ -181,21 +185,35 @@ def test_the_delivery_date_is_needed_for_the_automatic_quotation() -> None:
     assert missing_fields(facts(has_needed_by=False)) == ("needed_by",)
 
 
-def test_missing_fields_in_asking_order_country_is_optional() -> None:
-    """D68 (#103): the AI asks for what the automatic quotation needs; country and city are optional."""
-    assert missing_fields(facts(has_quantity=False, has_phone_or_email=False)) == (
+def test_everything_the_automatic_move_waits_for_in_asking_order() -> None:
+    """28 Dec (Hamthan, fix.md 45): "customer full name, product name, quantity, delivery place, delivery
+    date, channel": with all of them the system moves the deal by itself; with one missing it stays."""
+    nothing = QualificationFacts(False, False, False, False, False)
+    assert missing_fields(nothing) == (
+        "product",
         "quantity",
+        "contact_name",
+        "preferred_channel",
         "contact_phone_or_email",
+        "delivery_place",
+        "needed_by",
     )
-    assert missing_fields(facts(lines_matched=False)) == ("product_details",)
-    assert missing_fields(facts(has_product=False, lines_matched=False)) == ("product",)
     assert missing_fields(facts()) == ()
+    assert missing_fields(facts(lines_matched=False)) == ("product_details",)
+    assert missing_fields(facts(has_place=False)) == ("delivery_place",)
+    # the number or address of the channel they chose is asked for, not "a phone number or an email" as well
+    gone = {"has_phone_or_email": False}
+    assert missing_fields(facts(channel_gap="whatsapp_number", **gone)) == ("whatsapp_number",)
+    assert missing_fields(facts(channel_gap="email_address", **gone)) == ("email_address",)
+    assert missing_fields(facts(**gone)) == ("contact_phone_or_email",)  # they chose Telegram (#116)
+    assert set(DETAILS) >= set(missing_fields(nothing)) | {"product_details", "whatsapp_number"}
 
 
-def test_the_name_is_needed_only_while_no_channel_is_verified() -> None:
-    """#103 (2 Dec): a verified channel is enough; the name is asked but not required."""
-    assert missing_fields(facts(has_contact_name=False)) == ("contact_name",)
-    assert missing_fields(facts(has_contact_name=False, channel_verified=True)) == ()
+def test_the_name_is_always_waited_for_and_never_needed_by_a_person() -> None:
+    """28 Dec: a verified channel no longer stands in for the name. #103: a person moves the deal without it."""
+    assert missing_fields(facts(has_contact_name=False, channel_verified=True)) == ("contact_name",)
+    assert missing_for_basic(facts(has_contact_name=False, channel_verified=True)) == ()
+    assert missing_for_basic(facts(has_contact_name=False)) == ("contact_name",)
 
 
 @pytest.mark.parametrize(
@@ -208,6 +226,11 @@ def test_the_name_is_needed_only_while_no_channel_is_verified() -> None:
         ({"has_product": False, "lines_matched": False}, None),
         ({"has_contact_name": False}, None),  # unverified channel and no name
         ({"has_contact_name": False, "channel_verified": True}, "full"),
+        # the AI reported that the rest will not come: a person prices it, with what is missing before them
+        ({"for_a_person": True, "has_place": False}, "basic"),
+        ({"for_a_person": True, "has_contact_name": False}, "basic"),
+        ({"for_a_person": True, "has_phone_or_email": False}, None),  # nobody can answer this buyer
+        ({"for_a_person": True}, "full"),
     ],
 )
 def test_qualification_levels(over: dict[str, bool], level: str | None) -> None:
@@ -219,11 +242,12 @@ def test_missing_for_basic_lists_only_what_basic_needs() -> None:
     catalogue match (those are FULL, the automatic quotation)."""
     empty = QualificationFacts(False, False, False, False, False)
     assert missing_for_basic(empty) == ("product", "contact_phone_or_email", "contact_name")
+    assert missing_for_a_person(empty) == ("product", "contact_phone_or_email")
     assert missing_for_basic(facts(lines_matched=False, has_quantity=False)) == ()
     assert missing_for_basic(facts(has_contact_name=False, channel_verified=True)) == ()
 
 
-@given(st.builds(QualificationFacts, *(st.booleans() for _ in range(6))))
+@given(st.builds(QualificationFacts, *(st.booleans() for _ in range(8)), for_a_person=st.booleans()))
 def test_basic_is_reached_exactly_when_nothing_is_missing_for_it(f: QualificationFacts) -> None:
     assert (qualification_level(f) is not None) == (missing_for_basic(f) == ())
 

@@ -19,8 +19,16 @@ from langchain_core.tools import BaseTool
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import buyer_zone, in_the_right_year
-from kx.agents.runtime.next_step import ask_before_link, channel_chosen, only_what_was_said, stored
+from kx.agents.runtime.next_step import (
+    BEFORE_QUOTE,
+    ask_before_link,
+    channel_chosen,
+    quote_destination,
+    stored,
+    with_buyer_words,
+)
 from kx.agents.runtime.order_summary import Summary
+from kx.agents.tools.channel import channel_said, only_their_choice
 from kx.agents.tools.choice import nothing_left, only_chosen
 from kx.agents.tools.enquiries import (
     SAY_FIGURES,
@@ -29,9 +37,11 @@ from kx.agents.tools.enquiries import (
     refusal,
     save_all,
     save_line,
+    went_on,
 )
 from kx.agents.tools.order_change import as_meant, change_quotation, quotation_out
-from kx.agents.tools.site import WEB_TOOLS, describe_variants
+from kx.agents.tools.saved import price_by_hand, what_it_started
+from kx.agents.tools.site import WEB_TOOLS
 from kx.agents.tracing.service import current_trail
 from kx.core.contact_text import bad_detail, check_email
 from kx.core.contracts import (
@@ -41,10 +51,9 @@ from kx.core.contracts import (
     ContactPatch,
     ContactView,
     DealStage,
-    OtherDeal,
     RequirementPatch,
 )
-from kx.core.errors import DomainError, NotFound, RuleViolation
+from kx.core.errors import NotFound, RuleViolation
 from kx.core.identity import try_normalise_phone
 from kx.core.logging import content, get_logger
 from kx.core.optout import StopMatch, where_said
@@ -52,19 +61,8 @@ from kx.core.optout import StopMatch, where_said
 Runtime = ToolRuntime[AgentContext]
 log = get_logger(__name__)
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
-# live test 2 Dec (Claude): with the product and quantity known but the exact catalogue item not matched, the
-# AI asked the buyer for "a photo or a link"; the item is ours to match (or the salesperson's), never theirs
-_PRODUCT_DETAILS: Final = (
-    "\nOnly the exact catalogue items are missing, which is our job, never the buyer's: first call "
-    "product_variants for the product (find_products gives its id) and save each item with "
-    "update_requirement, product_sku = its item code, then try_qualify again. Only if product_variants lists "
-    "no item that fits, or says the sales team prices it, call try_qualify with accept_basic=true and then "
-    "request_quote: the salesperson matches and prices it by hand. Never ask the buyer for a code, a photo "
-    "or a link."
-)
 # §13: before the first quotation these wishes are the requirement itself, not a change to a quotation
 _REQUIREMENT_TYPES: Final[frozenset[str]] = frozenset({"product", "spec", "quantity", "delivery"})
-_BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 _NO_FOLLOW_UPS: Final = frozenset({DealStage.READY_TO_CLOSE, DealStage.WON, DealStage.LOST})
 _LINK_DETAIL_WORDS: Final = {"name": "their name", "contact": "a phone number or an email"}
 
@@ -199,7 +197,8 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
     if which is not None and requirement.product_text is None:
         return f"not opened. {which}"
     requirement = _settled(ctx, requirement, _buyer_words(runtime))
-    known = {d.number for d in ctx.deal.other_open_deals}
+    before = ctx.deal
+    known = {d.number for d in before.other_open_deals}
 
     async def opened_for(patch: RequirementPatch) -> uuid.UUID:
         return await ctx.gateway.open_deal(ctx.deal_id, patch, ctx.spec.role, separate_order=separate_order)
@@ -225,12 +224,15 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
         if ctx.reference_due
         else "Do not give its enquiry reference ID yet; it is too early in the chat."
     )
+    started = await went_on(ctx, before)
+    then = "" if ctx.log.quote_requested else " Then carry on with its details."
     return " ".join(
         (
             f"opened enquiry {ctx.deal.number} for this product and moved to it. On file now: {on_file}. "
-            f"{SAY_FIGURES} {tell} Then carry on with its details.",
+            f"{SAY_FIGURES} {tell}{then}",
             *questions,
             *((which,) if which is not None else ()),
+            *((started,) if started else ()),
         )
     )
 
@@ -347,20 +349,19 @@ async def switch_deal(number: str, runtime: Runtime) -> str:
 @tool
 async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
     """Save the buyer's OWN name, company, phone, email, preferred channel or language. Always pass every
-    detail the buyer has given so far, together. Set preferred_channel only when the buyer says how they want
-    to hear from us ("email it to me", "send it on WhatsApp"); a number or address they give is not a
-    preference. The phone or email of someone else ("send the quote to my manager, ...") is never theirs:
-    save nothing and call raise_change_request with type question, so our salesperson decides."""
+    detail the buyer has given so far, together, except preferred_channel: pass that only in the reply to the
+    message in which they say how they want to hear from us ("email it to me", "no, contact me on Telegram");
+    a number or address they give is not a preference. It counts for all their enquiries. The phone or email
+    of someone else ("send the quote to my manager, ...") is never theirs: save nothing and call
+    raise_change_request with type question, so our salesperson decides."""
     ctx = runtime.context
-    dropped: list[str] = []
+    before = ctx.deal
     held: list[str] = []
     contact, unread = _without_unreadable(contact)
     if unread and not contact.model_dump(exclude_none=True):
         return " ".join(("not saved.", *unread))
-    if ctx.channel in WEBSITE_CHANNELS:  # WP-H2: only a channel the visitor named themselves
-        contact, dropped = only_what_was_said(contact, _buyer_words(runtime))
-        if dropped:
-            log.info("tool.set_contact_unsaid", dropped=",".join(dropped))
+    contact = with_buyer_words(await only_their_choice(ctx, contact, runtime.state), _buyer_words(runtime))
+    if ctx.channel in WEBSITE_CHANNELS:
         contact, held = _not_in_doubt(contact, ctx.confirm_value, ctx.deal.contact)
         if held:
             log.info("tool.set_contact_held", held=",".join(held))
@@ -369,13 +370,17 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
         # (live Telegram test, 3 Dec: the AI wrote "web_chat" for a yes given on Telegram)
         contact = contact.model_copy(update={"consent_via": ctx.channel})
     outcome = await ctx.gateway.set_contact(ctx.deal_id, contact, ctx.spec.role)
-    now = (await ctx.gateway.deal_context(ctx.deal_id)).contact
+    ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
+    now = ctx.deal.contact
+    # a detail may show who the buyer is: enquiries of theirs we did not see before are no news of this save
+    started = what_it_started(ctx, before, new_too=False)
     if (registered := _registered_answer(ctx, outcome)) is not None:
         # #175 / #188 / #297 (15-16 Dec): a typed detail belongs to another saved buyer (D-4: never copied
         # onto this one): the visitor checks it once, then hears the fixed line, never whose it is
         log.info("tool.set_contact_registered", phone=outcome.phone, email=outcome.email)
-        return registered
-    also = "".join(f" {line}" for line in (*_name_stays(contact, outcome), *_with_our_team(outcome), *unread))
+        return f"{registered} {started}".rstrip()
+    lines = (*_name_stays(contact, outcome), *_with_our_team(outcome), *unread, started)
+    also = channel_said(ctx, before.contact, now) + "".join(f" {line}" for line in lines if line)
     if contact.phone is not None and now.phone_kind in ("landline", "invalid"):  # §8.2 step 1
         ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
         return (
@@ -386,13 +391,8 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
             f"saved the rest, but NOT the {' and '.join(held)}: it is in doubt (a slip such as gmial.com, or "
             f"being confirmed with the visitor). It is saved once they say yes; never save it yourself.{also}"
         )
-    if dropped:
-        return (
-            "saved, but NOT the preferred channel or opt-in: the visitor has not said which channel they "
-            f"want. Ask them in one short question: WhatsApp, email or Telegram? Never choose for them.{also}"
-        )
-    thanks = ". Thank them for the number in two or three words" if contact.phone else ""  # #380
-    return "saved" + thanks + _ask_for_the_other(ctx.channel, contact) + also
+    thanks = " Thank them for the number in two or three words." if contact.phone else ""  # #380
+    return f"saved.{thanks}{also}"
 
 
 def _name_stays(contact: ContactPatch, outcome: ContactOutcome) -> tuple[str, ...]:
@@ -503,77 +503,6 @@ def _buyer_words(runtime: Runtime) -> str:
     return next((m.text for m in reversed(messages) if isinstance(m, HumanMessage)), "")
 
 
-def _ask_for_the_other(channel: str, contact: ContactPatch) -> str:
-    """D-4 (client rule 18 Nov): every website visitor who gave a phone or an email is asked, casually, for
-    the other, so our team can reach them on both (v2 needs both to recognise a buyer; now one is enough,
-    #366).
-    It depends only on what the visitor typed, never on whether we know them, so it reveals nothing."""
-    if channel not in WEBSITE_CHANNELS or (contact.phone is None) == (contact.email is None):
-        return ""
-    missing = "email address" if contact.email is None else "mobile number"
-    return (
-        f". When it fits naturally, ask for their {missing} too, casually, the way a friendly salesperson "
-        "would (for example, so our team can reach them there too). Never say why, and never "
-        "say whether we know them. When they answer, call set_contact again with every detail together."
-    )
-
-
-# live check, 27 Dec: "Your enquiry is qualified ... Will it be collected, or delivered?" Our
-# own word is not in this answer, so it cannot reach the buyer
-_COMPLETE: Final = (
-    "Everything needed is on file: do not ask again for the product, the quantity, the place, the date, or "
-    "whether they collect it or we deliver it."
-)
-
-
-async def _items_to_choose(ctx: AgentContext) -> str:
-    """What to do about a line without its exact catalogue item, with the items of its website product already
-    looked up (27 Dec: one round of the model less before the quotation)."""
-    open_lines = [r for r in ctx.deal.requirements if r.product_sku is None and r.spec.get("website_product")]
-    found = []
-    for r in open_lines[:3]:
-        product = str(r.spec["website_product"])
-        items = describe_variants(await ctx.gateway.product_variants(product, deal_id=ctx.deal_id))
-        found.append(f"Line {r.requirement_id}, product_variants of {product}:\n{items}")
-    return "\n".join((_PRODUCT_DETAILS, *found))
-
-
-@tool
-async def try_qualify(runtime: Runtime, accept_basic: bool = False) -> str:
-    """Check whether the deal has everything needed for a quotation; lists what is still missing (#103).
-    Every product with its quantity, and by when the buyer needs it (needed_by, #319), gives the automatic
-    quotation, which is requested here at once: the answer says where it will go. Set accept_basic=true only
-    when the buyer clearly will not give more details (no quantity, an unclear product, no date after you
-    asked once) and wants an offer anyway: a salesperson then prepares the quotation by hand."""
-    ctx = runtime.context
-    if ctx.channel in WEBSITE_CHANNELS:
-        # WP-H2 (live website test, 15 Dec): qualifying sends the Requirement Summary to the buyer at once
-        # (§8.2), and it went to WhatsApp for a visitor who had not chosen a channel yet
-        fresh = await ctx.gateway.deal_context(ctx.deal_id)
-        if not channel_chosen(fresh):
-            first = [f for f in fresh.missing_fields if f not in ("contact_name", "contact_phone_or_email")]
-            if first:
-                return (
-                    f"Not checked yet: still missing {', '.join(f.replace('_', ' ') for f in first)}. Get "
-                    "that first (one question at a time); then ask where they want the quotation."
-                    + (await _items_to_choose(ctx) if "product_details" in first else "")
-                )
-            return ASK_CHANNEL_FIRST
-    result = await ctx.gateway.try_qualify(ctx.deal_id, ctx.spec.role, accept_basic)
-    if not result.qualified:
-        if "product_details" in result.missing_fields:
-            return result.model_dump_json() + await _items_to_choose(ctx)
-        return result.model_dump_json()
-    # live test 2 Dec: the buyer's "please prepare the quotation" qualified the deal in the same turn, but the
-    # turn still saw the stage it started with, so no quote was requested until the buyer wrote again
-    ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
-    # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer. 27 Dec
-    # (the reply took 17 s on Telegram): requested here, the model needs no other round for the tool
-    if ctx.deal.stage is not DealStage.QUALIFIED or "request_quote" not in ctx.spec.tools:
-        return result.model_dump_json()
-    return f"{_COMPLETE} {await _request_quotation(ctx)}"
-
-
 @tool
 async def search_knowledge(query: str, runtime: Runtime) -> str:
     """Search approved product, factory and FAQ content. Cite the title of what you use."""
@@ -609,78 +538,6 @@ async def delivery_estimate(runtime: Runtime) -> str:
     return est.model_dump_json()  # v2: calculated dates (always "estimated, confirmed by our team")
 
 
-@tool
-async def request_quote(runtime: Runtime) -> str:
-    """Ask the team to prepare the quotation (only once the deal is qualified)."""
-    ctx = runtime.context
-    if ctx.deal.stage is not DealStage.QUALIFIED:
-        return f"Not possible at stage {ctx.deal.stage.value}."
-    # fresh: set_contact may have changed the contact or the preferred channel earlier in this turn
-    fresh = await ctx.gateway.deal_context(ctx.deal_id)
-    if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(fresh):
-        return ASK_CHANNEL_FIRST
-    return await _request_quotation(ctx)
-
-
-async def _request_quotation(ctx: AgentContext) -> str:
-    """Ask the CRM for the quotation, once a turn, and tell the AI what to say about it."""
-    if ctx.log.quote_requested:
-        return "The quotation is already requested in this turn; tell the buyer once and carry on."
-    await ctx.gateway.request_quote(ctx.deal_id, ctx.spec.role)
-    ctx.log.quote_requested = True
-    after = await ctx.gateway.deal_context(ctx.deal_id)
-    where = quote_destination(after.contact, ctx.channel)
-    return (
-        f"Quotation requested; our team reviews it and then sends it {where}. Tell the buyer that in a few "
-        "words. If they asked for it by email as well, call quote_by_email_too: only then may you say "
-        "it also goes by email. "
-        "If they want it on a different channel instead, save that with set_contact preferred_channel."
-        + await _other_orders_too(ctx, after.other_open_deals)
-    )
-
-
-async def _other_orders_too(ctx: AgentContext, others: tuple[OtherDeal, ...]) -> str:
-    """19 Dec final live test (run 2): a buyer asked for two products in one chat and "please prepare the
-    quotations"; the AI qualified the order it was on, and the other order, complete in the CRM, stayed NEW
-    with no quotation and no reference told. The buyer's other NEW orders now go through the CRM's own
-    qualification as well: a complete one gets its quotation requested too; for the others the AI learns what
-    is still missing. A refusal on one of them never costs this turn's answer."""
-    done: list[str] = []
-    waiting: list[str] = []
-    for other in others:
-        if other.stage is not DealStage.NEW:
-            continue
-        try:
-            other_id = await ctx.gateway.other_deal(ctx.deal_id, other.number)
-            result = await ctx.gateway.try_qualify(other_id, ctx.spec.role)
-            if result.qualified:
-                await ctx.gateway.request_quote(other_id, ctx.spec.role)
-                done.append(f"{other.number} ({other.products})")
-            else:
-                missing = ", ".join(f.replace("_", " ") for f in result.missing_fields) or "details"
-                waiting.append(f"{other.number} ({other.products}): still needs {missing}")
-        except DomainError as exc:
-            log.info("tool.other_order_not_quoted", deal_number=other.number, reason=type(exc).__name__)
-    text = ""
-    if done:
-        text += (
-            f" The buyer's other enquiries had everything too, and their quotation is requested as well: "
-            f"{'; '.join(done)}. Tell the buyer so, once, "
-            + (
-                "with each enquiry reference ID and its product."
-                if ctx.past_opening
-                else "naming the products."
-            )
-        )
-    if waiting:
-        text += (
-            f" Their other enquiries still need details: {'; '.join(waiting)}. Ask about them next, one "
-            "question at a time (switch_deal with the number before you save anything for one). A delivery "
-            "place or date that is the same for all is one question: save it with all_enquiries true."
-        )
-    return text
-
-
 # #148 (16 Dec, Hamthan): "here and by email": the same approved quotation also goes by email
 _EMAIL_COPY: Final[dict[str, str]] = {
     "now": "Done: the same quotation is going to their email now. You may tell them so, once.",
@@ -707,37 +564,6 @@ async def quote_by_email_too(runtime: Runtime) -> str:
     for a buyer who wants email INSTEAD of this channel: save that with set_contact preferred_channel."""
     ctx = runtime.context
     return _EMAIL_COPY[await ctx.gateway.quote_by_email_too(ctx.deal_id, ctx.spec.role)]
-
-
-# WP-H2 (live website test, 15 Dec): the visitor gave a phone and an email, never chose, and read "our team
-# will send it on WhatsApp"; another heard "our team will contact you" before giving any channel at all
-ASK_CHANNEL_FIRST: Final = (
-    "Not done yet: no channel is saved for the quotation. When the visitor left the choice to us ('whatever "
-    "is easier', 'WhatsApp or email'), do not ask: save email as preferred_channel when we have their email, "
-    "else WhatsApp, tell them in a few words which one it is, and call this tool again. Otherwise ask ONE "
-    "short question first: "
-    "would they like it on WhatsApp, by email or on Telegram? Save their answer with set_contact "
-    "(preferred_channel, with their number or email, and the matching opt-in when they agree; for Telegram "
-    "call offer_telegram_link), then call this tool again. Until then never say that our team will send, "
-    "contact, call, email or message them."
-)
-
-
-_QUOTE_CHANNEL_WORDS: Final = {"whatsapp": "on WhatsApp", "telegram": "on Telegram", "email": "by email"}
-
-
-def quote_destination(contact: ContactView, channel: str) -> str:
-    """Where the approved quotation will go: the CRM's own answer (`ContactView.quote_channel`, from the rule
-    that sends it). Live Telegram test, 3 Dec: the AI told the buyer "by email", then "to your phone", while
-    the CRM sent the quotation to Telegram."""
-    where = contact.quote_channel
-    if contact.preferred_channel == "telegram" and where != "telegram":
-        # 27 Dec (live check: "once, by email" to a buyer who had just chosen Telegram on the website)
-        other = _QUOTE_CHANNEL_WORDS.get(where or "")
-        return "on Telegram once they open the Telegram link" + (f" (until then {other})" if other else "")
-    if where in _QUOTE_CHANNEL_WORDS:
-        return "here in this chat" if where == channel else _QUOTE_CHANNEL_WORDS[where]
-    return "once we have a way to reach them (ask for a phone number or email)"
 
 
 @tool
@@ -871,7 +697,7 @@ async def raise_change_request(
     what they asked for. Promise nothing yourself. A complaint or a wish for a person is
     handoff_to_human."""
     ctx = runtime.context
-    if type == "printing" and ctx.deal.stage in _BEFORE_QUOTE:
+    if type == "printing" and ctx.deal.stage in BEFORE_QUOTE:
         # §23 scenario 5 (17 Dec live test): before the first quotation a printed item is part of the
         # requirement: saved on it, the CRM never prices it from the list (its quotation becomes a Pricing
         # needed task for the salesperson). Raised as a change request, it promised "an updated quotation
@@ -879,13 +705,14 @@ async def raise_change_request(
         await ctx.gateway.update_requirement(
             ctx.deal_id, RequirementPatch(spec={"printing": requested}), ctx.spec.role
         )
+        ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
         return (
             "saved on the requirement: a printed item is priced by hand by our sales team, who will send "
             "the quotation. Promise no price and no time. Collect what the team needs, one question at a "
             "time: the artwork, the colours, where the print goes, the quantity; then carry on towards the "
             "quotation as usual (it becomes the team's task to price)"
         )
-    if type in _REQUIREMENT_TYPES and ctx.deal.stage in _BEFORE_QUOTE:
+    if type in _REQUIREMENT_TYPES and ctx.deal.stage in BEFORE_QUOTE:
         # §13: a change request changes an issued quotation ("current value on the quote", "an updated
         # quotation"). Live test 2 Dec: a delivery wish raised before any quote opened a request whose
         # holding line then answered every "please send the quotation", so no quote was ever made.
@@ -909,7 +736,7 @@ async def raise_change_request(
     name = team_member(ctx.deal.salesperson_name, ctx.language)
     if type == "payment":  # #7 / #249: the salesperson goes through payment; no updated quotation promised
         reply = ctx.prompts.phrase(Phrase.PAYMENT_TO_SALESPERSON, ctx.language).format(name=name)
-    elif ctx.deal.stage in _BEFORE_QUOTE:
+    elif ctx.deal.stage in BEFORE_QUOTE:
         # #376 (26 Dec): an answer, not "an updated quotation", when there is no quotation to update
         reply = _passed_line(ctx)
         if ctx.channel in WEBSITE_CHANNELS and not channel_chosen(
@@ -963,10 +790,9 @@ ALL_TOOLS: Final[tuple[BaseTool, ...]] = (
     offer_telegram_link,
     offer_whatsapp_link,  # #165
     set_contact,
-    try_qualify,
+    price_by_hand,  # 28 Dec (fix.md 45)
     search_knowledge,
     delivery_estimate,
-    request_quote,
     quote_by_email_too,  # #148
     schedule_follow_up,
     record_stop,

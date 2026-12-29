@@ -99,7 +99,7 @@ async def test_a_manual_qualified_goes_through_the_qualify_step(
     email = f"buyer{uuid.uuid4().hex[:8]}@example.com"
     deal_id = await gw.resolve_deal("email", email, None)  # the buyer wrote from it: a verified channel
     await gw.update_requirement(deal_id, RequirementPatch(product_text="foil containers"), AiRole.PRODUCT)
-    assert not (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified  # the AI does not
+    assert (await gw.deal_context(deal_id)).stage is DealStage.NEW  # nothing moves by itself with this
     auth.as_(Role.MANAGER, uuid.uuid4())
     deal = (await client.get(f"/v1/deals/{deal_id}")).json()
     assert deal["next_stages"] == ["QUALIFIED", "LOST"]

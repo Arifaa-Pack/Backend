@@ -376,8 +376,9 @@ class StaffNotice(EventPayload):
 
 
 class RequirementSummary(EventPayload):
-    """§6.5 / §8.2: the one-page Requirement Summary (no prices) to send to the buyer's WhatsApp (an
-    approved template with a document header), else email. Sending it is what confirms the number."""
+    """§6.5 / §8.2: the one-page Requirement Summary (no prices) to send to the buyer. On WhatsApp it is an
+    approved template with a document header, and sending it is what confirms the number. 28 Dec (fix.md 46):
+    the CRM fills in one address, on the channel the buyer chose."""
 
     deal_ref: uuid.UUID
     contact_ref: uuid.UUID
@@ -388,10 +389,11 @@ class RequirementSummary(EventPayload):
     buyer_name: str | None = None
     whatsapp: str | None = None
     email: str | None = None
+    telegram: str | None = None  # the chat id
     language: str = "en"
     buyer_country: str | None = None
-    # #299 (16 Dec): the "continue the chat" link (email and Telegram; the WhatsApp template needs Meta's
-    # approval for it first)
+    # #299 (16 Dec): the "continue the chat" link, for the email (the WhatsApp template needs Meta's approval
+    # for it first; on Telegram the buyer is in the chat already)
     continue_url: str | None = None
 
 

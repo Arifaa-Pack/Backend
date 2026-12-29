@@ -10,7 +10,18 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from conftest import CATEGORY, MGR_ID, SALES_ID, SKU, FakeUploader, Seed, assign, new_phone, set_setting
+from conftest import (
+    CATEGORY,
+    MGR_ID,
+    SALES_ID,
+    SKU,
+    FakeUploader,
+    Seed,
+    assign,
+    complete,
+    new_phone,
+    set_setting,
+)
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects import postgresql
 
@@ -76,7 +87,7 @@ async def qualified_deal(
         AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    await complete(gw, deal_id)
     await assign(gw._dbs, deal_id, SALES_ID)  # Sara owns the deal (assignment itself: test_assignment_db.py)
     return deal_id
 
@@ -211,7 +222,6 @@ async def test_happy_path_new_to_needs_manager(
     phone = new_phone()
     deal_id = await gw.resolve_deal("whatsapp", phone, None)
     assert await gw.resolve_deal("whatsapp", phone, None) == deal_id  # one person = one open deal
-    assert not (await gw.try_qualify(deal_id, AI)).qualified
     ctx = await gw.deal_context(deal_id)
     assert ctx.stage is DealStage.NEW and "product" in ctx.missing_fields
 
@@ -472,7 +482,7 @@ async def test_stale_prices_block_new_quotes(databases: Databases, seed: Seed, d
         AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Fatima"), AI)
-    await gw.try_qualify(deal_id, AI)
+    await complete(gw, deal_id)
     with pytest.raises(RuleViolation, match="not reviewed for 8 days"):
         await gw.request_quote(deal_id, AI)
     rt = CrmRuntime(databases, deps, publish=_noop)

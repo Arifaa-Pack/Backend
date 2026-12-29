@@ -140,8 +140,10 @@ def test_a_channel_stop_moves_the_buyer_to_a_channel_that_still_reaches_them(
     start: dict[str, object], stopped: str, after: str
 ) -> None:
     contact = buyer(**start)
-    consent.switch_channel(contact, stopped)
-    assert contact.preferred_channel == after
+    now = contact.preferred_channel
+    moved = consent.next_channel(contact, stopped)
+    assert (moved or now) == after
+    assert contact.preferred_channel == now  # who saves the choice also writes it in the deals' history
 
 
 # ---------------------------------------------------------------- anonymising (§22, #124)

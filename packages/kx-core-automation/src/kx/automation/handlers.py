@@ -417,9 +417,10 @@ class EventHandlers:
             await self.scheduler.schedule_optout_check(p, p.answer_by)
 
     async def _requirement_summary(self, s: AsyncSession, event: Event) -> None:
-        """§6.5 / §8.2 step 2: the summary as a service, never a code. WhatsApp needs an approved template
-        with a document header (the buyer has usually not written there yet); if it cannot go, a failed status
-        hands the decision back to the CRM (email if known, else the salesperson is told, step 4)."""
+        """§6.5 / §8.2 step 2: the summary as a service, never a code, at the one address the CRM names.
+        WhatsApp needs an approved template with a document header (the buyer has usually not written there
+        yet); if it cannot go, a failed status hands the decision back to the CRM (email if known, else the
+        salesperson is told, step 4)."""
         p = parse_payload(event, RequirementSummary)
         common = {
             "kind": OutboundKind.SUMMARY_PDF,
@@ -460,6 +461,17 @@ class EventHandlers:
                     ),
                 )
             return
+        if p.telegram is not None:
+            await _send_or_skip(
+                self.sender,
+                OutboundRequest(
+                    channel="telegram",
+                    to_address=p.telegram,
+                    body=p.caption,
+                    idempotency_key=f"summary:{p.deal_ref}:{p.pdf_s3_key}:telegram",
+                    **common,
+                ),
+            )
         if p.email is not None:
             await _send_or_skip(
                 self.sender,

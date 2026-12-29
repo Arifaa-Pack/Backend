@@ -12,13 +12,13 @@ from decimal import Decimal as D
 from typing import Any
 
 import pytest
-from conftest import SALES_ID, SKU, Seed, assign, new_phone
+from conftest import SALES_ID, SKU, Seed, assign, complete, new_phone
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from test_flow_db import AI, approve_and_send, outbox
 
 from kx.core import events as ev
-from kx.core.contracts import AiRole, ContactPatch, RequirementPatch
+from kx.core.contracts import AiRole, ContactPatch, DealStage, RequirementPatch
 from kx.core.db import Databases
 from kx.core.events import Event
 from kx.core.identity import new_id, recipient_hash
@@ -139,13 +139,14 @@ async def test_a_telegram_buyer_gives_an_email_and_is_quoted_on_telegram(
         ),
         AI,
     )
-    # #116 (2 Dec): to be quoted, a Telegram buyer gives a phone number or an email; the chat itself is a
-    # verified channel (#103), so the name is not required, as for a WhatsApp buyer
-    assert (await gw.deal_context(deal_id)).missing_fields == ("contact_phone_or_email",)
-    assert not (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    # #116 (2 Dec): to be quoted, a Telegram buyer gives a phone number or an email as well
+    telegram = ContactPatch(name="Omar", preferred_channel="telegram")
+    await gw.set_contact(deal_id, telegram, AiRole.CONTACT_CAPTURE)
+    ctx = await gw.deal_context(deal_id)
+    assert ctx.missing_fields == ("contact_phone_or_email", "delivery_place") and ctx.stage is DealStage.NEW
     email = f"{uuid.uuid4().hex[:8]}@buyer.ae"
     await gw.set_contact(deal_id, ContactPatch(email=email), AiRole.CONTACT_CAPTURE)
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    await complete(gw, deal_id, "telegram")
     await assign(databases, deal_id, SALES_ID)
     await gw.request_quote(deal_id, AI)
 

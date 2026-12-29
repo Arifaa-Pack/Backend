@@ -18,9 +18,11 @@ from typing import Final, Literal, TypeGuard
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core.causes import FIXES
 from kx.core.contracts import (
     AiRole,
     AllowedPrice,
+    BuyerAddress,
     BuyerEnquiries,
     CartonPlan,
     ChangeField,
@@ -72,6 +74,7 @@ from kx.crm.deals import (
     followups,
     identity,
     links,
+    qualify,
     reach,
     reminders,
     takeover,
@@ -322,15 +325,19 @@ class CrmGatewayImpl:
         async with self._tx() as s:
             return await reach.buyer_reach(s, await deal_svc.get_deal(s, deal_id))
 
+    async def buyer_address(self, deal_id: uuid.UUID) -> BuyerAddress | None:
+        """28 Dec (fix.md 46): `BuyerAddresses`, for a follow-up that is due now (never for the agents)."""
+        async with self._tx() as s:
+            deal = await s.get(Deal, deal_id)
+            return None if deal is None else await reach.address_now(s, await deal_svc.contact_of(s, deal))
+
     async def update_requirement(self, deal_id: uuid.UUID, patch: RequirementPatch, actor: AiRole) -> None:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             before = await buyer_changes.order_facts(s, deal.id)
             await deal_svc.patch_requirement(s, deal, patch, Actor.ai(actor), visit=self._visit)
-            # #368: a quotation that waits for approval follows the buyer's order (before, the salesperson
-            # approved the figures from before the change)
-            await buyer_changes.follow_order(s, self._deps, deal, before, Actor.ai(actor))
             await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
+            await qualify.order_saved(s, self._deps, deal, before, Actor.ai(actor))
 
     async def open_deal(
         self, deal_id: uuid.UUID, first_line: RequirementPatch, actor: AiRole, *, separate_order: bool = False
@@ -347,6 +354,7 @@ class CrmGatewayImpl:
                 visit=self._visit,
             )
             await assignment.alert_when_known(s, self._deps, opened, _ASSIGNMENT)
+            await qualify.after_save(s, self._deps, opened)
             return opened.id
 
     async def other_deal(self, deal_id: uuid.UUID, number: str) -> uuid.UUID:
@@ -362,8 +370,10 @@ class CrmGatewayImpl:
             sent = linked.outcome == "linked" and await issuing.send_once_linked(
                 s, self._deps, deal, Actor.ai(actor)
             )
+            await qualify.after_save(s, self._deps, deal)
         if sent:
             log.info("gateway.quote_on_telegram", deal_ref=str(deal_id), outcome="on_link")
+        await self._look_at_their_others(deal_id)
         return linked
 
     async def answer_known(self, deal_id: uuid.UUID, answer: KnownAnswer, actor: AiRole) -> bool:
@@ -372,7 +382,9 @@ class CrmGatewayImpl:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
             joined = await links.known_before(s, deal, answer == "yes", Actor.ai(actor))
             await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
+            await qualify.after_save(s, self._deps, deal)
         log.info("gateway.known_before", deal_ref=str(deal_id), answer=answer, joined=joined)
+        await self._look_at_their_others(deal_id)
         return joined
 
     async def buyer_enquiries(self, deal_id: uuid.UUID) -> BuyerEnquiries:
@@ -388,7 +400,10 @@ class CrmGatewayImpl:
     async def link_whatsapp(self, deal_id: uuid.UUID, phone: str, actor: AiRole) -> ChannelLink:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            return await links.link_whatsapp(s, deal, phone, Actor.ai(actor))
+            linked = await links.link_whatsapp(s, deal, phone, Actor.ai(actor))
+            await qualify.after_save(s, self._deps, deal)
+        await self._look_at_their_others(deal_id)
+        return linked
 
     async def plan_cartons(
         self,
@@ -423,9 +438,32 @@ class CrmGatewayImpl:
             before = deal.primary_contact_id
             contact = await deal_svc.patch_contact(s, deal, patch, Actor.ai(actor), visit=self._visit)
             await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
-            return await deal_svc.contact_outcome(
+            outcome = await deal_svc.contact_outcome(
                 s, deal, contact, patch, moved=deal.primary_contact_id != before
             )
+            await qualify.after_save(s, self._deps, deal)
+        await self._look_at_their_others(deal_id)
+        return outcome
+
+    async def _look_at_their_others(self, deal_id: uuid.UUID) -> None:
+        """fix.md 45 (28 Dec): a name, phone, email or channel belongs to the buyer, so their other deals may
+        have waited for just that. Each in a transaction of its own: one that fails changes nothing for the
+        rest, nor for what the buyer said."""
+        async with self._tx() as s:
+            waiting = await qualify.others_waiting(s, deal_id)
+        for other in waiting:
+            try:
+                async with self._tx() as s:
+                    await qualify.after_save(s, self._deps, await deal_svc.get_deal(s, other, lock=True))
+            except Exception as exc:
+                log.warning(
+                    "gateway.other_deal_not_checked",
+                    deal_ref=str(other),
+                    error=type(exc).__name__,
+                    cause="other_deal_not_checked",
+                    fix=FIXES["other_deal_not_checked"],
+                    exc_info=True,
+                )
 
     async def contact_check(self, deal_id: uuid.UUID, actor: AiRole) -> ContactCheckView:
         """#179 (16 Dec): the details the buyer is shown to confirm, from the CRM (the AI never sees them)."""
@@ -460,27 +498,20 @@ class CrmGatewayImpl:
             log.info("gateway.quote_email_copy", deal_ref=str(deal_id), outcome="on_confirm", copies=copies)
         return ticked
 
-    async def try_qualify(
-        self, deal_id: uuid.UUID, actor: AiRole, accept_basic: bool = False
-    ) -> QualifyResult:
+    async def price_by_hand(self, deal_id: uuid.UUID, why: str, actor: AiRole) -> QualifyResult:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
-            was = DealStage(deal.stage)
-            result = await deal_svc.try_qualify(
-                s, deal, Actor.ai(actor), self._deps.now(), accept_basic=accept_basic
-            )
-            if result.qualified and (was is DealStage.NEW or deal.owner_user_id is None):  # §5 step 4
-                await assignment.settle_at_qualification(s, self._deps, deal, _ASSIGNMENT)
-            return result
+            result = await qualify.report(s, self._deps, deal, why, Actor.ai(actor))
+        log.info("gateway.price_by_hand", deal_ref=str(deal_id), qualified=result.qualified)
+        return result
 
     async def request_quote(self, deal_id: uuid.UUID, actor: AiRole) -> None:
         """Draft the quote. A product the AI may not price (custom, printed, unpriced: D8) becomes a
         "Pricing needed" task; a quantity below the MOQ or outside the tiers becomes a change request (D12).
         Either way the buyer is told the sales team prepares the quotation; the AI never guesses a price.
-        The same code drafts the first quote of a deal a salesperson entered by hand (WP-E6, #103).
-        #246 (16 Dec): the CRM drafts the first quote itself at full qualification (`jobs.on_deal_qualified`),
-        so a version still waiting for approval is never drafted again (a second draft would supersede it);
-        both take the deal row first."""
+        The first quotation needs no request: the CRM drafts it when the deal qualifies (#246, fix.md 45), so
+        a version still waiting for approval is never drafted again (a second draft would supersede it); both
+        take the deal row first. An expired quotation is asked for again here."""
         async with self._tx() as s:
             await deal_svc.get_deal(s, deal_id, lock=True)
             latest = await quotes.latest_version(s, deal_id)
@@ -603,9 +634,10 @@ class CrmGatewayImpl:
             if enquiry.requirement is not None:
                 await deal_svc.patch_requirement(s, deal, enquiry.requirement, actor, visit=visitor_ref)
             await deal_svc.add_note(s, deal, "enquiry", enquiry.summary, actor)
-            await deal_svc.try_qualify(s, deal, actor, self._deps.now())
+            await qualify.after_save(s, self._deps, deal)
             await assignment.assign(s, self._deps, deal, _ASSIGNMENT)
-            return deal.id
+        await self._look_at_their_others(deal.id)
+        return deal.id
 
     async def realert(
         self, deal_id: uuid.UUID, why: str, channel: Channel, actor: AiRole, *, words: str = ""

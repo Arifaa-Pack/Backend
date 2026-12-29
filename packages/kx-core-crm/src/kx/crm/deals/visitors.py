@@ -17,6 +17,7 @@ that record (`same_as_id`, `same_as_why`), never guessed:
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any, Final, Literal
 
 from sqlalchemy import (
@@ -42,6 +43,7 @@ from kx.core.timewindow import DEFAULT_ZONE
 from kx.crm._shared.buyer_channels import address_on
 from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm._shared.telegram_chats import move_telegram_chats
+from kx.crm.deals import contact_via
 from kx.crm.models import Contact, Deal, DealVisit
 
 Why = Literal["typed", "asked"]
@@ -146,6 +148,11 @@ async def shared_with_a_visit(session: AsyncSession, deal: Deal) -> bool:
     links of such a visit bring no new account to the buyer (`links`)."""
     seen = exists().where(DealVisit.deal_id == deal.id, DealVisit.own_link.is_(False))
     return bool(await session.scalar(select(seen)))
+
+
+async def has_website_chat(session: AsyncSession, deal: Deal) -> bool:
+    """A website chat goes on with this enquiry of a buyer we know from elsewhere (`is_guest`)."""
+    return bool(await session.scalar(select(exists().where(DealVisit.deal_id == deal.id))))
 
 
 async def buyer_of_visit(session: AsyncSession, visit: uuid.UUID) -> Contact | None:
@@ -354,12 +361,15 @@ async def join(
     buyer.whatsapp_e164 = buyer.whatsapp_e164 or visitor.whatsapp_e164
     await move_telegram_chats(session, visitor, buyer)
     vouched = actor.type == "user" and may_choose(buyer, visitor.preferred_channel)  # a colleague knows them
-    if their_own or vouched:
-        buyer.preferred_channel = visitor.preferred_channel
     moved = await _move_deals(session, visitor, buyer)
     if deal is not None and deal.primary_contact_id != buyer.id:
         deal.primary_contact_id = buyer.id
         deal.company_id = deal.company_id or buyer.company_id
+    if (their_own or vouched) and not contact_via.chose_later(buyer, visitor):  # the latest word counts
+        said_at = contact_via.chosen_at(visitor) or datetime.now(UTC)
+        why = "Chosen in the chat that was joined"
+        channel = visitor.preferred_channel
+        await contact_via.choose_channel(session, buyer, channel, actor, at=said_at, why=why)
     await _follow(session, visitor, buyer)
     shown = deal or (moved[0] if moved else None)
     await record(

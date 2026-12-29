@@ -113,7 +113,7 @@ class RunLog:
     # answer, so its card is opened when the reply is written (`AgentService._ask_team`)
     questions: list[str] = field(default_factory=list)
     offer: OfferMade | None = None  # #243: the CRM's counter-offer of this turn (deal graph)
-    quote_requested: bool = False  # 27 Dec: the CRM has the quotation request of this turn
+    quote_requested: bool = False  # 27 / 28 Dec: a save of this turn made our system prepare a quotation
     # by deal, everything the buyer's message changed on its order, added up (the AI saves one line per
     # call), and what the AI was told last about it. Plain text: the tool layer dumps this log with every call
     order_changes: dict[str, str] = field(default_factory=dict)

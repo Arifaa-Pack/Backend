@@ -14,7 +14,7 @@ from kx.agents.llm.service import ModelRouter
 from kx.agents.memory.service import open_checkpointer
 from kx.agents.orm import Base
 from kx.agents.runtime.service import AgentService, InboundTurn
-from kx.agents.testing import INTRO, FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal, tool_call
+from kx.agents.testing import INTRO, FakeCrmGateway, HashEmbedder, ScriptedChatModel, make_deal
 from kx.core.contracts import AiRole, DealStage
 from kx.core.settings import LogicalDb
 
@@ -219,13 +219,11 @@ async def test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_wa
 ) -> None:
     """#246 (16 Dec): the CRM drafts the first quote at full qualification (`jobs.on_deal_qualified`). The
     buyer's turn on a qualified deal, with no price word, goes to the conversation agent as the quotation role
-    (its request_quote never drafts twice) and no graph waits for the approval: automation sends the approved
-    quote, as for a deal entered by hand. An approval outcome with nothing waiting says nothing."""
+    and no graph waits for the approval: automation sends the approved quote, as for a deal entered by hand.
+    An approval outcome with nothing waiting says nothing. 28 Dec (fix.md 45): there is nothing to request."""
     deal = make_deal(DealStage.QUALIFIED)
     gw = FakeCrmGateway(deal)
-    model = ScriptedChatModel(
-        script=[tool_call("request_quote"), "Your quotation is being prepared. Anything else I can note?"]
-    )
+    model = ScriptedChatModel(script=["Your quotation is being prepared. Anything else I can note?"])
     sent: list[str] = []
 
     async def deliver(body: str, language: str) -> None:
@@ -252,7 +250,7 @@ async def test_a_qualified_deal_is_answered_by_the_quotation_role_and_nothing_wa
             "conversation",
             AiRole.QUOTATION,
         )
-        assert ("request_quote", None) in gw.calls
+        assert "request_quote" not in {name for name, _ in gw.calls}
     async with open_checkpointer(pg_databases["agents"], setup=False) as saver2:  # fresh process
         svc2 = AgentService(
             databases=databases, gateway=gw, models=ModelRouter.static(model), checkpointer=saver2

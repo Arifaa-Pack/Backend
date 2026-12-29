@@ -199,6 +199,44 @@ def channel_chosen(deal: DealContext) -> bool:
     return where == "telegram"
 
 
+SENT_ON: Final = {"whatsapp": "on WhatsApp", "telegram": "on Telegram", "email": "by email"}
+
+
+def quote_destination(contact: ContactView, channel: str) -> str:
+    """Where the approved quotation will go: the CRM's own answer (`ContactView.quote_channel`, from the rule
+    that sends it). Live Telegram test, 3 Dec: the AI told the buyer "by email", then "to your phone", while
+    the CRM sent the quotation to Telegram."""
+    if contact.guest:  # 28 Dec (fix.md 3): the buyer's own record decides, and this chat never hears it
+        return "to them (never say where)"
+    where = contact.quote_channel
+    if contact.preferred_channel == "telegram" and where != "telegram":
+        # 27 Dec (live check: "once, by email" to a buyer who had just chosen Telegram on the website)
+        other = SENT_ON.get(where or "")
+        return "on Telegram once they open the Telegram link" + (f" (until then {other})" if other else "")
+    if where in SENT_ON:
+        return "here in this chat" if where == channel else SENT_ON[where]
+    return "once we have a way to reach them (ask for a phone number or email)"
+
+
+# what the CRM still waits for before it moves a deal by itself (`DealContext.missing_fields`), for the AI
+_MISSING: Final[dict[str, str]] = {
+    "product": "which product",
+    "product_details": "the exact catalogue item (yours to match, never the buyer's)",
+    "quantity": "the quantity",
+    "contact_name": "the buyer's name",
+    "preferred_channel": "where the quotation should go",
+    "whatsapp_number": "their WhatsApp number",
+    "email_address": "their email address",
+    "contact_phone_or_email": "a phone number or an email",
+    "delivery_place": "where to deliver it, or that they collect it",
+    "needed_by": "the delivery date",
+}
+
+
+def missing_words(missing: Collection[str]) -> str:
+    return ", ".join(_MISSING.get(m, m.replace("_", " ")) for m in missing)
+
+
 class Topic(NamedTuple):
     """The product the visitor is looking at (or the AI just showed), before one is saved on the deal."""
 
@@ -447,18 +485,13 @@ def with_buyer_words(contact: ContactPatch, buyer_words: str) -> ContactPatch:
     """#306 / #177 (16 Dec, Hamthan): the AI reads the buyer's choice of channel itself, with negation and
     context ("I don't use WhatsApp" chooses nothing); no word list decides it. When the patch carries a choice
     or an opt-in, the buyer's own message goes with it, word for word, as the consent proof the CRM keeps
-    (with the channel it was said on and the time); never the model's paraphrase."""
+    (with the channel it was said on and the time) and, for a choice, as the reason in the history of their
+    deals (28 Dec, fix.md 46); never the model's paraphrase."""
     chose = contact.preferred_channel is not None or contact.whatsapp_opt_in or contact.email_opt_in
     words = buyer_words.strip()
     if not chose or not words:
         return contact
     return contact.model_copy(update={"consent_wording": words[:500]})
-
-
-def only_what_was_said(contact: ContactPatch, buyer_words: str) -> tuple[ContactPatch, list[str]]:
-    """Kept for `set_contact` (tools/service.py): since #306 nothing is dropped any more; the patch carries
-    the buyer's own words as the consent proof (`with_buyer_words`). The list of dropped fields is empty."""
-    return with_buyer_words(contact, buyer_words), []
 
 
 def stored(contact: ContactView, kind: str, value: str) -> bool:

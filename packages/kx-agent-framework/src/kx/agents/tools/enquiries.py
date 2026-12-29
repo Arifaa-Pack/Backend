@@ -20,6 +20,7 @@ from typing import Final
 
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import line_figures, line_name
+from kx.agents.tools.saved import items_to_match, what_it_started
 from kx.agents.tools.site import num
 from kx.core.contracts import DealContext, DealStage, RequirementPatch, RequirementView
 from kx.core.dates import full_date
@@ -170,19 +171,22 @@ async def save_line(ctx: AgentContext, patch: RequirementPatch, *, all_enquiries
         )
     if all_enquiries and (others := await _same_for_all(ctx, patch, questions)):
         text += f" Also saved on their other enquiries: {', '.join(others)}. Never ask it again for them."
-    return " ".join((text, *questions))
+        ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
+    return "\n".join(x for x in (" ".join((text, *questions)), await went_on(ctx, before)) if x)
+
+
+async def went_on(ctx: AgentContext, before: DealContext) -> str:
+    """What our system did with the save (`what_it_started`), or what the AI has to match before it can."""
+    if started := what_it_started(ctx, before):
+        return started
+    touched = _changed(before, ctx.deal)
+    only_that = tuple(ctx.deal.missing_fields) == ("product_details",)
+    return await items_to_match(ctx) if only_that or any(r.product_sku is None for r in touched) else ""
 
 
 def _on_file(before: DealContext, after: DealContext, patch: RequirementPatch) -> str:
     """The lines this save changed, as the CRM counts them now."""
-    was = {r.requirement_id: r for r in before.requirements}
-    changed = [
-        r
-        for r in after.requirements
-        if (old := was.get(r.requirement_id)) is None
-        or (old.product_sku, old.product_text, old.quantity, old.unit, old.units)
-        != (r.product_sku, r.product_text, r.quantity, r.unit, r.units)
-    ]
+    changed = _changed(before, after)
     text = "saved." if not changed else f"saved. On file now: {'; '.join(line_words(r) for r in changed)}."
     if (day := _new_date(before, after)) is not None:  # 28 Dec (fix.md 31): 9 January was "next Saturday"
         text += f' Needed by {full_date(day)}: say the date in full, never "next Saturday".'
@@ -193,6 +197,17 @@ def _on_file(before: DealContext, after: DealContext, patch: RequirementPatch) -
     if len(changed) == 1 and _rounded_up(patch, changed[0]):
         text += " We sell whole units, so the part unit was rounded up: say so in a few words."
     return text
+
+
+def _changed(before: DealContext, after: DealContext) -> list[RequirementView]:
+    was = {r.requirement_id: r for r in before.requirements}
+    return [
+        r
+        for r in after.requirements
+        if (old := was.get(r.requirement_id)) is None
+        or (old.product_sku, old.product_text, old.quantity, old.unit, old.units)
+        != (r.product_sku, r.product_text, r.quantity, r.unit, r.units)
+    ]
 
 
 def _new_date(before: DealContext, after: DealContext) -> date | None:
@@ -253,6 +268,7 @@ async def _place(
 async def save_all(ctx: AgentContext, products: Sequence[RequirementPatch]) -> str:
     """#371 (26 Dec): before, only the first of several products named together was saved, the others were
     forgotten or landed on one deal. The conversation stays on the enquiry it was on."""
+    before = ctx.deal
     known = {d.number: d.stage for d in ctx.deal.other_open_deals}
     last = ctx.deal_id
     saved: dict[uuid.UUID, None] = {}  # in the buyer's order
@@ -286,7 +302,8 @@ async def save_all(ctx: AgentContext, products: Sequence[RequirementPatch]) -> s
         lines.append(f"- {deal.number}: {words}")
         unknown += [r.product_text or r.product_sku for r in deal.requirements if r.quantity is None]
     log.info("tool.products_saved", named=len(products), enquiries=len(lines), open_points=len(open_points))
-    return _all_saved(ctx, lines, [u for u in unknown if u], open_points, len(products))
+    text = _all_saved(ctx, lines, [u for u in unknown if u], open_points, len(products))
+    return "\n".join(x for x in (text, what_it_started(ctx, before)) if x)
 
 
 def _all_saved(
@@ -312,6 +329,7 @@ def _all_saved(
     if named > MAX_PRODUCTS:
         text += f" Only the first {MAX_PRODUCTS} products were saved: call save_products again with the rest."
     return (
-        f"{text} Then ask ONE short question, only about what is still unclear or missing. You are still on "
-        f"enquiry {ctx.deal.number}: call switch_deal before you save anything about another one."
+        f"{text} Then ask ONE short question about what is still unclear or missing; none when nothing is. "
+        f"You are still on enquiry {ctx.deal.number}: call switch_deal before you save anything about "
+        "another one."
     )

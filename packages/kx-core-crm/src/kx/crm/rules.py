@@ -6,7 +6,7 @@ against the signed requirements, without wading through SQL.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Final, Literal, get_args
@@ -57,7 +57,7 @@ class StageFacts:
     caller that forgets one is refused (fail closed): the stage button, the AI and the jobs all pass the same
     check, and nobody moves a deal to a stage it has not earned (WP-E28, 4 Dec)."""
 
-    qualified: bool = False  # §8 (#103): at least the BASIC level (a product and one channel)
+    qualified: bool = False  # §8 (#103): at least the BASIC level (`qualification_level`)
     quote_sent: bool = False  # #319 / #198: a quote approved (Approval 1) AND sent to the buyer
     final_quote: bool = False  # #104 / #319: the latest version is the final quote, approved and sent
 
@@ -126,10 +126,14 @@ def next_stages(current: DealStage, facts: StageFacts) -> list[DealStage]:
 
 
 # ---------------------------------------------------------------- qualification
+# what is missing before we can write where the buyer wants to hear from us: their choice, or its address
+ChannelGap = Literal["preferred_channel", "whatsapp_number", "email_address"]
+
+
 @dataclass(frozen=True, slots=True)
 class QualificationFacts:
-    """What the deal knows (D68; OPEN_QUESTIONS #103, decided 1 Dec, name rule 2 Dec). Every requirement line
-    counts, not only the first."""
+    """What the deal knows (D68; OPEN_QUESTIONS #103, decided 1 Dec, name rule 2 Dec; fix.md 45, 28 Dec).
+    Every requirement line counts, not only the first."""
 
     has_product: bool  # some line names a product, even unclear
     lines_matched: bool  # every line is a catalogue item (the automatic quotation needs it)
@@ -137,16 +141,33 @@ class QualificationFacts:
     has_contact_name: bool
     has_phone_or_email: bool
     channel_verified: bool = False  # the buyer wrote from it, or the Requirement Summary reached it (§8.2)
-    has_needed_by: bool = False  # #319 (16 Dec): the delivery date, required for the FULL level
+    has_needed_by: bool = False  # #319 (16 Dec): the delivery date
+    has_place: bool = False  # fix.md 45: a city, or they collect it from our factory
+    channel_gap: ChannelGap | None = "preferred_channel"  # fix.md 45; None = chosen, with its address
+    for_a_person: bool = False  # fix.md 45: the AI reported that the rest will not come ("Pricing needed")
 
 
 QualificationLevel = Literal["basic", "full"]
 
+# every detail the automatic move waits for, as our staff read it (the "Pricing needed" task, the history)
+DETAILS: Final[Mapping[str, str]] = {
+    "product": "which product",
+    "product_details": "the exact catalogue item",
+    "quantity": "the quantity",
+    "contact_name": "the buyer's name",
+    "preferred_channel": "where to send it (WhatsApp, email or Telegram)",
+    "whatsapp_number": "the WhatsApp number",
+    "email_address": "the email address",
+    "contact_phone_or_email": "a phone number or an email",
+    "delivery_place": "the delivery place (a city, or that they collect it)",
+    "needed_by": "the delivery date",
+}
+
 
 def missing_fields(facts: QualificationFacts) -> tuple[str, ...]:
-    """What the AI still asks for, in asking order, to reach the FULL level (the automatic quotation).
-    Country, city and company are optional (the AI asks for them naturally); the name is asked but needed
-    only while no channel is verified (2 Dec)."""
+    """What is still missing, in the order the AI asks for it. Empty: the system moves the deal to QUALIFIED
+    by itself and the quotation is prepared (fix.md 45, 28 Dec, Hamthan). The name, the delivery place and the
+    channel were optional before (#103, #319)."""
     out: list[str] = []
     if not facts.has_product:
         out.append("product")
@@ -154,37 +175,50 @@ def missing_fields(facts: QualificationFacts) -> tuple[str, ...]:
         out.append("product_details")  # match each product to a catalogue item
     if not facts.has_quantity:
         out.append("quantity")
-    if not facts.has_phone_or_email:
-        out.append("contact_phone_or_email")
-    if not facts.has_contact_name and not facts.channel_verified:
+    if not facts.has_contact_name:
         out.append("contact_name")
+    if facts.channel_gap is not None:
+        out.append(facts.channel_gap)
+    if not facts.has_phone_or_email and facts.channel_gap in (None, "preferred_channel"):
+        out.append("contact_phone_or_email")  # else the number or address of their channel is asked for
+    if not facts.has_place:
+        out.append("delivery_place")
     if not facts.has_needed_by:
-        out.append("needed_by")  # #319: by when the buyer needs it (asked once, #238)
+        out.append("needed_by")
     return tuple(out)
 
 
-def missing_for_basic(facts: QualificationFacts) -> tuple[str, ...]:
-    """WP-E28: what still keeps the deal below the BASIC level (what a person must add before moving it to
-    QUALIFIED): the product, a channel, and the name while no channel is verified. Empty = BASIC reached."""
+def in_words(details: Iterable[str]) -> str:
+    """`missing_fields` as our staff read them: "the quantity, the delivery date"."""
+    return ", ".join(DETAILS[d] for d in details)
+
+
+def missing_for_a_person(facts: QualificationFacts) -> tuple[str, ...]:
+    """The least a salesperson can price by hand and answer: a product, and a phone or an email."""
     out: list[str] = []
     if not facts.has_product:
         out.append("product")
     if not facts.has_phone_or_email:
         out.append("contact_phone_or_email")
-    if not facts.has_contact_name and not facts.channel_verified:
-        out.append("contact_name")
     return tuple(out)
 
 
+def missing_for_basic(facts: QualificationFacts) -> tuple[str, ...]:
+    """WP-E28: what still keeps the deal below the BASIC level (what a person must add before moving it to
+    QUALIFIED): the product, a channel, and the name while no channel is verified. Empty = BASIC reached.
+    fix.md 45: a buyer who will not give their name is no reason to hold a deal the AI reported."""
+    named = facts.has_contact_name or facts.channel_verified or facts.for_a_person
+    return (*missing_for_a_person(facts), *(() if named else ("contact_name",)))
+
+
 def qualification_level(facts: QualificationFacts) -> QualificationLevel | None:
-    """#103: BASIC = a product description and one channel (and the name while the channel is unverified):
-    QUALIFIED for a manual quotation, moved on by the salesperson. FULL = besides, every line a catalogue
-    item with its quantity, and (#319, 16 Dec) the delivery date: the automatic quotation. None = not yet."""
-    basic = (
-        facts.has_product and facts.has_phone_or_email and (facts.has_contact_name or facts.channel_verified)
-    )
-    if not basic:
+    """#103: BASIC = `missing_for_basic` is empty: QUALIFIED for a manual quotation, by the judgement of a
+    salesperson or on the AI's report (fix.md 45). FULL = besides, every line a catalogue item with its
+    quantity, and (#319, 16 Dec) the delivery date: the automatic quotation. None = not yet."""
+    if missing_for_basic(facts):
         return None
+    if facts.for_a_person and missing_fields(facts):
+        return "basic"  # a person prices it, with what is missing in front of them
     return "full" if facts.lines_matched and facts.has_quantity and facts.has_needed_by else "basic"
 
 

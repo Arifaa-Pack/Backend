@@ -314,8 +314,8 @@ async def test_one_click_never_switches_the_brand(world: World) -> None:
         ),
         AiRole.LEAD_QUALIFICATION,
     )
-    await w.gw.set_contact(deal, ContactPatch(name="Omar"), AiRole.CONTACT_CAPTURE)
-    assert (await w.gw.try_qualify(deal, AiRole.LEAD_QUALIFICATION)).qualified
+    omar = ContactPatch(name="Omar", preferred_channel="whatsapp")
+    await w.gw.set_contact(deal, omar, AiRole.CONTACT_CAPTURE)
     await w.pump()
     await request_quote(w, deal)
     await decide(w, deal, SARA)

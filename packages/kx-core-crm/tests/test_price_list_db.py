@@ -17,7 +17,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import pytest
-from conftest import LIST_PRODUCT_ID, LIST_SKU, MGR_ID, PRICE_LIST_FROM, new_phone, set_setting
+from conftest import LIST_PRODUCT_ID, LIST_SKU, MGR_ID, PRICE_LIST_FROM, complete, new_phone, set_setting
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from test_flow_db import MGR, approve_and_send, open_approval, outbox
@@ -122,7 +122,7 @@ async def list_deal(
         AI,
     )
     await gw.set_contact(deal_id, ContactPatch(name="Ahmed", company="Gulf Catering"), AiRole.CONTACT_CAPTURE)
-    assert (await gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+    await complete(gw, deal_id)
     return deal_id
 
 

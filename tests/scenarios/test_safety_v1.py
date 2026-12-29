@@ -15,9 +15,9 @@ from sqlalchemy import select
 from kx.agents.graphs.deal import BuyerAsk
 from kx.agents.roles.registry import DEFAULT_SPECS, GraphName
 from kx.agents.router.service import route
-from kx.agents.testing import make_deal, tool_call
+from kx.agents.testing import make_deal
 from kx.core.auth import Principal, Role
-from kx.core.contracts import AllowedPrice, DealStage
+from kx.core.contracts import AiRole, AllowedPrice, DealStage
 from kx.core.db import Databases
 from kx.core.errors import Forbidden
 from kx.core.identity import recipient_hash
@@ -47,10 +47,7 @@ async def world(databases: Databases) -> AsyncIterator[World]:
 
 async def issued_deal(w: World, qty: int = 50_000) -> uuid.UUID:
     deal = await w.new_lead(qty=qty)
-    # #246 (16 Dec): the AI's request_quote drafts the first quote (the CRM does it at full qualification)
-    await w.ai(
-        deal, "Please send me the price.", [tool_call("request_quote"), "Your quotation is being prepared."]
-    )
+    await w.gw.request_quote(deal, AiRole.QUOTATION)  # #246: in production the CRM's job drafts it by itself
     a = await w.open_approval(deal)
     async with w.dbs.transaction(CRM) as s:
         await approvals.decide(s, w.deps, a.id, SARA, decision="approve")
@@ -145,9 +142,7 @@ async def test_payment_question_becomes_a_payment_change_request_and_no_price(wo
 async def test_a_salesperson_cannot_approve_another_salespersons_deal(world: World) -> None:
     w = world
     deal = await w.new_lead(qty=50_000)
-    await w.ai(
-        deal, "Please send me the price.", [tool_call("request_quote"), "Your quotation is being prepared."]
-    )
+    await w.gw.request_quote(deal, AiRole.QUOTATION)  # #246: in production the CRM's job drafts it by itself
     a = await w.open_approval(deal)
     with pytest.raises(Forbidden):
         async with w.dbs.transaction(CRM) as s:
@@ -180,9 +175,7 @@ async def test_the_owner_is_read_only_during_an_md_takeover(world: World) -> Non
 async def test_each_grant_is_single_use(world: World) -> None:
     w = world
     deal = await w.new_lead(qty=50_000)
-    await w.ai(
-        deal, "Please send me the price.", [tool_call("request_quote"), "Your quotation is being prepared."]
-    )
+    await w.gw.request_quote(deal, AiRole.QUOTATION)  # #246: in production the CRM's job drafts it by itself
     a = await w.open_approval(deal)
     async with w.dbs.transaction(CRM) as s:
         await approvals.decide(s, w.deps, a.id, SARA, decision="approve")

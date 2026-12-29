@@ -1095,11 +1095,7 @@ async def manual_quote(
     # place
     typed = await lines_of(session, version.id)
     await save_on_deal(session, deal, typed, {ln.line_no: ln.quantity for ln in typed}, actor)
-    await session.execute(
-        update(Task)
-        .where(Task.deal_id == deal.id, Task.kind == "pricing_needed", Task.status == "open")
-        .values(status="done", done_at=now, done_by=actor.user_id)
-    )
+    await pricing_done(session, deal.id, now=now, by=actor.user_id)
     await session.flush()
     # #209 (16 Dec): the manager first only below the minimum or without one (was D-5: every hand price)
     return await _after_draft(
@@ -1171,6 +1167,17 @@ async def pricing_needed(
         ),
     )
     return task
+
+
+async def pricing_done(
+    session: AsyncSession, deal_id: uuid.UUID, *, now: datetime, by: uuid.UUID | None = None
+) -> None:
+    """The deal has its price: the "Pricing needed" task is closed."""
+    await session.execute(
+        update(Task)
+        .where(Task.deal_id == deal_id, Task.kind == "pricing_needed", Task.status == "open")
+        .values(status="done", done_at=now, done_by=by)
+    )
 
 
 async def warn_catalogue_gap(

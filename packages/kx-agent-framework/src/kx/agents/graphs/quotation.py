@@ -1,4 +1,4 @@
-"""Quotation graph: qualify -> request quote -> wait (durable interrupt) for the human approval -> reply.
+"""Quotation graph: ready? -> request quote -> wait (durable interrupt) for the human approval -> reply.
 
 The wait can last hours (2 h approval window, paused overnight), so the graph is checkpointed
 (AsyncPostgresSaver, thread_id = deal ref) and resumed by the QUOTE_APPROVED / QUOTE_REJECTED /
@@ -19,7 +19,8 @@ from kx.agents.graphs.compose import compose
 from kx.agents.guard.text import few_emojis
 from kx.agents.llm.service import ModelSet
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.next_step import channel_chosen
+from kx.agents.runtime.next_step import channel_chosen, missing_words
+from kx.core.contracts import DealStage
 from kx.core.errors import Conflict
 from kx.core.logging import get_logger
 
@@ -73,11 +74,12 @@ def build_quotation_graph(
     models: ModelSet, checkpointer: Checkpointer = None
 ) -> CompiledStateGraph[QuotationState, AgentContext, QuotationState, QuotationState]:
     async def qualify(state: QuotationState, runtime: Runtime[AgentContext]) -> QuotationState:
+        """28 Dec (fix.md 45): the CRM moves the deal by itself; here only what it says."""
         ctx = runtime.context
-        result = await ctx.gateway.try_qualify(ctx.deal_id, ctx.spec.role)
-        if result.qualified:
+        deal = await ctx.gateway.deal_context(ctx.deal_id)
+        if deal.stage is not DealStage.NEW:
             return {"status": "waiting"}
-        how = "Before we can quote, politely ask for: " + ", ".join(result.missing_fields) + "."
+        how = f"Before we can quote, politely ask for: {missing_words(deal.missing_fields)}."
         return {
             "status": "not_qualified",
             "reply": await compose(models, ctx, state.get("text", ""), how, ()),

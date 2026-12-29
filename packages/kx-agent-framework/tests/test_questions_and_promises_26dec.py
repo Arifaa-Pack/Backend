@@ -22,7 +22,7 @@ from kx.agents.guard.promises import own_answer, promised_answer
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore, Phrase
 from kx.agents.router.service import GraphName, Route
-from kx.agents.runtime.context import AgentContext, ToolCallRecord
+from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts
 from kx.agents.runtime.questions import QuestionRead, TeamRead
 from kx.agents.runtime.service import AgentService
@@ -238,10 +238,11 @@ def test_the_ai_reads_what_it_asked_and_our_teams_answers() -> None:
 async def test_a_turn_that_is_cut_off_still_says_the_quotation_is_coming() -> None:
     """Live check 27 Dec: the buyer gave their last details, the quotation was requested, the answer passed the
     website's 25 seconds, and they read only the safe line."""
-    svc, ctx = _service(_gateway(DealStage.QUALIFIED), tool_call("request_quote"), "On its way.")
+    gw = _gateway(missing_fields=("contact_name",))
+    svc, ctx = _service(gw, tool_call("set_contact", {"contact": {"name": "Rohi"}}), "On its way.")
     assert svc._too_slow(ctx).startswith(PROMPTS.phrase(Phrase.SAFE_REPLY, "en"))
     agent = build_conversation_agent(svc.runner.models.for_tier(ctx.spec.tier))
-    await agent.ainvoke({"messages": [HumanMessage("by email please")]}, context=ctx)
+    await agent.ainvoke({"messages": [HumanMessage("I am Rohi")]}, context=ctx)
     assert svc._too_slow(ctx).startswith(PROMPTS.phrase(Phrase.QUOTE_IN_PREPARATION, "en"))
 
 
@@ -348,7 +349,7 @@ async def test_no_second_card_when_the_team_already_has_it() -> None:
     ctx.log.passed_on = True
     await _said(svc, ctx, "Do you have BRC?", f"Our team will confirm that. {WHICH}")
     svc, ctx = _service(gw)
-    ctx.log.tool_calls.append(ToolCallRecord("request_quote", {}, "ok", "", 1))
+    ctx.log.quote_requested = True  # the save of this turn completed the order: our team is on it
     await _said(svc, ctx, "Send it please", f"Our team will check it and get back to you. {WHICH}")
     assert gw.calls == []
 

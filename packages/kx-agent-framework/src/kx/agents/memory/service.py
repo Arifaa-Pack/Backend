@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.agents.llm.service import ModelSet
+from kx.agents.memory.notes import NOTES_PROMPT, without_figures
 from kx.agents.orm import SCHEMA, AgentRun, Conversation, GuardEvent, KnowledgeGap, Turn, Visitor
 from kx.core import events as ev
 from kx.core.contracts import Channel
@@ -41,9 +42,10 @@ _COVERED: Final = re.compile(r"^\[turns 1-(\d+)\] ")  # DDL has no summary water
 DEAL_SUMMARY_CHARS: Final = 1200
 DEAL_SUMMARY_PROMPT: Final = (
     "Write what a salesperson reads at the top of a B2B deal page, in 3 to 5 short lines: what the buyer "
-    "wants (product, quantity, destination), where the conversation stands, open questions, and what the "
-    "buyer is waiting for. Plain words, no greeting, English. Copy a price only if it appears in the turns; "
-    "never invent one. No phone numbers or email addresses."
+    "wants (product, quantity, destination, date), where the conversation stands, open questions, and what "
+    "the buyer is waiting for. What the buyer wants is exactly what 'On file' says, whatever else the chat "
+    "says. Plain words, no greeting, English. A day is always its date, never 'next Saturday' or 'tomorrow'. "
+    "Copy a price only if it appears in the turns; never invent one. No phone numbers or email addresses."
 )
 
 
@@ -326,12 +328,8 @@ class TurnStore:
         transcript = "\n".join(f"{sp}: {tx}" for sp, tx in rows)
         msg = await models.runnable().ainvoke(
             [
-                SystemMessage(
-                    "Update the running summary of a B2B sales chat in 5 lines: product, quantity, "
-                    "country, contact details given (no numbers of phones/emails), open questions, "
-                    "commitments made. Never invent prices."
-                ),
-                HumanMessage(f"Summary so far: {summary or '-'}\n\nNew turns:\n{transcript}"),
+                SystemMessage(NOTES_PROMPT),
+                HumanMessage(f"Notes so far: {summary or '-'}\n\nNew turns:\n{transcript}"),
             ],
             config,
         )
@@ -339,7 +337,7 @@ class TurnStore:
             await s.execute(
                 update(Conversation)
                 .where(Conversation.id == conversation_id)
-                .values(summary=f"[turns 1-{target}] {msg.text}")
+                .values(summary=f"[turns 1-{target}] {without_figures(msg.text)}")
             )
         return True
 
@@ -349,12 +347,13 @@ class TurnStore:
         models: ModelSet,
         conversation_id: uuid.UUID,
         *,
+        on_file: str = "",
         handoff: bool = False,
         config: RunnableConfig | None = None,
     ) -> str | None:
         """§7A.2 (D23): the short summary at the top of the CRM deal page, published as
-        `conversation.summary_updated.v1` (the CRM stores it on the deal). Returns the text, or None when
-        no refresh is due."""
+        `conversation.summary_updated.v1` (the CRM stores it on the deal). `on_file`: the order as the CRM
+        holds it, which counts more than the chat. Returns the text, or None when no refresh is due."""
         async with databases.transaction(LogicalDb.AGENTS) as s:
             stmt = select(Conversation.summary, Conversation.deal_ref).where(
                 Conversation.id == conversation_id
@@ -372,7 +371,9 @@ class TurnStore:
         msg = await models.runnable().ainvoke(
             [
                 SystemMessage(DEAL_SUMMARY_PROMPT),
-                HumanMessage(f"Earlier: {earlier or '-'}\n\nRecent turns:\n{transcript}"),
+                HumanMessage(
+                    f"On file: {on_file or '-'}\n\nEarlier: {earlier or '-'}\n\nRecent turns:\n{transcript}"
+                ),
             ],
             config,
         )

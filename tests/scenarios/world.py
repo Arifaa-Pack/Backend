@@ -40,6 +40,7 @@ from kx.core.contracts import (
     AiRole,
     AllowedPrice,
     ContactPatch,
+    DealStage,
     OutboundRequest,
     RequirementPatch,
 )
@@ -204,7 +205,7 @@ class World:
             clock=lambda: self.now,
         )
         self.pause_alerts = PauseAlerts(self.auto, voice, self.sender)
-        self.followups = FollowUps(dbs, self.auto, self.sender)
+        self.followups = FollowUps(dbs, self.auto, self.sender, buyers=self.gw)
         self.handlers = EventHandlers(
             dbs, self.auto, self.sender, self.ladder, self.scheduler, lambda: self.now
         )
@@ -280,8 +281,10 @@ class World:
             ),
             AiRole.LEAD_QUALIFICATION,
         )
-        await self.gw.set_contact(deal_id, ContactPatch(name=name, language=language), AiRole.CONTACT_CAPTURE)
-        assert (await self.gw.try_qualify(deal_id, AiRole.LEAD_QUALIFICATION)).qualified
+        buyer = ContactPatch(name=name, language=language, preferred_channel="whatsapp")
+        await self.gw.set_contact(deal_id, buyer, AiRole.CONTACT_CAPTURE)
+        deal = await self.gw.deal_context(deal_id)
+        assert deal.stage is DealStage.QUALIFIED  # 28 Dec (fix.md 45): the last detail moved it
         await self.pump()
         return deal_id
 

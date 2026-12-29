@@ -25,10 +25,18 @@ from langgraph.types import Command
 from kx.agents.roles.language import language_name
 from kx.agents.roles.registry import CATALOGUE_TOOLS, SITE_TOOLS, SPECIALIST_TOOLS, Phrase
 from kx.agents.runtime.context import AgentContext, ToolCallRecord
-from kx.agents.runtime.next_step import BEFORE_QUOTE, WEBSITE_CHANNELS, channel_chosen, still_open
+from kx.agents.runtime.next_step import (
+    BEFORE_QUOTE,
+    SENT_ON,
+    WEBSITE_CHANNELS,
+    channel_chosen,
+    missing_words,
+    quote_destination,
+    still_open,
+)
 from kx.agents.runtime.order_summary import in_words
 from kx.core.causes import FIXES
-from kx.core.contracts import AllowedPrice, DealContext, DealStage, QuoteView, RequirementView
+from kx.core.contracts import AllowedPrice, DealContext, DealStage, OtherDeal, QuoteView, RequirementView
 from kx.core.dates import full_date
 from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
@@ -72,7 +80,7 @@ STATUS_OF_TOOL: Final[dict[str, Phrase]] = {
     "ask_product_specialist": Phrase.STATUS_DETAILS,
     "ask_manufacturing_specialist": Phrase.STATUS_DETAILS,
     "search_knowledge": Phrase.STATUS_DETAILS,
-    "request_quote": Phrase.STATUS_QUOTE,
+    "price_by_hand": Phrase.STATUS_QUOTE,
 }
 _STATUS_CHARS: Final = 40
 WEBSITE_GUIDE: Final = (
@@ -127,18 +135,15 @@ def _reach_line(ctx: AgentContext) -> str:
     """WP-H2 (live website test, 15 Dec): the AI said "our sales team will contact you" and "we'll send it on
     WhatsApp" before the visitor had said how to reach them. It is told, every turn, whether they have."""
     where = ctx.deal.contact.preferred_channel
-    if channel_chosen(ctx.deal) and where is not None:
-        return f"The visitor wants the quotation {_WHERE.get(where, 'on ' + where)}."
     if ctx.deal.contact.guest:  # 28 Dec (fix.md 3): not a matter for this chat
         return "Our sales team knows where this buyer's quotation goes: never ask, and never say where."
+    if channel_chosen(ctx.deal) and where is not None:
+        return f"The visitor wants the quotation {SENT_ON.get(where, 'on ' + where)}."
     return (
         "The visitor has NOT yet said how they want to receive the quotation (WhatsApp, email or Telegram). "
         "Never say that our team will contact, call, email or message them, or that anything will be sent to "
         "them, until they have."
     )
-
-
-_WHERE: Final = {"whatsapp": "on WhatsApp", "email": "by email", "telegram": "on Telegram"}
 
 
 def _site_lines(ctx: AgentContext) -> list[str]:
@@ -332,6 +337,25 @@ def _whose_chat(ctx: AgentContext) -> list[str]:
     return lines
 
 
+def _being_prepared(ctx: AgentContext) -> str:
+    """28 Dec (fix.md 45): the CRM moves a deal by itself, perhaps before this turn (a detail read from the
+    visitor's message, the Telegram link, a colleague): every turn says that the quotation is on its way."""
+    if ctx.deal.stage is not DealStage.QUALIFIED:
+        return ""
+    return (
+        "Our team is preparing the quotation of this enquiry; once it is approved it goes out "
+        f"{quote_destination(ctx.deal.contact, ctx.channel)}. Tell the buyer so once, if they do not know it "
+        "yet; there is nothing to request."
+    )
+
+
+def _state(other: OtherDeal) -> str:
+    """Where another enquiry of the buyer stands: what it still needs, or that its quotation is coming."""
+    if other.stage is DealStage.QUALIFIED:
+        return "; its quotation is being prepared"
+    return f"; still needs {missing_words(other.missing)}" if other.missing else ""
+
+
 def _salesperson_fact(d: DealContext) -> str:
     """27 Dec (Hamthan): the work number whenever talking to a person would help the buyer; the CRM holds no
     other number of the salesperson."""
@@ -433,10 +457,11 @@ def _asking_lines(ctx: AgentContext, *, agent: bool) -> Iterator[str]:
     asked before and not answered. If nothing is missing, ask nothing". `agent`: the AI ends its reply itself;
     a reply written to an instruction asks only what that says."""
     ours = bool(ctx.ask_known or ctx.confirm_question)  # this turn's one question is the system's
-    if agent and "product_details" in ctx.deal.missing_fields:
+    if agent and ctx.deal.stage in BEFORE_QUOTE and "product_details" in ctx.deal.missing_fields:
         yield (
-            "A product on this enquiry is not matched to a catalogue item yet: find it (find_products) and "
-            "save its product_sku once it is clear which one they mean; ask only what decides it."
+            "A product on this enquiry is not matched to a catalogue item yet: find it (find_products, "
+            "product_variants) and save its product_sku once it is clear which one they mean; ask only what "
+            "decides it. When no item of ours fits, call price_by_hand once the other details are in."
         )
     if agent and not ours:
         open_ = still_open(ctx)
@@ -516,6 +541,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     # them), so the AI names the line a quantity is for and moves to the right deal instead of overwriting
     lines.extend(_line_fact(r) for r in d.requirements)
     lines.extend(_order_lines(d, prices=bool(prices)))
+    lines.append(_being_prepared(ctx))
     if ctx.channel not in WEBSITE_CHANNELS and d.stage in BEFORE_QUOTE and not channel_chosen(d):
         # 19 Dec (Hamthan: "the user says Telegram; if he isn't saying anything we have to ask in the follow
         # up questions about preferred channels, clearly"): writing here or tapping a link chooses nothing
@@ -529,7 +555,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
         lines.append(
             "The buyer's OTHER open enquiries (one per product; call switch_deal with the number before you "
             "save or answer anything about one of them): "
-            + "; ".join(f"{o.number} ({o.products})" for o in d.other_open_deals)
+            + "; ".join(f"{o.number} ({o.products}{_state(o)})" for o in d.other_open_deals)
             + "."
         )
     if prices:

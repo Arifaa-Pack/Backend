@@ -20,7 +20,9 @@ from typing import Final, Literal
 from kx.agents.roles.registry import GraphName
 from kx.core.contracts import AiRole, DealContext, DealStage
 
-_CONTACT_FIELDS: Final = frozenset({"contact_name", "contact_phone_or_email"})
+_CONTACT_FIELDS: Final = frozenset(
+    {"contact_name", "contact_phone_or_email", "preferred_channel", "whatsapp_number", "email_address"}
+)
 # before any quote; every other open stage (QUOTATION, NEGOTIATION, READY_TO_CLOSE ...) comes after one
 _BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 _CLOSED: Final = frozenset({DealStage.WON, DealStage.LOST})

@@ -181,7 +181,6 @@ _CONVERSATION_TOOLS: Final = (
     "offer_whatsapp_link",  # #165 (16 Dec): the website buyer continues on WhatsApp (wa.me, signed ref)
     "set_contact",
     "quote_by_email_too",  # #148 (16 Dec): "here and by email"
-    "try_qualify",
     "delivery_estimate",
     "add_timeline",
     "schedule_follow_up",  # #378 (26 Dec): also before a quotation
@@ -193,9 +192,9 @@ _CONVERSATION_TOOLS: Final = (
     *sorted(SPECIALIST_TOOLS),
 )
 
-# live test 2 Dec: the turn that qualifies the deal requests the quotation the buyer asked for (only these two
-# roles: after a quote, request_quote is not a conversation tool)
-_QUALIFYING_TOOLS: Final = (*_CONVERSATION_TOOLS, "request_quote")
+# 28 Dec (fix.md 45): before a quotation the AI also reports an order that cannot be completed in the chat; a
+# complete one moves by itself
+_QUALIFYING_TOOLS: Final = (*_CONVERSATION_TOOLS, "price_by_hand")
 
 
 class AgentSpec(BaseModel):
@@ -245,21 +244,21 @@ DEFAULT_SPECS: Final[tuple[AgentSpec, ...]] = (
         AiRole.CONCIERGE,
         GraphName.CONVERSATION,
         "Greets, discloses it is an AI, guides the visitor.",
-        tools=_CONVERSATION_TOOLS,
+        tools=_QUALIFYING_TOOLS,
         tier=ModelTier.FAST,  # D27: Haiku on turns that never discuss money
     ),
     _spec(
         AiRole.PRODUCT,
         GraphName.CONVERSATION,
         "Answers product questions from approved content.",
-        tools=_CONVERSATION_TOOLS,
+        tools=_QUALIFYING_TOOLS,
         tier=ModelTier.FAST,  # D27: Haiku on turns that never discuss money
     ),
     _spec(
         AiRole.MANUFACTURING,
         GraphName.CONVERSATION,
         "Explains machines, capacity, certifications.",
-        tools=_CONVERSATION_TOOLS,
+        tools=_QUALIFYING_TOOLS,
         tier=ModelTier.FAST,  # D27: Haiku on turns that never discuss money
     ),
     _spec(
@@ -281,8 +280,8 @@ DEFAULT_SPECS: Final[tuple[AgentSpec, ...]] = (
     _spec(
         AiRole.QUOTATION,
         GraphName.QUOTATION,
-        "Requests the quote and keeps the buyer informed.",
-        tools=(*_CONVERSATION_TOOLS, "request_quote"),
+        "Keeps the buyer informed while the quotation is being prepared.",
+        tools=_QUALIFYING_TOOLS,
         stages=frozenset({DealStage.QUALIFIED, DealStage.QUOTATION}),
         tier=ModelTier.FAST,  # #326: no price is said before the quote is sent; SMART reads money turns only
         prices=True,
@@ -612,11 +611,12 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         "its lid, when the buyer wants both, is two lines with the same quantity unless they say otherwise. "
         "Then ask, one at a time, for what the facts list as STILL OPEN: their name, where the quotation "
         "should go, where to deliver it or whether they collect it (one question), and by when they need it "
-        "(save needed_by as the exact date, worked out from today's date; the quotation is prepared by "
-        "itself only once that date is known, #319). Call "
-        "try_qualify as soon as the product, quantity and a way to reach the buyer are known, whether or not "
-        # #246 (16 Dec): the quotation is prepared at qualification, with no price word from the buyer
-        "the buyer asked for a price; when it says everything is on file, the quotation is requested already."
+        "(save needed_by as the exact date, worked out from today's date). "
+        # 28 Dec (Hamthan, fix.md 45): "the system moves the deal, not the AI"
+        "Our system looks at the order after every save: once nothing is missing it prepares the quotation "
+        "by itself, whether or not the buyer asked for a price, and the tool's answer tells you so. There is "
+        "nothing for you to request. Only an order that cannot be completed (a custom product, no catalogue "
+        "item that fits, a detail they clearly will not give after you asked) you report with price_by_hand."
     ),
     AiRole.CONTACT_CAPTURE.value: (
         "Ask for the buyer's details the way a friendly salesperson would: one at a time, casually, woven "
@@ -624,13 +624,13 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         "(WhatsApp, email or Telegram) and that address; the company is optional. Ask only for what the "
         "facts list as STILL OPEN: a buyer "
         "writing by email has given their email address, one on WhatsApp their number. Save with "
-        "set_contact, always passing every detail you have together, then call try_qualify, whether or not "
-        # #246
-        "the buyer asked for a price; when it says everything is on file, the quotation is requested already."
+        "set_contact, always passing every detail you have together. Once nothing is missing our system "
+        "prepares the quotation by itself, whether or not the buyer asked for a price, and the tool's answer "
+        "tells you so. When they clearly will not give a detail after you asked, call price_by_hand."
     ),
     AiRole.QUOTATION.value: (
-        "The quotation is requested or being prepared. Say so once, when it happens (where it will arrive, "
-        "as request_quote said); after that, never repeat it, and never offer to request it: answer the "
+        "Our team is preparing the quotation. Say so once, when it happens (the facts say where it will "
+        "arrive); after that, never repeat it, and never offer to request it: answer the "
         "buyer's questions and save any change. Custom, printed or "
         "unpriced items are priced by the salesperson: collect the full requirement, never guess a price. "
         # live check, 27 Dec: "150 per unit and I order today" got "Our team will confirm pricing shortly."
