@@ -34,6 +34,7 @@ from kx.agents.runtime.next_step import (
 )
 from kx.agents.runtime.order_summary import in_words
 from kx.agents.runtime.runs import UsageMeter
+from kx.agents.runtime.tidy import without_one
 from kx.core.causes import FIXES
 from kx.core.contracts import DealContext
 from kx.core.logging import content, get_logger
@@ -119,12 +120,6 @@ def without_repeats(reply: str, line: str) -> str:
     return "".join(p for p in pieces(reply) if not any(likeness(p, o) >= _REPEATS for o in ours)).strip()
 
 
-def without_questions(text: str) -> str:
-    """The reply without any question of its own: the system asks this turn's one question in fixed words."""
-    kept = [p for p in pieces(text) if not without_last_emojis(p).endswith(QUESTION_MARKS)]
-    return "".join(kept).strip()
-
-
 async def right_question(  # noqa: PLR0917 - the reply with everything it is judged by
     models: ModelRouter,
     ctx: AgentContext,
@@ -149,13 +144,13 @@ async def right_question(  # noqa: PLR0917 - the reply with everything it is jud
         return reply, None if verdict in _ASK_NOTHING else question
     question = asks[-1]
     if (in_kg := _foil_in_kg(question, open_)) is not None:
-        return _without(reply, question), in_kg.question
+        return without_one(reply, question), in_kg.question
     verdict = await _verdict(models, ctx, deal, buyer_text, reply, question, open_)
     if verdict in _KEEP:
         return reply, None
     ours = _ours(open_, deal, (*ctx.asked_lately, question), (*ctx.asked_twice, question))
     instead = None if verdict == "closing" else summary if ours is None else ours.question
-    head = _without(reply, question)
+    head = without_one(reply, question)
     log.info("turn.question_replaced", verdict=verdict, **content(question=question, instead=instead))
     if not head and instead is None:  # the reply was only that question: never go quiet
         return reply, None
@@ -211,14 +206,6 @@ def _word_for_word(question: str, asked: Sequence[str]) -> bool:
     """The very question we asked before ("... change it to 25 units?" after "... to 20 units?" is not)."""
     said = _FIGURES.findall(question)
     return any(likeness(question, a) >= SAME and _FIGURES.findall(a) == said for a in asked)
-
-
-def _without(reply: str, question: str) -> str:
-    """The reply without this one question."""
-    at = reply.rfind(question)
-    head, rest = reply[:at].rstrip(), reply[at + len(question) :]
-    joint = "\n" if rest.startswith("\n") else " "
-    return f"{head}{joint}{rest.strip()}".strip()
 
 
 def _said_now(buyer_text: str, reply: str, question: str) -> str:
@@ -320,5 +307,4 @@ __all__ = [
     "known_facts",
     "right_question",
     "without_closing_question",
-    "without_questions",
 ]

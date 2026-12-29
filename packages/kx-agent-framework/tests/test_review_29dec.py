@@ -26,8 +26,9 @@ from kx.agents.router.service import route
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts
 from kx.agents.runtime.next_step import questions_in
-from kx.agents.runtime.questions import without_closing_question, without_questions, without_repeats
+from kx.agents.runtime.questions import without_closing_question, without_repeats
 from kx.agents.runtime.service import RECURSION_LIMIT, GraphRunner
+from kx.agents.runtime.tidy import without_questions
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel
 from kx.core.contracts import CounterVerdict, CounterVerdictKind
 from kx.core.money import grouped
@@ -338,6 +339,8 @@ def _container_only() -> Any:
         ("Yes, the 8325 comes with its own lid, so you get the container and lid together.", True),
         ("It is made in our Ajman factory with the lid included.", True),
         ("The price includes the matching lid.", True),
+        ("Noted: 12 units of the 8325 aluminium container (with its matching lid), by Friday.", True),
+        ("Noted: 5 units of the 8325, which is an aluminium container with its matching lid.", True),
         ("There is a matching lid for it: shall I add it?", False),
         ("The lid is a separate item with its own price.", False),
         ("I can add the matching lid to your order.", False),

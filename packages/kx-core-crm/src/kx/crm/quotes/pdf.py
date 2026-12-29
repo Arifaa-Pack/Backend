@@ -579,12 +579,21 @@ class SummaryDocument:
         return "rtl" if self.lang in RTL_LANGUAGES else "ltr"
 
 
+def _asked_for(ln: SummaryLine) -> str:
+    """30 Dec (live check: "304 34 ALU POT ROUND"): the units first with the pieces beside, as the message
+    with the quotation says it (`_summary`); a line in loose pieces stays "50,000 aluminium containers"."""
+    if not ln.quantity:
+        return ln.description
+    if ln.unit == "kg":
+        return f"{fmt_qty(ln.quantity.normalize())} kg of {ln.description}"
+    if ln.units and ln.quantity > ln.units:
+        return f"{quantity_words(ln.units, int(ln.quantity / ln.units), ln.unit)} of {ln.description}"
+    return f"{fmt_qty(ln.quantity)} {ln.description}"
+
+
 def summary_phrase(doc: SummaryDocument) -> str:
     """ "50,000 Aluminium container 750 ml, delivery to Riyadh" (no prices)."""
-    parts = [
-        " ".join(x for x in (fmt_qty(ln.quantity) if ln.quantity else None, ln.description) if x)
-        for ln in doc.lines
-    ]
+    parts = [_asked_for(ln) for ln in doc.lines]
     place = doc.delivery_city or doc.delivery_country
     if place:
         parts.append(TEXTS.get("buyer.summary_delivery_to", doc.lang, place=place))

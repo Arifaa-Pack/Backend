@@ -414,6 +414,12 @@ def _final_quotation(d: DealContext, who: str) -> str:
             f"The buyer said yes to this order: the FINAL quotation is with {who} for approval and is NOT "
             "sent yet."
         )
+    if d.order is not None and d.order.waiting:  # 30 Dec (live check): "a clear yes to the summary below"
+        return (
+            f"There is NO final quotation yet, and nothing for the buyer to confirm now: {who} first decides "
+            f"{'; '.join(d.order.waiting)}, and then sends an updated quotation. Say so when it fits; never "
+            "ask for a yes, never point to a summary, and never say that our price holds for the change."
+        )
     asked = "We showed the buyer the whole order and asked for a clear yes. " if d.agreement else ""
     return (
         f"{asked}There is NO final quotation yet: never say that it was sent or is being made. It is made "
@@ -427,6 +433,9 @@ def _order_lines(d: DealContext, *, prices: bool) -> Iterator[str]:
     order, who = d.order, d.salesperson_name or "our salesperson"
     if d.latest_quote is not None:
         yield _quoted(d.latest_quote, prices=prices)
+        if d.latest_quote.status == "sent" and not d.revision_waiting:
+            # 30 Dec (live check): "your quotation will reach you here once our team has prepared it"
+            yield "They HAVE this quotation already: never say that it is being prepared or will still come."
     if order is None:
         return
     if order.kind == "first":

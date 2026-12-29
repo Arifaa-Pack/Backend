@@ -311,14 +311,17 @@ async def shipping_cartons(
 
 
 @tool
-async def offer_telegram_link(runtime: Runtime) -> str:
+async def offer_telegram_link(runtime: Runtime, write_there: bool = True) -> str:
     """Website chat only: the buyer wants to continue on Telegram (or to get the quotation there). Gives a
     link for the buyer to tap: it opens our Telegram bot and joins their Telegram to this conversation. When
-    we still have to ask for their name or a phone or email first, the answer says so."""
+    we still have to ask for their name or a phone or email first, the answer says so. write_there: true when
+    they want to talk to us or to get things there ("telegram", "can we talk on telegram?", "send everything
+    on telegram"): from then on we write to them there; false only when they merely ask about it."""
     ctx = runtime.context
     url = ctx.channel_links.telegram_url(ctx.deal_id) if ctx.channel_links is not None else None
     if ctx.channel not in WEBSITE_CHANNELS or url is None:
         return "Telegram is not available here: offer WhatsApp or email instead."
+    chosen = await _write_on_telegram(runtime) if write_there else ""
     # 28 Dec (Hamthan, fix.md 25): only who is moving to Telegram is asked for, never the product or the
     # quantity, and the system asks: the AI said it had asked visitors nobody had asked
     ctx.log.link_held = ask_before_link(await ctx.gateway.deal_context(ctx.deal_id), ctx.link_asked)
@@ -328,14 +331,32 @@ async def offer_telegram_link(runtime: Runtime) -> str:
             f"The link comes right after one question: we still need {what}. The system puts that question "
             "under your reply. Say yes to Telegram in a few warm words; ask nothing and do not mention a "
             "link. When they answer, also when they would rather not say, save what they gave with "
-            "set_contact and call offer_telegram_link again."
+            f"set_contact and call offer_telegram_link again.{chosen}"
         )
     return (
         f"Give the buyer this link exactly, on its own line: {url}\nSay that tapping it opens our "
         "Telegram, that this enquiry goes on there and that the link works for 24 hours. Add one short line "
         "that whoever opens the link can see this enquiry, so share it only with people who may (26 Dec, "
-        "#365). Never change the link."
+        f"#365). Never change the link.{chosen}"
     )
+
+
+async def _write_on_telegram(runtime: Runtime) -> str:
+    """30 Dec (live check): "actually send everything on telegram" got the link and nothing was saved, so the
+    quotations still went by email. Whoever asks for Telegram chose it, like with set_contact."""
+    ctx = runtime.context
+    before = ctx.deal
+    if before.contact.preferred_channel == "telegram":
+        return ""
+    asked = await only_their_choice(ctx, ContactPatch(preferred_channel="telegram"), runtime.state)
+    if asked.preferred_channel is None:
+        return ""
+    await ctx.gateway.set_contact(ctx.deal_id, with_buyer_words(asked, _buyer_words(runtime)), ctx.spec.role)
+    ctx.deal = await ctx.gateway.deal_context(ctx.deal_id)
+    if ctx.deal.contact.preferred_channel != "telegram":  # a website chat on a saved buyer's enquiry
+        return ""
+    started = what_it_started(ctx, before, new_too=False)
+    return " Saved: we write to them on Telegram from now on." + (f" {started}" if started else "")
 
 
 @tool

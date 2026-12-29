@@ -20,7 +20,7 @@ from kx.agents.roles.registry import AgentSpec, Phrase, PromptStore
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.site.models import SiteAction, SiteContext
 from kx.core.contracts import AllowedPrice, Channel, CrmGateway, DealContext, SiteManifest
-from kx.core.money import plain
+from kx.core.money import grouped
 from kx.core.units import measure_word
 
 GuardKind = Literal[
@@ -81,7 +81,7 @@ class OfferMade:
         if language.split("-", 1)[0].lower() == "ar":
             measure = MEASURE_AR.get(measure, measure)
         return prompts.phrase(key, language).format(
-            currency=self.currency, amount=plain(self.amount), pieces=f"{self.pieces:,}", measure=measure
+            currency=self.currency, amount=grouped(self.amount), pieces=f"{self.pieces:,}", measure=measure
         )
 
 

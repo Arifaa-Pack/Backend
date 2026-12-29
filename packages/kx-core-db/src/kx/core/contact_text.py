@@ -934,3 +934,15 @@ def country_name(code: str, language: str = "en") -> str:
         if name:
             return name
     return code.strip().upper()
+
+
+_WITH_THE: Final = frozenset(
+    {"AE", "BS", "CD", "CF", "DO", "GB", "GM", "KM", "KY", "MH", "MV", "NL", "PH", "SB", "SC", "US"}
+)
+
+
+def in_country(code: str, language: str = "en") -> str:
+    """The name as it stands after "in" (30 Dec): "in the United Arab Emirates", "in Qatar"."""
+    name = country_name(code, language)
+    english = name == country_name(code) and code.strip().upper() in _WITH_THE
+    return f"the {name}" if english else name

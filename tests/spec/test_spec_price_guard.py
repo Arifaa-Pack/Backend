@@ -308,3 +308,45 @@ def test_a_date_written_out_is_no_price(text: str, prices: list[str]) -> None:
     """30 Dec: the message with the quotation says "at our prices of 29 December 2026", and the guard read the prices
     29 and 2026 in it."""
     assert [amount for amount, _ in amounts(text, "AED")] == [D(p) for p in prices]
+
+
+@pytest.mark.parametrize(
+    ("text", "raws"),
+    [
+        ("Our round pots come in 22,25, 29, 34 or 39 cm.", []),
+        ("Sizes: 22,25 cm", []),
+        ("مقاسات 22,25 و 29 سم", []),
+        ("We only make it in 500, 650 and 1,000 ml", []),
+        ("The price is 22,25 for the 30 cm roll", ["22,25"]),
+        ("I can do 22,25 for you", ["22,25"]),
+        ("Yes, down to minus 40 for the container. The lid only down to minus 20.", []),
+        ("It is only good up to 220 °C", []),
+        ("Our final price is minus 40", ["40"]),  # a price word before it: never a way to hint at a discount
+        ("I can do 450 for you", ["450"]),
+    ],
+)
+def test_sizes_and_temperatures_are_no_prices(text: str, raws: list[str]) -> None:
+    """30 Dec (live check): "i need aluminium pots" was answered with "the price comes with your quotation", because the
+    sizes in the AI's reply were refused as prices; our salesperson's "down to minus 40" was too."""
+    assert [m.raw for m in guard.extract_prices(text, default_currency="AED")] == raws
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("The price is without VAT; 5% VAT is added.", True),
+        ("VAT of 5% is added in the total.", True),
+        ("VAT (5%) comes on top", True),
+        ("تضاف ضريبة القيمة المضافة بنسبة 5%", True),
+        ("另加 5% 增值税", True),
+        ("15% VAT is added", False),  # not the rate of this quotation
+        ("I can give you 5% off, VAT extra", False),
+        ("With 5% discount and VAT", False),
+        ("VAT is extra, and you save 5%", False),
+        ("5% less if you order today", False),
+    ],
+)
+def test_the_vat_rate_may_be_named_only_as_the_rate_of_the_vat(text: str, ok: bool) -> None:
+    """30 Dec (live check): "is VAT included?" could never be answered: "5%" was refused like a discount."""
+    assert guard.check_prices(text, [], vat_rate=D(5)).ok is ok
+    assert not guard.check_prices(text, []).ok  # without a quotation there is no rate to name

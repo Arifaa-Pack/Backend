@@ -60,6 +60,7 @@ from kx.agents.runtime.next_step import at_our_factory
 from kx.agents.runtime.order_summary import Summary, names_all, new_values, without_code
 from kx.agents.runtime.questions import without_repeats
 from kx.core.causes import FIXES
+from kx.core.contact_text import in_country
 from kx.core.contracts import (
     AllowedPrice,
     ChangeField,
@@ -110,6 +111,10 @@ _COUNTER_HOW: Final[dict[str, str]] = {
     "help "
     "you do more for them: a larger quantity or regular orders. Name no quantity yourself: a quantity comes "
     "only from the buyer or from our quotation.",
+    # 30 Dec (live check): "why 305, I asked for 300", seconds after our manager's answer
+    "manager_price_stands": "They come back to the price they named, which we have just looked at for them. "
+    "Say warmly that we looked at their wish and that this is what we can do for their quantity, and ask "
+    "whether you should prepare the final quotation at this price.",
     "ask_for_target": "They named no figure: ask which price they have in mind, or whether they could take a "
     "larger quantity or order today.",
 }
@@ -679,10 +684,13 @@ class _Writer:
         assert r is not None
         order = self.ctx.deal.order
         if r.kind == "summary" and not did.lines and order is not None and order.complete:
-            line = self._shown(s.changed(r.changed, order))
-            return await self._first_line(line, _SAY_CHANGED, new_values(r.changed))
+            line = s.changed(r.changed, order)
+            if why := self._rounded(r.changed).strip():  # before "Here are the updated terms:"
+                *said, last = pieces(line)
+                return self._shown(f"{''.join(said).rstrip()} {why} {last}".strip())
+            return await self._first_line(self._shown(line), _SAY_CHANGED, new_values(r.changed))
         if r.kind in ("summary", "noted", "revision", "person"):
-            return s.told(r, self.ctx.deal, waits=not did.lines)
+            return f"{s.told(r, self.ctx.deal, waits=not did.lines)}{self._rounded(r.changed)}"
         if r.kind == "same":
             if order is not None and order.complete and order.state == "open" and not locked(self.ctx):
                 return self._shown(s.now())
@@ -721,7 +729,21 @@ class _Writer:
         said where it belongs, beside the offer or in the summary."""
         if r is None or r.kind not in ("summary", "noted", "revision", "person"):
             return ""
-        return self.summary.noted([c for c in r.changed if c.field != "unit_price"], self.ctx.deal.order)
+        noted = self.summary.noted([c for c in r.changed if c.field != "unit_price"], self.ctx.deal.order)
+        return f"{noted}{self._rounded(r.changed)}"
+
+    def _rounded(self, changed: Sequence[Any]) -> str:
+        """30 Dec (live check: "10 pots" became "1 unit (76 pcs)" without a word): why the figure is ours."""
+        order, pieces = self.ctx.deal.order, self.read.rounded_from
+        if pieces is None or order is None or not any(c.field == "quantity" for c in changed):
+            return ""
+        line = order.lines[0]
+        if line.quantity is None:
+            return ""
+        size, asked = (quantity_words(Decimal(n), 1, "pcs") for n in (line.pieces_per_unit, pieces))
+        units = quantity_words(line.quantity, line.pieces_per_unit, line.unit)
+        said = self.ctx.prompts.phrase(Phrase.QUANTITY_ROUNDED, self.ctx.language)
+        return " " + said.format(size=size, asked=asked, units=units)
 
     def _after_noted(self, r: OrderChangeResult | None, line: str) -> str:
         noted = self._noted(r)
@@ -800,9 +822,14 @@ class _Writer:
         ctx.log.no_question = did.step == "requoted" or (answered and ask.intent == "closing")
         # every other step here is one question of ours, which the next message answers
         ctx.log.ask_again = not (ctx.log.no_question or (answered and ask.intent == "question"))
-        if did.step in ("which_city", "ajman"):
-            key = Phrase.NEXT_CITY if did.step == "which_city" else Phrase.NEXT_AJMAN
-            return ctx.prompts.phrase(key, ctx.language)
+        if did.step == "ajman":
+            return ctx.prompts.phrase(Phrase.NEXT_AJMAN, ctx.language)
+        if did.step == "which_city":  # 30 Dec: "send to qatar" was asked for the city and the country
+            where = ctx.deal.order.country if ctx.deal.order is not None else None
+            if where is None:
+                return ctx.prompts.phrase(Phrase.NEXT_CITY, ctx.language)
+            asked = ctx.prompts.phrase(Phrase.NEXT_CITY_IN, ctx.language)
+            return asked.format(country=in_country(where, ctx.language))
         if did.step == "which_place":
             safe = ctx.prompts.phrase(Phrase.NEXT_CITY, ctx.language)
             return await self._compose(

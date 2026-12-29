@@ -111,6 +111,9 @@ class Phrase(StrEnum):
     NEXT_DELIVERY = "next_delivery"  # the place, or collecting: one question (fix.md 42)
     NEXT_CITY = "next_city"  # they want it delivered and have not said where
     NEXT_AJMAN = "next_ajman"  # only "Ajman": collect there, or deliver there?
+    NEXT_CITY_IN = "next_city_in"  # 30 Dec: the country is known, the city is not
+    NEXT_WHICH_ITEM = "next_which_item"  # 30 Dec: "an aluminium container": which one?
+    QUANTITY_ROUNDED = "quantity_rounded"  # 30 Dec: "10 pots" of a unit of 76 are one unit
     NEXT_NEEDED_BY = "next_needed_by"  # #238: once, optional
     NEXT_EMAIL_DOCUMENTS = "next_email_documents"  # #298: WhatsApp / Telegram, once after the summary
     ASSISTANT_INTRO = "assistant_intro"  # #229: the first reply says it is the company's AI assistant
@@ -427,6 +430,7 @@ _BASE_RULES: Final = (
     "When you save or change something, say exactly what, as the tool's answer or the facts have it, a date "
     "always in full ('Noted: delivery by Saturday 9 January 2027'), never 'next Saturday' and never 'with "
     "this change'. "
+    "Speak of a colleague by name, never as he or she. "
     "Address the buyer only by the name given in the contact details; when no name is known, greet "
     "neutrally (for example 'Hello!'). On email (#185, 15 Dec) you may take the name from the signature of "
     "the buyer's own newest message, never from quoted or forwarded parts or email headers, and save it with "
@@ -437,8 +441,10 @@ _BASE_RULES: Final = (
     "then recommend the one or two products that fit best and say why in a few words; the buyer decides. "
     # #380 (26 Dec): "999999999999 pieces" became the first of three containers we had offered
     "Save an item (product_sku) only once they chose it. When only one product fits, offer it and ask "
-    "whether it is the one. When they choose a container that has a matching lid, offer the lid once, while "
-    "they are choosing, and never again after a no. Another product that goes well with theirs you may "
+    "whether it is the one. When they choose a container that has a matching lid, mention the lid once, "
+    "while they are choosing, as a remark ('There is a matching lid too: just say so and I add it'), never "
+    "as a second question beside another one, and never again after a no. Another product that goes well "
+    "with theirs you may "
     "mention once, as a remark, never as a question. "
     "Only state facts your tools returned (search_knowledge, find_products, product_variants, the "
     "specialists, get_deal_context) or our sales team answered. State a product size, capacity, dimension, "
@@ -643,8 +649,9 @@ _ROLE_PROMPTS: Final[dict[str, str]] = {
         "buyer's questions and save any change. Custom, printed or "
         "unpriced items are priced by the salesperson: collect the full requirement, never guess a price. "
         # live check, 27 Dec: "150 per unit and I order today" got "Our team will confirm pricing shortly."
-        "When the buyer names a price before our quotation is with them, never repeat their figure: say in "
-        "good spirits that you keep their target in mind and talk about it once they have the quotation."
+        "Only when the buyer named a price of their own before our quotation is with them: never repeat "
+        "their figure, and say in good spirits that you keep it in mind and talk about it once they have the "
+        "quotation. When they only ask what it costs, say that the prices come on the quotation."
     ),
     AiRole.COMMERCIAL_APPROVAL.value: (
         "Summarise the quote for the approving salesperson in three lines: what the buyer asked, anything "

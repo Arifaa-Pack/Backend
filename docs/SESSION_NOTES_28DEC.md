@@ -32,6 +32,39 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 | Check 2 | real AI on the throwaway copy `kxcheck29` ($0.104 of $5 spent) | update rehearsal on a fresh copy passed (5 s, only 090's price wish changed); image being built again; next: the scenarios in `copy/tools/sc.py`, repeated |
 | End | SRS lines, OPEN_QUESTIONS #409-#424 and part 1.13, architecture, hand-off for the screens: **done** (`84b1754`, `a6c7e2c`). Open: kxlocal backed up and updated, 091 separated from Sophina, tester pack, progress log, the final full check, then the push | half |
 
+## Live round 2 (30 Dec, 0:34-0:45, 23 scenarios, all chats read; $2.61 of $5 spent in all)
+
+Works: Sophina's chat (one price request, the manager's 305, the final quotation), Eddie / Marcus / the name-only
+visitor on her Telegram account, the forwarded link, flow 28 end to end, two products, a price by hand (rejected,
+approved, both steps by the manager), an expired quotation, all nine answers to the delivery question, each deal
+moves once whatever detail comes last, three enquiries and a change of channel, a stranger with a saved email.
+
+To fix (each with a test), state in brackets:
+
+1. A buyer deleted in the CRM could never write again (every message refused) [built, tests pass, not committed]
+2. "8325 container" saved as the 8325 LID; "8325 container" not matched, so no quotation: the CRM picks the item when
+   the words fit exactly one of our items [open]
+3. "send everything on telegram" / "can we talk on telegram": the link came, the channel was not saved, quotations
+   went by email [open]
+4. A reply held 4 s by the per-buyer limit waited up to 60 s for the next sweep [open]
+5. "5% VAT" counted as a forbidden percentage; "22, 25, 29 cm" and "minus 40" as prices [open]
+6. "container with its matching lid" passed the lid check [open]
+7. A yes to our own question ("12 instead of 10?" "ok") not saved before the quotation [open]
+8. Two questions in one message; the name asked twice; a leftover sentence behind a removed question; the question
+   on the link's line [open]
+9. "No date needed! ... By when do you need it?" [open]
+10. "an aluminium container" went to the team instead of "which one?" [open]
+11. A yes on Telegram to the summary shown on the website was asked again [open]
+12. After the quotation was sent: "your quotation will reach you"; "the order summary shown below" with none below
+    [open]
+13. The same thing said twice in one reply (food safety, payment) [open]
+14. Requirement Summary: "304 34 ALU POT ROUND" instead of "4 units (304 pcs) of 34 ALU POT ROUND" [open]
+15. "Which city and country?" when the country is known; "Country: Qatar. Is everything correct?" alone [open]
+16. "10 pots" -> "1 unit (76 pcs)" without a word why [open]
+17. "why 305, I asked for 300", right after the manager's answer, started a second request [open]
+18. "I'm keeping your target in mind" without a target; "I already have your name saved" [open]
+19. Small: "AED 4248.00" without the comma, "16.50 kg", "him" for a colleague [open]
+
 ## Part A as built (the rules, for the review and the live test)
 
 * A website visitor is never joined to a saved buyer on a guess. `contacts.same_as_id` / `same_as_why`: **typed**

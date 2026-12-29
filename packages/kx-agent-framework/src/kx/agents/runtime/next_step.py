@@ -23,6 +23,7 @@ from typing import Final, NamedTuple
 from kx.agents.roles.registry import Phrase, PromptStore
 from kx.agents.runtime.context import AgentContext, LinkDetail
 from kx.agents.site.models import ShowProduct, SiteAction, SiteContext
+from kx.core.contact_text import in_country
 from kx.core.contracts import (
     ContactPatch,
     ContactView,
@@ -177,6 +178,7 @@ _ASKS_FOR: Final[tuple[tuple[Phrase, re.Pattern[str]], ...]] = (
 # the phrases that ask for the same detail in another case of it
 _SAME_DETAIL: Final[dict[Phrase, Phrase]] = {
     Phrase.NEXT_CITY: Phrase.NEXT_DELIVERY,
+    Phrase.NEXT_CITY_IN: Phrase.NEXT_DELIVERY,
     Phrase.NEXT_AJMAN: Phrase.NEXT_DELIVERY,
     Phrase.NEXT_QUANTITY_KG: Phrase.NEXT_QUANTITY,
     Phrase.NEXT_EMAIL_DOCUMENTS: Phrase.NEXT_EMAIL,
@@ -333,6 +335,7 @@ _FOR_THE_AI: Final[dict[Phrase, str]] = {
     Phrase.NEXT_DELIVERY: "where to deliver it (city and country) or whether they collect it from our Ajman "
     "factory, in ONE question",
     Phrase.NEXT_CITY: "the city and country to deliver to",
+    Phrase.NEXT_CITY_IN: "the city in {country} to deliver to",
     Phrase.NEXT_AJMAN: "whether they collect it from our factory in Ajman or want it delivered in Ajman",
     Phrase.NEXT_NEEDED_BY: "by which date they need it",
     Phrase.NEXT_EMAIL_DOCUMENTS: "their email address, once, so we can also send documents by email",
@@ -352,11 +355,14 @@ def needed(
     product the visitor is looking at (or the AI just showed) while none is saved on the deal. `asked_once`:
     what we ask only once in a conversation (`once_asked`)."""
     out = []
+    where = next((r.delivery_country for r in deal.requirements if r.delivery_country), None)
     for phrase, product in _open(deal, channel, topic):
-        if phrase not in asked_once:
-            named = {"product": product or ""}
-            question = prompts.phrase(phrase, language).format(**named)
-            out.append(Needed(phrase, question, _FOR_THE_AI[phrase].format(**named)))
+        if phrase in asked_once:
+            continue
+        key = Phrase.NEXT_CITY_IN if phrase is Phrase.NEXT_CITY and where else phrase
+        named = {"product": product or "", "country": in_country(where, language) if where else ""}
+        question = prompts.phrase(key, language).format(**named)
+        out.append(Needed(key, question, _FOR_THE_AI[key].format(**named)))
     return out
 
 
@@ -437,11 +443,18 @@ def at_our_factory(city: str | None) -> bool:
     return (city or "").strip().casefold() == "ajman"
 
 
-def once_asked(said: Sequence[str], prompts: PromptStore, language: str) -> frozenset[Phrase]:
+def once_asked(
+    said: Sequence[str], prompts: PromptStore, language: str, stage: DealStage = DealStage.NEW
+) -> frozenset[Phrase]:
     """What we ask only once in a conversation and did already, read from our own earlier replies: the email
-    for the documents (#298), and what "Ajman" means (fix.md 42)."""
+    for the documents (#298), and what "Ajman" means (fix.md 42). 30 Dec (live check: "no date needed! By when
+    do you need it?"): once our team prepares the quotation, a detail the buyer left open when we asked is
+    theirs to leave open."""
     questions = [q for text in said for q in questions_in(text)]
     out = set()
+    if stage is DealStage.QUALIFIED:
+        details = {detail_of(q) for q in questions}
+        out |= {p for p in _FOR_THE_AI if _SAME_DETAIL.get(p, p) in details}
     if any(_EMAIL.search(q) and not _offers_channels(q) for q in questions):
         out.add(Phrase.NEXT_EMAIL_DOCUMENTS)
     if any(prompts.phrase(Phrase.NEXT_AJMAN, language) in text for text in said):

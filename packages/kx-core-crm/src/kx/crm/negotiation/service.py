@@ -119,6 +119,8 @@ async def evaluate_counter(
         assert cost is not None
         old = cost_mode.replace_base(cost.state, held)
         verdict = cost_mode.counter(old, ask_unit_price, ask_quantity)
+    if verdict.kind is _K.NEEDS_MANAGER and await _just_decided(session, deal, line, ask_unit_price):
+        verdict = _managers_price(line, order.currency)
     verdict = verdict.model_copy(update={"quantity": line.quantity, "change": change})
     await _record_round(
         session,
@@ -240,6 +242,38 @@ def _in_range(state: RangeState | None, line: OrderLine, ask: _Ask, currency: st
         currency=currency,
         concessions_left=0,
         reason="" if ours else "custom_item",
+        pieces_per_unit=line.pieces_per_unit if line.pieces_per_unit > 1 else None,
+        unit=line.unit,
+    )
+
+
+MANAGER_STANDS: Final = "manager_price_stands"
+
+
+async def _just_decided(session: AsyncSession, deal: Deal, line: OrderLine, ask: Decimal | None) -> bool:
+    """30 Dec (live check): "why 305, I asked for 300", seconds after the manager had looked at the 300, went
+    to them as a second request. The first time, the AI says that this is their answer; a buyer who insists
+    after that is the manager's again."""
+    newest = select(NegotiationRound).where(NegotiationRound.deal_id == deal.id)
+    last = (
+        await session.execute(newest.order_by(NegotiationRound.round_no.desc()).limit(1))
+    ).scalar_one_or_none()
+    return (
+        last is not None
+        and last.verdict == "exception"
+        and last.offered_unit_price == line.unit_price
+        and last.offered_quantity == line.quantity
+        and (ask is None or line.unit_price is None or ask < line.unit_price)
+    )
+
+
+def _managers_price(line: OrderLine, currency: str) -> CounterVerdict:
+    return CounterVerdict(
+        kind=_K.COUNTER,
+        offer_unit_price=line.unit_price,
+        currency=currency,
+        concessions_left=0,
+        reason=MANAGER_STANDS,
         pieces_per_unit=line.pieces_per_unit if line.pieces_per_unit > 1 else None,
         unit=line.unit,
     )

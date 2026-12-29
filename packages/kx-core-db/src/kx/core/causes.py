@@ -319,6 +319,8 @@ FIXES: Final[dict[str, str]] = {
     "site_map_empty": "the CMS has no published families or products, so the website assistant cannot move "
     "the page: load and publish the site content (`kx content import-site`, or data/load_data.ps1 on a test "
     "stack)",
+    "other_item": "the AI picked an item that the words of the line do not name (30 Dec: the lid for "
+    "'8325 container'): save the line with the item code the answer gives, and a second product on its own",
     "which_line": "the deal has several products: send the requirement_id of the line this is about",
     "new_product": "this product is not on the deal: one deal per product; start a deal for it, or send "
     "corrects=true with the line when the buyer corrected the product (#370)",

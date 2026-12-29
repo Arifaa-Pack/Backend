@@ -163,11 +163,14 @@ def to_check(
     if not complete and not (email_wanted and "email" in details):
         return {}
     shown, done = _state(contact)
-    return {
+    open_ = {
         kind: value
         for kind, value in details.items()
         if done.get(kind) != (h := detail_hash(kind, value)) and shown.get(kind) != h
     }
+    # 30 Dec (live check: "send to qatar", "doha", then "Country: Qatar. Is everything correct?"): the summary
+    # of the order names the place and asks for a yes to it, so a country alone is never asked about
+    return {} if set(open_) == {"country"} else open_
 
 
 async def deal_country(session: AsyncSession, deal_id: uuid.UUID) -> str | None:
@@ -355,24 +358,48 @@ def saved_buyer_ref(contact: Contact, buyer: Contact | None) -> SavedBuyerRef | 
 
 
 # ---------------------------------------------------------------- staff corrections (#216 / #297)
+def _has(kind: str, value: str) -> ColumnElement[bool]:
+    if kind == "phone":
+        return or_(Contact.phone_e164 == value, Contact.whatsapp_e164 == value)
+    return Contact.email == value if kind == "email" else telegram_of(value)  # any of their phones (#365)
+
+
 async def owner_of(session: AsyncSession, kind: str, value: str, *, editing: Contact) -> Contact | None:
     """The other buyer that holds this phone (or WhatsApp number), email or Telegram chat. A deleted buyer
-    counts (4 Dec soft delete): their row still holds the address, and the database allows it on one buyer
-    only. A visitor staff see under the buyer they are editing is no other buyer (28 Dec)."""
-    cond: ColumnElement[bool]
-    if kind == "phone":
-        cond = or_(Contact.phone_e164 == value, Contact.whatsapp_e164 == value)
-    elif kind == "email":
-        cond = Contact.email == value
-    else:
-        cond = telegram_of(value)  # any of the buyer's phones (#365)
+    does not count (30 Dec: nobody can open their page): see `free_from_deleted`. A visitor staff see under
+    the buyer they are editing is no other buyer (28 Dec)."""
+    joined = func.coalesce(Contact.same_as_why, "") == "joined"
     stmt = (
         select(Contact)
-        .where(cond, Contact.id != editing.id, func.coalesce(Contact.same_as_why, "") != "joined")
+        .where(_has(kind, value), Contact.id != editing.id, Contact.deleted_at.is_(None), ~joined)
         .order_by(visitors.only_repeats(), Contact.created_at)
     )
     rows = (await session.execute(stmt)).scalars()
     return next((c for c in rows if visitors.buyer_id_of(c) != editing.id), None)
+
+
+_LET_GO: Final = "This buyer was deleted, and the {kind} is on another record now"
+
+
+async def free_from_deleted(
+    session: AsyncSession, kind: str, value: str, *, to: Contact | None = None
+) -> list[ContactExpiredDetail]:
+    """30 Dec: a buyer deleted in the CRM wrote again and got no answer: the deleted record still held the
+    address, and the database allows it on one record only. Whoever writes from it, or gives it, has it now;
+    the deleted record keeps it in its history, where a restore shows it. Returns those rows, for a record
+    that is made right after."""
+    stmt = select(Contact).where(_has(kind, value), Contact.deleted_at.is_not(None)).with_for_update()
+    rows = []
+    for gone in list((await session.execute(stmt)).scalars()):
+        await _take_off(session, gone, kind, value)
+        note = _LET_GO.format(kind=kind)
+        rows.append(ContactExpiredDetail(contact_id=gone.id, kind=kind, value=value, note=note))
+        log.info("contact.let_go", kind=kind, contact_ref=str(gone.id), why="deleted")
+    for row in rows:
+        row.new_contact_id = to.id if to is not None else None
+    session.add_all(rows)
+    await session.flush()
+    return rows
 
 
 async def _holds(session: AsyncSession, contact: Contact, kind: str, value: str) -> bool:
@@ -462,6 +489,8 @@ async def edit_identity(
                 f"This {kind} already belongs to another buyer in the CRM. If it really is this buyer's now, "
                 "use 'these details now belong to a new buyer' with a short note."
             )
+        if value is not None:
+            await free_from_deleted(session, kind, value, to=contact)
         if old:
             _expire(session, contact, kind, old, note=note or "Corrected by staff", by=actor)
         _put_on(contact, kind, value)
@@ -504,6 +533,7 @@ async def claim_details(
                     other.id,
                 ),
             )
+        await free_from_deleted(session, kind, value, to=contact)
         old: str | None = getattr(contact, _COLUMN[kind])
         if old and old != value:
             _expire(session, contact, kind, old, note=note, by=actor)

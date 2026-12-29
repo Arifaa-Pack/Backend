@@ -157,11 +157,13 @@ async def price_by_hand(why: str, runtime: ToolRuntime[AgentContext]) -> str:
             "say it again if the buyer knows."
         )
     ctx.log.quote_requested = True
+    ctx.log.no_question = True  # 30 Dec (live check): "no date needed! ... By when do you need it?"
     where = quote_destination(ctx.deal.contact, ctx.channel)
     return (
         f"passed on: our salesperson prepares this quotation by hand, and then it goes out {where}. Tell the "
         "buyer so in a few words; promise no price and no time. Our salesperson sees what is missing "
-        f"({missing_words(result.missing_fields)}): never press the buyer for what they did not want to give."
+        f"({missing_words(result.missing_fields)}): never press the buyer for what they did not want to "
+        "give, and ask nothing now."
     )
 
 

@@ -7,6 +7,8 @@ Why a table and not Celery ETAs (Recommendation, Platform contest round 4):
 * replace / pull-forward / cancel by key are plain SQL.
 
 Write path:  service -> `JobStore.enqueue(...)` (own transaction) -> `Kicker.kick(jobs)` for work due now.
+             A wait shorter than the sweep (a reply held 4 seconds, a first retry) is handed over at once with
+             that delay; the row stays the record, so a lost message is found by the sweep.
 Dispatch:    Beat every 30 s -> `dispatch_due()` -> kick; the worker runs `JobRunner.run(job_id)`. The kicker
              routes each task to its queue (AI turns apart from sends, D-6) and does not resend a job whose
              queue still holds messages (it is waiting, not lost: D-7, live test 18 Nov).
@@ -70,6 +72,8 @@ def ids_of(args: Mapping[str, Any]) -> dict[str, object]:
 
 _SCHEMAS: Final = frozenset({"automation"})
 DISPATCH_GRACE: Final = timedelta(seconds=60)  # a kicked job not claimed by then may be kicked again
+SWEEP: Final = timedelta(seconds=30)  # Beat's `dispatch_due`: what is due sooner is never left to it
+_JUST_AFTER: Final = 0.3  # seconds: a job started before its time would not be claimed
 STUCK_AFTER: Final = timedelta(minutes=15)  # longest legitimate task run (PDF + upload + send)
 # 29 Dec: how long a running job keeps the others on its lock waiting. A worker stopped in the middle leaves
 # its job "running" until STUCK_AFTER; the buyer's next message must not wait that long for its answer
@@ -175,6 +179,7 @@ class Kick:
 
     job_id: uuid.UUID
     task: str
+    after: float = 0.0  # seconds to wait before it runs (never longer than the sweep)
 
 
 class Kicker(Protocol):
@@ -253,7 +258,7 @@ class JobStore:
             run_at=run_at.isoformat() if run_at else "now",
             already_pending=job_id is None,
         )
-        await self._kick_if_due(job_id, job)
+        await self._kick_soon(job_id, job)
         return job_id
 
     async def replace(
@@ -271,7 +276,7 @@ class JobStore:
         async with self._db.transaction(self._logical) as s:
             await s.execute(self._q["cancel_key"], {"v": dedup_key, "now": self._now()})
             job_id = await self._insert(s, job)
-        await self._kick_if_due(job_id, job)
+        await self._kick_soon(job_id, job)
         return job_id
 
     async def pull_forward(self, dedup_key: str | None = None, *, dedup_prefix: str | None = None) -> int:
@@ -312,9 +317,19 @@ class JobStore:
         found: uuid.UUID | None = (await s.execute(self._q["insert"], params)).scalar_one_or_none()
         return found
 
-    async def _kick_if_due(self, job_id: uuid.UUID | None, job: NewJob) -> None:
-        if job_id is not None and (job.run_at is None or job.run_at <= self._now()):
-            await self._kick([Kick(job_id, job.task)])
+    async def _kick_soon(self, job_id: uuid.UUID | None, job: NewJob) -> None:
+        if job_id is not None and (kick := self._at(job_id, job.task, job.run_at)) is not None:
+            await self._kick([kick])
+
+    def _at(self, job_id: uuid.UUID, task: str, run_at: datetime | None) -> Kick | None:
+        """Now, or in a few seconds; None: the sweep finds it in time. 30 Dec (live check): a buyer who wrote
+        quickly had their answer held for 4 seconds (the limit per buyer), and it left with the next sweep,
+        up to half a minute later."""
+        wait = timedelta(0) if run_at is None else run_at - self._now()
+        if wait > SWEEP:
+            return None
+        seconds = wait.total_seconds()
+        return Kick(job_id, task, after=seconds + _JUST_AFTER if seconds > 0 else 0.0)
 
     async def _kick(self, jobs: Sequence[Kick], *, resend: bool = False) -> None:
         if not jobs or self.kicker is None:
@@ -421,7 +436,8 @@ class JobStore:
                 self._q["fail"], {"id": job.id, "st": status, "at": run_at, "err": error[:2000], "now": now}
             )
             nxt = await self._next_on_lock(s, job)  # 29 Dec: a failure frees the thread as well
-        await self._kick(nxt)
+        again = self._at(job.id, job.task, run_at) if status == "todo" else None
+        await self._kick([*nxt, *([again] if again is not None else [])])
         return status
 
 

@@ -41,7 +41,7 @@ from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import telegram_of, use_telegram_chat
 from kx.crm.catalogue import api as catalogue
-from kx.crm.deals import contact_via, identity, visitors
+from kx.crm.deals import contact_via, identity, item_words, visitors
 from kx.crm.deals.reminder_task import NO_FOLLOW_UPS, reminder_by_hand
 from kx.crm.models import (
     Approval,
@@ -227,7 +227,8 @@ async def _insert_contact(
     visitor_ref: uuid.UUID | None,
 ) -> Contact:
     """Insert-or-get: the partial unique indexes on phone / email / Telegram chat make concurrent first
-    messages safe."""
+    messages safe. A deleted buyer who writes again is a new buyer (30 Dec)."""
+    left = await identity.free_from_deleted(session, kind, value) if kind and value else []
     phone = value if kind == "phone" else None
     values = {
         "id": new_id(),
@@ -254,6 +255,8 @@ async def _insert_contact(
     contact = await session.get(Contact, inserted) if inserted else await find_contact(session, kind, value)
     if contact is None:  # pragma: no cover - conflict row vanished (anonymised concurrently)
         raise Conflict("contact changed concurrently; retry")
+    for row in left:
+        row.new_contact_id = contact.id
     return contact
 
 
@@ -531,8 +534,7 @@ def line_text(r: DealRequirement) -> str:
         return what
     if (r.pieces_per_unit or 1) > 1:
         return f"{what} x {pricing.units_label(r.quantity, r.pieces_per_unit, r.unit or 'pcs')}"
-    qty = r.quantity.to_integral_value() if r.quantity == r.quantity.to_integral_value() else r.quantity
-    return f"{what} x {qty:,} {r.unit or ''}".rstrip()
+    return f"{what} x {r.quantity.normalize():,f} {r.unit or ''}".rstrip()  # 30 Dec: 16.5 kg, never 16.50
 
 
 def quantity_in_pieces(r: DealRequirement) -> tuple[Decimal | None, Decimal | None]:
@@ -930,8 +932,8 @@ async def _apply(
     if (day := data.get("needed_by")) is not None and day != req.needed_by:
         await _refuse_past_date(session, deal, day)
     held_pieces: Decimal | None = None
-    if (sku := data.pop("product_sku", None)) is not None:
-        product, website = await _product_for(session, sku)
+    if (named := await _named_product(session, req, data, actor)) is not None:
+        sku, product, website = named
         if product is not None:
             if product.id != req.product_id and req.quantity is not None and _in_pcs(req):
                 # #362: the quantity the line held, in pieces, counted again in the new item's units
@@ -951,7 +953,7 @@ async def _apply(
                 "product_text", f"{website.name} ({website.ref})" if website.ref else website.name
             )
             req.spec = {**req.spec, "website_product": website.cms_id}
-        else:
+        elif sku is not None:
             await _refuse_not_for_sale(session, sku, actor)
             if not req.product_text:
                 data.setdefault("product_text", sku)
@@ -1343,6 +1345,37 @@ async def _refuse_not_for_sale(session: AsyncSession, code: str, actor: Actor) -
         )
 
 
+async def _named_product(
+    session: AsyncSession, req: DealRequirement, data: dict[str, Any], actor: Actor
+) -> tuple[str | None, Product | None, WebsiteProduct | None] | None:
+    """The product this save names: (the code it came with, our item, the website product). None: it names
+    none. 30 Dec: the words of the line pick the item when they fit exactly one (`item_words`)."""
+    sku, text = data.pop("product_sku", None), data.get("product_text") or req.product_text
+    ai = actor.type == "ai"
+    if sku is None:
+        if not ai or req.product_id is not None or not data.get("product_text"):
+            return None
+        product, website = await item_words.from_words(session, text)
+        return None if product is None and website is None else (None, product, website)
+    product, website = await _product_for(session, sku)
+    if product is None and website is not None:
+        product = await item_words.item_named(session, website.cms_id, text)
+    elif ai and product is not None and product.id != req.product_id:
+        await _refuse_another_item(session, product, text)
+    return sku, product, website
+
+
+async def _refuse_another_item(session: AsyncSession, product: Product, text: str | None) -> None:
+    theirs = await item_words.another_one(session, product, text)
+    if theirs is not None:
+        raise RuleViolation(
+            f"{product.name} is not what this line says ({text}): that is {theirs.name}, item code "
+            f"{theirs.sku}",
+            reason="other_item",
+            product_sku=theirs.sku,
+        )
+
+
 async def _product_for(session: AsyncSession, code: str) -> tuple[Product | None, WebsiteProduct | None]:
     """The CRM product for what the AI or the buyer called it: the CRM code itself, else the one sellable ERP
     item of the website product named by its id or its reference (D61). (None, website product) when that
@@ -1625,6 +1658,8 @@ async def _save_addresses(
         ):
             await _note_other_detail(session, deal, contact, name, typed=value, held=held, actor=actor)
             continue
+        kind = "email" if field == "email" else "phone"
+        await identity.free_from_deleted(session, kind, value, to=contact)
         setattr(contact, column, value)
         if field == "phone":
             if held:

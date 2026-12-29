@@ -251,6 +251,24 @@ _DATE: Final = re.compile(
     rf"\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?)?{_MONTH}\.?,?\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?20\d\d\b"
 )
 _DATE_WINDOW: Final = 24  # characters on each side of a number that may belong to one date
+# 30 Dec (live check): bare numbers that are no price, unless a price word stands before them in the clause:
+# "our pots come in 22,25, 29 and 34 cm" (the list ends with its measure), "down to minus 40", "up to 220 °C"
+_SIZES_AFTER: Final = re.compile(
+    r"(?:\s*(?:,|/|&|-|–|and|or|و|أو|和|या)\s*[0-9][0-9.,]*)*\s*"
+    r"(?:cm|mm|ml|cc|inch(?:es)?|lit(?:re|er)s?|سم|مل|厘米|毫升)(?![a-z])"
+)
+_DEGREES: Final = re.compile(r"\s*(?:°|º|degrees?\b|درجة)")
+_BELOW_ZERO: Final = re.compile(r"(?:\bminus\s+|(?<![\w.])[-−–])$")
+# 30 Dec (live check): "VAT of 5% is added" was refused like a discount, and a buyer who asked about VAT got
+# "our team will confirm pricing shortly". The rate may be named right beside the word for the tax
+_VAT: Final = (
+    r"(?:vat|value[- ]added tax|ضريبة القيمة المضافة|القيمة المضافة|الضريبة|ضريبة|增值税|वैट|வாட்|வரி|වැට්)"
+)
+_VAT_AFTER: Final = re.compile(rf"\s*(?:的|of|uae|من)?\s*{_VAT}")
+_VAT_BEFORE: Final = re.compile(
+    rf"{_VAT}(?:[\s(:=]|is|at|of|rate|added|charged|the|uae|in|بنسبة|بمعدل|نسبتها|هي|是|为)*$"
+)
+_VAT_WINDOW: Final = 48
 _RANGE_GAPS: Final = frozenset({"-", "–", "—", "~", "to", "or", "/"})
 _WS: Final = frozenset(" \t\u00a0\u202f")  # incl. no-break + narrow no-break space
 _WS_BEFORE: Final = frozenset(" \t\n\r\u00a0\u202f")  # "AED\n0.19" is still AED
@@ -563,6 +581,20 @@ def _offer_bare(lt: str, s: int, e: int) -> bool:
     return word in _OFFER_FOLLOWERS
 
 
+def _a_measure(lt: str, s: int, e: int) -> bool:
+    """The number is a size in a list of sizes, or a temperature."""
+    if _SIZES_AFTER.match(lt, e) is not None or _DEGREES.match(lt, e) is not None:
+        return True
+    return _BELOW_ZERO.search(lt, max(0, s - 8), s) is not None
+
+
+def _of_the_vat(lt: str, s: int, e: int) -> bool:
+    """The percentage at lt[s:e] is the rate of the VAT: "5% VAT", "VAT is 5%", never "5% off, VAT extra"."""
+    if _VAT_AFTER.match(lt, e) is not None:
+        return True
+    return _VAT_BEFORE.search(lt, max(0, s - _VAT_WINDOW), s) is not None
+
+
 def _bare_currency(
     lt: str,
     s: int,
@@ -581,12 +613,10 @@ def _bare_currency(
         return _NOT_A_PRICE
     if prev_cur is not None and 0 <= s - prev_end <= 5 and lt[prev_end:s].strip() in _RANGE_GAPS:
         return prev_cur
-    if (
-        dec >= 2
-        or _has_keyword(lt, s)
-        or _PRICE_SUFFIX.match(lt, e) is not None
-        or (dec == 0 and _offer_bare(lt, s, e))
-    ):
+    keyword = _has_keyword(lt, s)
+    if not keyword and _a_measure(lt, s, e):
+        return _NOT_A_PRICE
+    if dec >= 2 or keyword or _PRICE_SUFFIX.match(lt, e) is not None or (dec == 0 and _offer_bare(lt, s, e)):
         return default_currency.upper() if default_currency else None
     return _NOT_A_PRICE
 
@@ -713,9 +743,10 @@ def check_prices(
     *,
     default_currency: str | None = None,
     allowed_percentages: Sequence[Decimal] = (),
+    vat_rate: Decimal | None = None,
 ) -> GuardResult:
     """ok iff every amount equals an allowed price at the speaker's precision (>= 2 dp) and every
-    percentage is in `allowed_percentages`."""
+    percentage is in `allowed_percentages`, or is `vat_rate` said as the rate of the VAT."""
     mentions, decimals = _scan(text, default_currency)
     if not mentions:
         return _OK_EMPTY
@@ -729,7 +760,9 @@ def check_prices(
         dec = decimals[idx]
         amount = mention.amount
         if dec < 0:
-            if amount not in allowed_percentages:
+            if amount in allowed_percentages:
+                continue
+            if amount != vat_rate or not _of_the_vat(text.lower(), mention.start, mention.end):
                 bad.append(mention)
             continue
         cur = mention.currency

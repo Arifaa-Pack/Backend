@@ -96,6 +96,11 @@ def refusal(exc: RuleViolation) -> str | None:
             "true and no requirement_id. When you cannot tell a correction from a second product, ask the "
             "buyer one short question"
         )
+    if reason == "other_item":  # 30 Dec (live check): the lid was saved for "8325 container"
+        return (
+            f"not saved: {exc.detail}. Save the line again with that item code, and never add a product the "
+            "buyer did not ask for; a lid they do ask for goes beside it with same_deal true"
+        )
     if reason == "quote_sent":  # #370: the buyer has our quotation for the first product
         return (
             "not saved: the buyer already has our quotation, so another product is for our salesperson: call "

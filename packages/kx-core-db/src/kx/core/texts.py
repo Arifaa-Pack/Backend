@@ -804,6 +804,43 @@ _define(
     si="අපි බෙදාහැරිය යුත්තේ කුමන නගරයකට සහ රටකටද?",
 )
 _define(
+    "ai.next_city_in",
+    "ai",
+    "Which city in {country} should we deliver to?",
+    'Next-step question: the buyer named the country and not the city (30 Dec: "send to qatar" was asked for '
+    "the city and the country).",
+    ar="إلى أي مدينة في {country} نوصل طلبك؟",
+    hi="{country} में हमें किस शहर में डिलीवर करना है?",
+    ta="{country} இல் எந்த நகரத்திற்கு நாங்கள் டெலிவரி செய்ய வேண்டும்?",
+    zh="我们应该送到{country}的哪个城市\uff1f",
+    si="{country} හි කුමන නගරයකට අපි බෙදාහැරිය යුතුද?",
+)
+_define(
+    "ai.next_which_item",
+    "ai",
+    "Which {product} do you need? A size or a model number is enough.",
+    "Next-step question: everything else is known and the product was named too generally to be one of ours "
+    '("an aluminium container"; 30 Dec). Asked once, then our salesperson matches it. {product} = as the '
+    "buyer named it.",
+    ar="أي {product} تحتاج؟ يكفي المقاس أو رقم الموديل.",
+    hi="आपको कौन सा {product} चाहिए? साइज़ या मॉडल नंबर काफ़ी है।",
+    ta="உங்களுக்கு எந்த {product} வேண்டும்? அளவு அல்லது மாடல் எண் போதும்.",
+    zh="您需要哪一款 {product}\uff1f告诉我们尺寸或型号就可以。",
+    si="ඔබට අවශ්‍ය කුමන {product} ද? ප්‍රමාණය හෝ මාදිලි අංකය ප්‍රමාණවත්.",
+)
+_define(
+    "ai.quantity_rounded",
+    "ai",
+    "It is sold in whole units of {size}, so {asked} make {units}.",
+    "30 Dec: beside a changed quantity the buyer gave in pieces, when the pieces do not fill whole units "
+    '("10 pots" of a unit of 76).',
+    ar="يُباع بوحدات كاملة من {size}، لذلك تُحسب {asked} على أنها {units}.",
+    hi="यह {size} की पूरी यूनिट में बिकता है, इसलिए {asked} का मतलब {units} है।",
+    ta="இது {size} கொண்ட முழு யூனிட்களாக விற்கப்படுகிறது, எனவே {asked} என்பது {units} ஆகும்.",
+    zh="该产品按每单位 {size} 整单位销售\uff0c所以 {asked} 按 {units} 计算。",
+    si="මෙය {size} අඩංගු සම්පූර්ණ ඒකක ලෙස විකිණේ, එබැවින් {asked} යනු {units} වේ.",
+)
+_define(
     "ai.next_ajman",
     "ai",
     "Will you collect it from our factory in Ajman, or should we deliver it to you in Ajman?",
@@ -1304,9 +1341,9 @@ _define(
 _define(
     "buyer.summary_next_text",
     "buyer",
-    "Our sales team is preparing your quotation. You'll receive it on WhatsApp shortly.",
+    "Our sales team is preparing your quotation. You'll receive it shortly.",
     "Printed on the Requirement Summary PDF.",
-    ar="يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك على واتساب قريباً.",
+    ar="يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك قريباً.",
 )
 _define(
     "buyer.summary_no_prices",

@@ -41,6 +41,7 @@ class Kicks:
     def __init__(self) -> None:
         self.ids: list[uuid.UUID] = []
         self.tasks: list[str] = []
+        self.after: list[float] = []
         self.waiting = 0
 
     async def kick(self, jobs: Sequence[Kick], *, resend: bool = False) -> list[uuid.UUID]:
@@ -48,6 +49,7 @@ class Kicks:
             return []
         self.ids.extend(j.job_id for j in jobs)
         self.tasks.extend(j.task for j in jobs)
+        self.after.extend(j.after for j in jobs)
         return [j.job_id for j in jobs]
 
 
@@ -85,6 +87,26 @@ async def test_enqueue_dedupes_and_kicks_only_due_work(
     assert await js.due() == []  # k1 was kicked a moment ago; k2 is not due
     clock.now = NOW + timedelta(days=2, seconds=1)
     assert set(await js.due()) == {first, later}  # k1 never claimed -> kicked again after the grace
+
+
+async def test_a_wait_of_a_few_seconds_is_never_left_to_the_sweep(
+    store: tuple[JobStore, Clock, Kicks],
+) -> None:
+    """30 Dec (live check): a reply held for 4 seconds by the limit per buyer left with the next sweep, up to half a
+    minute later. It is handed over at once with its delay, and so is the first retry of a failed job."""
+    js, clock, kicks = store
+    held = await js.enqueue("t.held", {}, run_at=NOW + timedelta(seconds=4))
+    assert held is not None and kicks.ids == [held]
+    assert 4 < kicks.after[0] < 5  # just after its time: a job started too early is not claimed
+    clock.now = NOW + timedelta(seconds=5)
+    assert await js.due() == []  # on its way: the sweep does not send it a second time
+    job = await js.claim(held)
+    assert job is not None
+
+    assert await js.fail(job, "vendor hiccup", retry=True, backoff_seconds=6) == "todo"
+    assert kicks.ids[-1] == held and 6 < kicks.after[-1] < 7
+    clock.now += timedelta(minutes=2)
+    assert await js.due() == [held]  # the message was lost with the broker: the row is still there
 
 
 async def test_two_claims_run_a_job_once(store: tuple[JobStore, Clock, Kicks]) -> None:

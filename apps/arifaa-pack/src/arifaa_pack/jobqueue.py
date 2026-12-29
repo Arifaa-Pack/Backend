@@ -7,7 +7,8 @@ Settings from the platform docs and Celery's own guides (Official sources, 11 No
 * `acks_late` + `task_reject_on_worker_lost`: a task is re-delivered if a worker dies, so every job body is
   idempotent and every send checks its idempotency key;
 * prefetch 1: a long PDF job never holds short chat replies hostage;
-* `visibility_timeout` above the longest task; long waits are rows in PostgreSQL, never ETAs;
+* `visibility_timeout` above the longest task; long waits are rows in PostgreSQL, never ETAs (a wait shorter
+  than Beat's sweep goes out with a countdown, 30 Dec);
 * Redis `noeviction` is set on the ElastiCache parameter group (infra), not here;
 * D-6 (live test 18 Nov): AI turns (`agents.handle_event`) have their own queue `kx.ai`, so a 30 ms send
   never waits behind multi-second model calls in one FIFO queue (head-of-line blocking);
@@ -91,6 +92,7 @@ class CeleryKicker:
                     RUN_JOB,
                     args=[str(job.job_id)],
                     queue=queue,
+                    countdown=job.after or None,
                     retry=True,
                     retry_policy={"max_retries": 1, "interval_start": 0, "interval_step": 0.2},
                 )

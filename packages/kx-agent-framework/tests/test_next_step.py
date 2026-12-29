@@ -178,7 +178,7 @@ def test_a_guest_is_on_record_and_never_asked_who_they_are() -> None:
     ("city", "country", "terms", "asked"),
     [
         (None, None, None, Phrase.NEXT_DELIVERY),  # "where to, or will you collect it", in one question
-        (None, "IN", None, Phrase.NEXT_CITY),
+        (None, "IN", None, Phrase.NEXT_CITY_IN),  # 30 Dec: "send to qatar": which city there
         (None, None, "deliver", Phrase.NEXT_CITY),
         ("Salem", "IN", None, None),  # a city means that we deliver there
         ("Ajman", "AE", None, Phrase.NEXT_AJMAN),  # our factory is there too

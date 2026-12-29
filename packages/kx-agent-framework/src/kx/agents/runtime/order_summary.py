@@ -22,7 +22,7 @@ from kx.agents.runtime.context import MEASURE_AR
 from kx.core.contact_text import country_name
 from kx.core.contracts import Changed, DealContext, OrderChangeResult, OrderLineView, OrderView
 from kx.core.dates import full_date, long_date
-from kx.core.money import plain
+from kx.core.money import grouped
 from kx.core.texts import LANGUAGES
 from kx.core.units import measure_word, per_words, quantity_words
 from kx.core.visible_text import pieces
@@ -331,7 +331,7 @@ class Summary:
 
     # ------------------------------------------------------------------ words
     def _money(self, amount: Decimal, currency: str) -> str:
-        figure = f"{Decimal(plain(amount)):,}"
+        figure = grouped(amount)
         return f"{figure} {currency}" if lang(self.language) == "ar" else f"{currency} {figure}"
 
     def _per(self, pieces_per_unit: int, unit: str) -> str:
@@ -429,7 +429,7 @@ def in_words(order: OrderView, *, prices: bool = True) -> str:
         price = ""
         if prices and ln.unit_price is not None:
             per = per_words(ln.pieces_per_unit, ln.unit)
-            price = f" at {order.currency} {plain(ln.unit_price)} {per}"
+            price = f" at {order.currency} {grouped(ln.unit_price)} {per}"
         elif prices:
             price = " (our salesperson is pricing it)"
         parts.append(f"{ln.line_no or n}. {amount} of {ln.description}{price}")

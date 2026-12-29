@@ -122,11 +122,29 @@ def test_what_our_team_answered_is_a_fact_and_what_waits_is_never_raised() -> No
     assert 'not answered yet: "Is it halal?". Never raise it again' in told
 
 
+def test_the_quotation_they_have_is_never_said_to_be_on_its_way() -> None:
+    """30 Dec (live check, Sophina): "your quotation will reach you here once our sales team has prepared it"."""
+    have = "They HAVE this quotation already"
+    assert have in facts(quoted())
+    assert have not in facts(quoted().model_copy(update={"revision_waiting": "100 units"}))
+
+
+def test_nothing_is_there_to_confirm_while_our_team_decides() -> None:
+    """30 Dec (live check, Rizu): "give a clear yes to the order summary shown below", and none was below."""
+    deal = quoted()
+    assert deal.order is not None
+    waits = deal.order.model_copy(update={"waiting": ("our price for delivery to Doha",), "complete": False})
+    told = facts(deal.model_copy(update={"order": waits}))
+    assert "nothing for the buyer to confirm now" in told and "our price for delivery to Doha" in told
+    assert "a clear yes to the summary" not in told and "a clear yes to the summary" in facts(deal)
+
+
 def test_what_the_order_still_needs_is_said_or_that_nothing_is_missing() -> None:
     """fix.md 29: "if nothing is missing, ask nothing"."""
-    assert "STILL OPEN FOR THE ORDER, the most useful first: the city and country to deliver to;" in facts(
-        quoted()
+    open_ = (
+        "STILL OPEN FOR THE ORDER, the most useful first: the city in the United Arab Emirates to deliver to;"
     )
+    assert open_ in facts(quoted())
     line = (
         quoted().requirements[0].model_copy(update={"delivery_city": "Dubai", "needed_by": date(2027, 1, 20)})
     )

@@ -105,6 +105,7 @@ from kx.agents.runtime.order_summary import (
     Summary,
     above,
     asked_for_yes,
+    figures,
     first_name,
     in_words,
     names_all,
@@ -115,12 +116,21 @@ from kx.agents.runtime.questions import (
     buyer_asked,
     right_question,
     without_closing_question,
-    without_questions,
     without_repeats,
 )
 from kx.agents.runtime.runs import RunStatus, RunStore, Unsent, UsageMeter
+from kx.agents.runtime.tidy import (
+    beneath,
+    beside_payment,
+    one_detail,
+    said_once,
+    without_asking,
+    without_questions,
+    without_summary_below,
+)
 from kx.agents.site.actions import usable_manifest, without_site_ids
 from kx.agents.site.models import SiteAction, SiteContext, visit_thread
+from kx.agents.tools.enquiries import line_words
 from kx.agents.tracing.service import Tracer, current_trail
 from kx.core.causes import FIXES, with_why
 from kx.core.contracts import (
@@ -265,6 +275,7 @@ CONFIRM_PHRASES: Final[dict[str, Phrase]] = {"stop": Phrase.STOP_CONFIRM, "delet
 # the Telegram link (fix.md 25, "link_details:name,contact"): the system notes that it asked, never the AI
 KNOWN_ROLE: Final = "known_buyer"
 LINK_ROLE: Final = "link_details"
+_JUST_MOVED: Final = 3  # our messages in a chat that goes on from the website: the list and a welcome
 # what our salesperson reads when the system leaves the item to them (`_item_left_to_team`)
 ITEM_NOT_MATCHED: Final = "the chat could not tell which exact catalogue item it is"
 # 30 Dec (live check): an Arabic buyer asked for "8325 containers"; our product 8325 has two items, the
@@ -280,6 +291,18 @@ CONFIRM_READ: Final = (
     "that in mind. answer: yes when they confirm (yes, please do, a thumbs up, or the same request again); "
     "no when they say no or want to carry on; other when the reply is about something else."
 )
+
+
+# 30 Dec (live check, an Arabic buyer): "12" - "Do you mean 12 units instead of 10?" - "ok" - "Great!", and
+# the order still said 10
+_SAVE_THEIR_YES: Final = (
+    'Your last message asked: "{question}" The buyer says yes to it with this message, and nothing of it is '
+    "saved yet: save it now with the right tool, then say what you saved."
+)
+_SAVES: Final = frozenset(
+    {"update_requirement", "save_products", "open_new_deal", "set_contact", "raise_change_request"}
+)
+_SHORT_ANSWER: Final = 40  # characters: a yes, never a message of its own
 
 
 class ItemRead(BaseModel):
@@ -318,7 +341,7 @@ def with_confirm_question(reply: str, question: str | None, value: str | None) -
         return reply  # word for word (live replay: it came twice), or about the value itself
     head = without_closing_question(reply.rstrip())
     log.info("turn.confirm_question_added")
-    return f"{head} {question}" if head else question
+    return beneath(head, question) if head else question
 
 
 def is_model_error(exc: BaseException) -> bool:
@@ -483,6 +506,7 @@ class GraphRunner:
                 return res.value.get("reply"), "ok"
         reply = await self._by_agent(ctx, text, history, config)
         if beside and ctx.log.confirm is None:  # a stop or a deletion: only the one question goes out
+            reply = beside_payment(reply, beside, ctx.deal.salesperson_name)
             reply = before_the_question(without_repeats(reply, beside), beside)
         return reply, "ok"
 
@@ -493,6 +517,10 @@ class GraphRunner:
         agent = self._agents[ModelTier.FAST if ctx.spec.tier is ModelTier.FAST else ModelTier.SMART]
         try:
             out = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+            if (question := await self._yes_not_saved(ctx, text, history)) is not None:
+                ctx.turn_notes = (*ctx.turn_notes, _SAVE_THEIR_YES.format(question=question))
+                again = await agent.ainvoke({"messages": [*history, HumanMessage(text)]}, config, context=ctx)
+                out = again if final_reply(again["messages"]) is not None else out
         except GraphRecursionError:  # WP-E2: a runaway tool loop hands over, it never fails the turn
             log.warning("agent.step_limit", role=ctx.spec.role.value, limit=config.get("recursion_limit"))
             out = {"messages": []}
@@ -507,6 +535,39 @@ class GraphRunner:
             ctx.log.handoff = True
             reply = ctx.prompts.phrase(Phrase.HANDOFF, ctx.language)
         return reply
+
+    async def _yes_not_saved(
+        self, ctx: AgentContext, text: str, history: Sequence[BaseMessage]
+    ) -> str | None:
+        """Our last question, when it named a new figure for the order ("12 units instead of 10?"), the buyer
+        answers yes, and the agent saved nothing. The figures are ours; the model reads the yes (#301)."""
+        saved = any(c.tool in _SAVES and c.status == "ok" for c in ctx.log.tool_calls)
+        if (
+            saved
+            or ctx.channel in SPOKEN
+            or ctx.deal.stage not in BEFORE_QUOTE
+            or ctx.log.confirm is not None
+        ):
+            return None
+        said = next((m.text for m in reversed(history) if isinstance(m, AIMessage)), "")
+        asked = questions_in(said)
+        answer = text.strip()
+        if not asked or len(answer) > _SHORT_ANSWER or figures(answer):
+            return None
+        on_file = figures(" ".join(line_words(r) for r in ctx.deal.requirements))
+        if not figures(asked[-1]) - on_file:
+            return None
+        prompt = CONFIRM_READ.format(question=asked[-1])
+        config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": "yes_read"}
+        model = self.models.for_tier(ModelTier.FAST).structured(ConfirmAnswer)
+        try:
+            read = await model.ainvoke([SystemMessage(prompt), HumanMessage(answer)], config)
+            yes = ConfirmAnswer.model_validate(read).answer == "yes"
+        except Exception as exc:  # the agent's own answer stands
+            log.warning("turn.yes_read_failed", error=type(exc).__name__)
+            return None
+        log.info("turn.yes_not_saved", yes=yes, **content(question=asked[-1]))
+        return asked[-1] if yes else None
 
     async def _with_answer(
         self,
@@ -908,7 +969,7 @@ class AgentService:
             conversation_id=conv_id,
             asked_lately=lately_asked(said),  # #375
             asked_twice=twice_running(said),
-            asked_once=once_asked(said, self.prompts, language),
+            asked_once=once_asked(said, self.prompts, language, deal.stage),
             asked_channel=channel_asked(said),
             chat_so_far=transcript(history.messages),
             summary=history.summary,
@@ -1634,7 +1695,7 @@ class AgentService:
         head, question = await right_question(
             self.runner.models, ctx, deal, buyer_text, reply, self._open(ctx, deal)
         )
-        return head if question is None else f"{head} {question}".strip()
+        return head if question is None else beneath(head, question)
 
     async def _said_on(self, deal_id: uuid.UUID, channel: Channel) -> list[str]:
         """Our own messages in the buyer's chat on this channel, oldest first."""
@@ -2000,8 +2061,11 @@ class AgentService:
         ours, end = self._our_question(ctx), _End(ctx.log.show_order)
         if ours is None:
             reply, end = await self._how_it_ends(ctx, text, reply, said, told=told)
+            if end.show is None:  # 30 Dec (live check): "the order summary shown below", and none was
+                reply = without_summary_below(reply) or reply
         elif not ctx.confirm_question:
             reply = without_questions(reply)  # ours is the reply's one question
+            reply = without_asking(reply) if ctx.log.link_held else reply
         reply = few_emojis(reply, ctx.channel)  # #295
         reply = self._with_intro(ctx, reply, history)  # the first reply says it is the AI assistant (#229)
         _log_long(reply, ctx.channel)
@@ -2018,7 +2082,7 @@ class AgentService:
         enquiry reference ID by its name (#374), foil in kg."""
         reply = without_inner_notes(reply)
         reply = (without_approval_claim(reply) if to_a_message else reply) or self._fallback_line(ctx)
-        reply = enquiry_reference(without_site_ids(reply, ctx.manifest))
+        reply = said_once(enquiry_reference(without_site_ids(reply, ctx.manifest)))
         foil = {
             r.units: r.quantity for r in ctx.deal.requirements if r.unit == "kg" and r.units and r.quantity
         }
@@ -2039,11 +2103,13 @@ class AgentService:
             return without_closing_question(reply), _End(show, where)
         if ctx.log.no_question or ctx.log.ask_again:
             return reply, _End(show)
-        waits = self._yes_still_open(ctx, deal, said) if show is None else None
+        waits, open_ = self._yes_still_open(ctx, deal, said) if show is None else None, self._open(ctx, deal)
         reply, question = await right_question(
-            self.runner.models, ctx, deal, text, reply, self._open(ctx, deal), summary=waits
+            self.runner.models, ctx, deal, text, one_detail(reply, open_), open_, summary=waits
         )
         if question is None:
+            if (which := self._which_item(ctx, deal, said, reply)) is not None:
+                return reply, _End(show, which)
             if await self._item_left_to_team(ctx, deal, text, reply):
                 due = self._first_summary_due(ctx, await self._deal_now(ctx))
                 return reply, _End("confirm" if due else show)
@@ -2052,6 +2118,26 @@ class AgentService:
             return reply, _End("confirm")
         log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
         return reply, _End(show, question)
+
+    def _which_item(
+        self, ctx: AgentContext, deal: DealContext, said: Sequence[str], reply: str
+    ) -> str | None:
+        """30 Dec (live check: "12 units of an aluminium container"): everything else is known, and no product
+        of ours is named, so our salesperson would only have to ask. Asked once; then it is theirs."""
+        only_that = tuple(deal.missing_fields) == ("product_details",)
+        if deal.stage is not DealStage.NEW or not only_that or questions_in(reply):
+            return None
+        vague = next(
+            (r for r in deal.requirements if r.product_sku is None and not r.spec.get("website_product")),
+            None,
+        )
+        if vague is None or not vague.product_text:
+            return None
+        question = self.prompts.phrase(Phrase.NEXT_WHICH_ITEM, ctx.language)
+        head = question.split("{product}")[0]
+        if any(head in text and question.rsplit("{product}")[-1] in text for text in said):
+            return None
+        return question.format(product=vague.product_text)
 
     async def _items_read(self, ctx: AgentContext, deal: DealContext, text: str) -> bool:
         """The items the chat makes clear, saved by us: the order is complete then and is quoted by itself."""
@@ -2130,7 +2216,7 @@ class AgentService:
         order, asks = await self._order_to_show(ctx, end.show) if end.show is not None else (None, False)
         if order is None:
             if end.question is not None:
-                return f"{reply} {end.question}".strip(), None
+                return beneath(reply, end.question), None
             return await self._with_contact_check(ctx, reply)
         deal = await self._deal_now(ctx)
         summary = Summary.of(self.prompts, ctx.language, deal, ctx.channel)
@@ -2208,7 +2294,14 @@ class AgentService:
         order = deal.order
         if order is not None and not (order.kind == "first" and order.state == "shown"):
             order = None
-        if order is not None and not any(asked_for_yes(t, self.prompts, first=True) for t in said[-3:]):
+        # 30 Dec (live check): shown and asked on the website, and "yes correct" came as the first words on
+        # Telegram: it was asked a second time
+        moved_here = 0 < len(said) <= _JUST_MOVED and ctx.channel not in WEBSITE_CHANNELS
+        if (
+            order is not None
+            and not moved_here
+            and not any(asked_for_yes(t, self.prompts, first=True) for t in said[-3:])
+        ):
             order = None
         if kinds is None and order is None:
             return

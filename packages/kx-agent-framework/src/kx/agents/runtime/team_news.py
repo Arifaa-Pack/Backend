@@ -17,7 +17,7 @@ from kx.agents.roles.registry import Phrase, PromptStore, team_member
 from kx.agents.runtime.order_summary import Summary
 from kx.core.contracts import DealContext, OrderLineView
 from kx.core.event_payloads import ChangeRequestClosed, SpecialPriceSet
-from kx.core.money import plain
+from kx.core.money import grouped
 from kx.core.units import per_words, quantity_words
 
 _REASON_CHARS: Final = 500
@@ -148,7 +148,7 @@ def special_price(p: SpecialPriceSet, deal: DealContext, prompts: PromptStore, c
 def _price_words(line: OrderLineView, currency: str) -> str:
     """ "AED 322.50 per kg for 60 kg", for the AI."""
     assert line.unit_price is not None
-    price = f"{currency} {plain(line.unit_price)} {per_words(line.pieces_per_unit, line.unit)}"
+    price = f"{currency} {grouped(line.unit_price)} {per_words(line.pieces_per_unit, line.unit)}"
     if line.quantity is None:
         return price
     return f"{price} for {quantity_words(line.quantity, line.pieces_per_unit, line.unit)}"

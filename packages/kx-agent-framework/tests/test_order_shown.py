@@ -165,9 +165,9 @@ async def test_the_first_summary_comes_when_nothing_is_missing(gw: FakeCrmGatewa
     assert (FIRST_ASKS in text) is shown
 
 
-def _not_matched() -> FakeCrmGateway:
-    """Every detail is there but our own exact catalogue item."""
-    gw = asked(DealStage.NEW, product_sku=None)
+def _not_matched(**line: Any) -> FakeCrmGateway:
+    """Every detail is there but our own exact catalogue item: the website's product has several."""
+    gw = asked(DealStage.NEW, **{"product_sku": None, "spec": {"website_product": "ac-8325"}, **line})
     gw.deal = gw.deal.model_copy(update={"missing_fields": ("product_details",)})
     return gw
 
@@ -178,6 +178,20 @@ async def test_an_order_whose_item_we_did_not_match_goes_to_the_salesperson() ->
     text, _ = await finished(gw, "Thank you, Omar! Our team prepares your quotation.")
     assert names(gw) == ["price_by_hand", "read_back_terms"] and gw.deal.stage is DealStage.QUALIFIED
     assert text.endswith(FIRST_ASKS)  # and the buyer reads the order back, as before any first quotation
+
+
+async def test_a_product_named_too_generally_is_asked_about_once() -> None:
+    """30 Dec (live check): "12 units of an aluminium container" went to our salesperson, who could only have asked."""
+    which = "Which aluminium container do you need? A size or a model number is enough."
+    vague: dict[str, Any] = {"product_text": "aluminium container", "spec": {}}
+    gw = _not_matched(**vague)
+    text, _ = await finished(gw, "Noted, 12 units to Dubai.")
+    assert text == f"Noted, 12 units to Dubai. {which}" and names(gw) == []
+    assert gw.deal.stage is DealStage.NEW
+
+    gw = _not_matched(**vague)  # they could not say: our salesperson finds it
+    await finished(gw, "No problem at all!", which)
+    assert names(gw) == ["price_by_hand", "read_back_terms"]
 
 
 async def test_which_one_they_mean_is_asked_first() -> None:

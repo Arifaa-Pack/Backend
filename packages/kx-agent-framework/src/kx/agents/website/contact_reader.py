@@ -244,9 +244,11 @@ class ContactReader:
         if kept:
             said = ", ".join(f"{k} {v}" for k, v in kept.items())
             thanks = "Thank them for the number in two or three words. " if "phone" in kept else ""  # #380
+            # 30 Dec (live check: "I should have said so earlier: I already have your name saved")
             notes.append(
-                f"Saved from the visitor's own words ({how}): {said}. {thanks}Never ask for these again; you "
-                "may mention them briefly."
+                f"The visitor gave this just now, in this message, and it is saved ({how}): {said}. {thanks}"
+                "Take it as news, in a few words; never say that you had it already, and never ask for it "
+                "again."
             )
         log.info(
             "website.contact_saved",

@@ -32,8 +32,8 @@ from kx.crm._shared.telegram_chats import (
     telegram_of,
     use_telegram_chat,
 )
+from kx.crm.deals import identity, visitors
 from kx.crm.deals import service as deal_svc
-from kx.crm.deals import visitors
 from kx.crm.models import Contact, Deal
 from kx.crm.rules import OPEN_STAGES
 
@@ -266,6 +266,7 @@ async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Ac
             await visitors.join(session, other, contact, actor, deal=deal)
         else:
             contact = await visitors.join(session, contact, other, actor, deal=deal)
+    await identity.free_from_deleted(session, "phone", number, to=contact)
     contact.whatsapp_e164 = contact.whatsapp_e164 or number
     contact.phone_e164 = contact.phone_e164 or number
     contact.phone_status = "verified"  # §8.2: the buyer wrote from it

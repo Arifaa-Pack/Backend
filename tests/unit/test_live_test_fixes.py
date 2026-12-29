@@ -87,9 +87,11 @@ def test_a_resend_is_skipped_while_its_queue_still_holds_messages() -> None:
     class App:
         def __init__(self) -> None:
             self.sent: list[tuple[str, str]] = []
+            self.waits: list[float | None] = []
 
-        def send_task(self, name: str, *, args: list[str], queue: str, **_: Any) -> None:
+        def send_task(self, name: str, *, args: list[str], queue: str, **more: Any) -> None:
             self.sent.append((queue, args[0]))
+            self.waits.append(more.get("countdown"))
 
     class Kicker(CeleryKicker):
         def waiting(self, queue: str) -> int:
@@ -101,6 +103,8 @@ def test_a_resend_is_skipped_while_its_queue_still_holds_messages() -> None:
     assert kicker._send([ai, send], resend=True) == [send.job_id]  # the AI queue is busy, not lost
     assert kicker._send([ai], resend=False) == [ai.job_id]  # a first kick always goes
     assert ("kx.ai", str(ai.job_id)) in app.sent and ("kx", str(send.job_id)) in app.sent
+    kicker._send([Kick(uuid.uuid4(), "automation.send", after=4.3)], resend=False)
+    assert app.waits == [None, None, 4.3]  # 30 Dec: a wait shorter than the sweep goes with its delay
 
 
 def test_an_empty_broker_queue_counts_as_empty_not_as_an_error() -> None:

@@ -321,7 +321,8 @@ class BuyerAsk(BaseModel):
 class Reading(BaseModel):
     """The message as the CRM can use it. `worked_out`: a quantity the buyer did not write themselves.
     `other_money`: the currency of a price that is not in our quotation's money. `by_hand`: a figure our own
-    numbers cannot turn into the quotation's units, so our salesperson gets the buyer's words."""
+    numbers cannot turn into the quotation's units, so our salesperson gets the buyer's words.
+    `rounded_from`: they counted pieces, and we sell whole units."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -329,6 +330,8 @@ class Reading(BaseModel):
     worked_out: bool = False
     other_money: str | None = None
     by_hand: Literal["quantity", "price"] | None = None
+    # 30 Dec: the pieces they named, when these do not fill whole units ("10 pots" of a unit of 76)
+    rounded_from: Decimal | None = None
 
 
 async def read_message(
@@ -383,7 +386,9 @@ def settled(raw: BuyerAsk, text: str, ctx: AgentContext, history: Sequence[BaseM
     ask = _said_beside(_normalised(_grounded(raw, text, ctx.deal.currency, history), text), text, ctx)
     if (money := _other_money(ask, text, ctx)) is not None:
         ask = ask.model_copy(update={"ask_unit_price": None, "ask_total": None})
-    ask, by_hand = _in_line_unit(_one_meaning(_of_the_only_line(ask, ctx), text), ctx)
+    named = _one_meaning(_of_the_only_line(ask, ctx), text)
+    ask, by_hand = _in_line_unit(named, ctx)
+    pieces = named.ask_quantity if named.quantity_in == "piece" else None
     ask = _said_again(ask, ctx)
     if by_hand is None:
         ask = _from_total(ask, ctx)
@@ -392,7 +397,10 @@ def settled(raw: BuyerAsk, text: str, ctx: AgentContext, history: Sequence[BaseM
         ask = _without_figures(ask)
     ask = _placed(ask, ctx)
     ask = ask.model_copy(update={"needed_by": in_the_right_year(ask.needed_by, text, ctx.deal)})
-    return Reading(ask=ask, worked_out=worked_out, other_money=money, by_hand=by_hand)
+    lines = ctx.deal.order.lines if ctx.deal.order is not None else ()
+    per = lines[0].pieces_per_unit if len(lines) == 1 else 1
+    rounded = pieces if pieces is not None and per > 1 and pieces % per else None
+    return Reading(ask=ask, worked_out=worked_out, other_money=money, by_hand=by_hand, rounded_from=rounded)
 
 
 def _grounded(ask: BuyerAsk, text: str, currency: str, before: Sequence[BaseMessage] = ()) -> BuyerAsk:

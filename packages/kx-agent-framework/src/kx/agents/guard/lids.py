@@ -21,7 +21,9 @@ _INCLUDED: Final = re.compile(
     r"\blids?\b[^.!?\n]{0,30}\b(?:is|are|comes?)\s+(?:already\s+)?(?:included|part|with|along)\b"
     r"|\b(?:comes?|supplied|sold|delivered|together|complete|includes?|including)\b[^.!?\n]{0,25}?\b(?:with|and|its|the|a)?"
     r"\s*(?:own|matching|fitting)?\s*lids?\b"
-    r"|\blids?\b(?:\s+\w+)?\s+included\b|\bcontainer and (?:its )?lid together\b",
+    r"|\blids?\b(?:\s+\w+)?\s+included\b|\bcontainer and (?:its )?lid together\b"
+    # "12 units of the 8325 aluminium container (with its matching lid)"
+    r"|\bcontainers?\b[^.!?\n]{0,14}?\bwith\s+(?:its|their|the|an?)\s+(?:(?:own|matching|fitting)\s+)*lids?\b",
     re.IGNORECASE,
 )
 # the sentence says that the lid is something else, offers it, or speaks about all we make
