@@ -472,11 +472,14 @@ async def link_revision(
     if version is None:
         raise RuleViolation("the revised version must belong to the same deal")
     now = deps.now()
+    again = cr.resolved_version_id == version.id  # the same form sent twice (fix.md 19)
     changes.put_in(cr, version)
     changes.waits_now(cr, now)
     if cr.status == "open":
         cr.status, cr.started_at = "in_progress", now
     await session.flush()
+    if again:
+        return cr
     await record(
         session,
         Actor.user(p),

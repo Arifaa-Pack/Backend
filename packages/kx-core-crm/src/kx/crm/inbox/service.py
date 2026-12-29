@@ -15,6 +15,7 @@ from sqlalchemy import and_, exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.auth import Principal, Role
+from kx.crm._shared.quote_edits import MANAGER_WHY
 from kx.crm.approvals import api as approvals
 from kx.crm.change_requests import api as change_requests
 from kx.crm.models import (
@@ -104,6 +105,19 @@ def _task_title(task: Task) -> str:
     return task.kind.replace("_", " ")
 
 
+_STEPS: Final = {
+    "initial": "Quotation {quote} to approve",
+    "special_price": "Quotation {quote} for the manager: {why}",
+    "final": "Final quotation {quote} to approve",
+}
+
+
+def _approval_title(a: Approval, quote: str) -> str:
+    """28 Dec (fix.md 38, 44): what is asked, and why the manager is asked."""
+    why = MANAGER_WHY[a.reason if a.reason in MANAGER_WHY else "below_minimum"]
+    return _STEPS.get(a.kind, _STEPS["initial"]).format(quote=quote, why=why)
+
+
 async def _people(session: AsyncSession, p: Principal) -> list[uuid.UUID] | None:
     """None = everyone (manager, MD); else the user and the away colleagues they back up (§9.3)."""
     if p.has(Role.MANAGER) or p.user_id is None:
@@ -136,7 +150,7 @@ async def inbox_for(session: AsyncSession, p: Principal, now: datetime, limit: i
                 str(a.id),
                 deal_id,
                 number,
-                f"Quote {qnum} v{vno} ({a.kind})",
+                _approval_title(a, f"{qnum} v{vno}"),
                 a.deadline_at,
                 a.submitted_at,
                 a.deadline_at <= now,

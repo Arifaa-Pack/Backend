@@ -5,13 +5,21 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, computed_field, field_validator
 
 from kx.core.contracts import DealStage
 from kx.core.errors import RuleViolation
-from kx.crm._shared.quote_edits import CHECK_DATE, LineEdit, QuoteEdits
+from kx.crm._shared.quote_edits import (
+    CHECK_DATE,
+    MANAGER_WHY,
+    LineEdit,
+    Made,
+    ManagerWhy,
+    QuoteEdits,
+    says_when,
+)
 from kx.crm.rules import LostReason
 
 
@@ -47,6 +55,9 @@ class DealSummary(_Out):
     created_at: datetime | None = None  # BE-26 (frontend, 19 Dec): when the deal started
     # #320 / #327 (16 Dec): a quote (or revised quote) drafted and waiting for Approval 1, not sent yet
     quotation_in_progress: bool = False
+    # 28 Dec (fix.md 44): the quotation that waits: for the manager's approval of its price, or approved by
+    # the manager and waiting for the salesperson ("Waiting for manager", "Approved by manager")
+    manager_approval: Literal["waiting", "approved"] | None = None
     # #180 (16 Dec): the board shows the buyer first: the deal's buyer, their name, whether they confirmed
     # their contact details (#179: the double tick) and whether a website visitor has been identified yet
     # (False: "Website visitor (not identified)")
@@ -422,17 +433,48 @@ class QuoteLineOut(_Out):
     # to show beside the units ("6 units (6,000 pcs)"); null when the item is sold loose
     priced_per_unit: bool = False
     pieces: Decimal | None = None
+    # 28 Dec: a person set this price (no price-list or cost snapshot): a lower price or a smaller quantity
+    # goes to the manager first
+    by_hand: bool = False
 
 
 class ApprovalBrief(BaseModel):
-    """#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided."""
+    """#218 (16 Dec): one approval step of a version on the quotes page, with the people's names. 28 Dec: who
+    it waits for (`assigned_user_name`) and until when, for every role."""
 
+    id: uuid.UUID
     kind: str
     status: str
+    reason: ManagerWhy | None = None
+    required_role: str
+    assigned_user_id: uuid.UUID | None = None
+    assigned_user_name: str | None = None
+    submitted_at: datetime
+    deadline_at: datetime
     decided_by: uuid.UUID | None = None
     decided_by_name: str | None = None
     decided_at: datetime | None = None
     decision_note: str | None = None
+
+
+class ManagerStepOut(BaseModel):
+    """28 Dec (Hamthan, fix.md 44): the manager's part of a quotation, for the box above it that the
+    salesperson, the manager and the MD all see. `waiting`: it waits for the manager; `approved`: the price is
+    approved and the salesperson approves the quotation now; `sent`: the manager approved the quotation itself
+    and it goes to the buyer; `correction` and `rejected`: with the manager's `note`."""
+
+    state: Literal["waiting", "approved", "sent", "correction", "rejected"]
+    made: Made = Field(description="manual, revised, final or first: how the quotation is named")
+    reason: ManagerWhy | None = None
+    reason_text: str | None = None
+    manager_id: uuid.UUID | None
+    manager_name: str
+    manager_role: str
+    asked_by: uuid.UUID | None = Field(default=None, description="Who made the quotation; null: the system")
+    asked_by_name: str | None = None
+    at: datetime = Field(description="When it was asked (waiting) or decided")
+    due_at: datetime | None = None
+    note: str | None = None
 
 
 class QuoteVersionOut(_Out):
@@ -473,6 +515,12 @@ class QuoteVersionOut(_Out):
     approval: ApprovalBrief | None = None
     sent_at: datetime | None = None
     sent_channels: list[str] = []
+    # 28 Dec (fix.md 44): every approval step, the oldest first, and the manager's part (null: none, or done)
+    steps: list[ApprovalBrief] = []
+    manager_step: ManagerStepOut | None = None
+    # 28 Dec (fix.md 19): the answer to a form that says exactly what the waiting quotation says already:
+    # nothing new was made and nobody was alerted again
+    unchanged: bool = False
 
     @computed_field  # type: ignore[prop-decorator]
     @property
@@ -480,6 +528,10 @@ class QuoteVersionOut(_Out):
         """#368: the line to show the salesperson beside the delivery time, until the version is approved."""
         waiting = self.status in ("draft", "pending_approval", "overdue", "correction_requested")
         return CHECK_DATE if self.delivery_from_buyer and waiting else None
+
+
+def reason_text(why: ManagerWhy | None) -> str | None:
+    return None if why is None else MANAGER_WHY[why]
 
 
 class LineCostOut(_Out):
@@ -502,6 +554,7 @@ class ApprovalOut(_Out):
     id: uuid.UUID
     quote_version_id: uuid.UUID
     kind: str
+    reason: ManagerWhy | None = None  # 28 Dec (fix.md 38): why the manager approves the price first
     required_role: str
     assigned_user_id: uuid.UUID | None
     approver_user_id: uuid.UUID | None = None
@@ -523,13 +576,34 @@ class LineEditIn(BaseModel):
     quantity: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
 
 
+Incoterm = Literal["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DDP"]
+_DELIVERY_TIME: Final = "A date or a number of days (28 Dec), else 422 `delivery_time_no_date`"
+_SEEN: Final = (
+    "The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec)"
+)
+
+
+def _delivery_time(text: str | None) -> str | None:
+    """28 Dec (fix.md 33): "send to Qatar" is a place, not a delivery time."""
+    if text and text.strip() and not says_when(text):
+        raise RuleViolation(
+            'the delivery time needs a date or a number of days, for example "By 9 January 2027" or '
+            '"10 working days"; a place goes in Delivery place',
+            reason="delivery_time_no_date",
+            fields=["delivery_time_text"],
+        )
+    return text
+
+
 class QuoteEditsIn(BaseModel):
-    """§11.3 "Edit then approve" / §13.3 "Revise quote": only the fields that change."""
+    """§11.3 "Edit then approve" / §13.3 "Revise quote": only the fields that change. 28 Dec: a form sends the
+    quantity and the price of every line it shows, and `base_version_id`."""
 
     lines: list[LineEditIn] = []
-    delivery_time_text: str | None = Field(default=None, max_length=300)
+    base_version_id: uuid.UUID | None = Field(default=None, description=_SEEN)
+    delivery_time_text: str | None = Field(default=None, max_length=300, description=_DELIVERY_TIME)
     delivery_place: str | None = Field(default=None, max_length=300)
-    incoterm: Literal["EXW", "FCA", "FOB", "CFR", "CIF", "CPT", "CIP", "DAP", "DDP"] | None = None
+    incoterm: Incoterm | None = None
     payment_terms_text: str | None = Field(
         default=None,
         max_length=1000,
@@ -544,9 +618,10 @@ class QuoteEditsIn(BaseModel):
     freight: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     freight_description: str | None = Field(default=None, min_length=1, max_length=300)
 
-    def to_edits(self, note: str | None) -> QuoteEdits:
+    def to_edits(self, answers: str | None = None) -> QuoteEdits:
         """The service's QuoteEdits (review D8: the revise and change-request routes built it twice).
-        #7 (CRM-17): payment terms are refused, not silently dropped, so an old screen learns why."""
+        #7 (CRM-17): payment terms are refused, not silently dropped, so an old screen learns why. `answers`:
+        the request it is for, when the salesperson wrote no note."""
         if self.payment_terms_text and self.payment_terms_text.strip():
             raise RuleViolation(
                 "no payment terms on quotes in v1 (#7): the salesperson agrees payment with the buyer after "
@@ -555,13 +630,15 @@ class QuoteEditsIn(BaseModel):
             )
         return QuoteEdits(
             lines=tuple(LineEdit(e.line_no, e.unit_price, e.quantity) for e in self.lines),
-            delivery_time_text=self.delivery_time_text,
+            seen_version_id=self.base_version_id,
+            delivery_time_text=_delivery_time(self.delivery_time_text),
             delivery_place=self.delivery_place,
             incoterm=self.incoterm,
             payment_terms_text=None,
             buyer_note=self.buyer_note,
             cover_note=self.cover_note,
-            note=note,
+            note=self.note,
+            answers=answers,
             currency=self.currency,
             freight=self.freight,
             freight_description=self.freight_description,
@@ -666,11 +743,105 @@ class ManualLineIn(BaseModel):
 
 
 class ManualQuoteIn(BaseModel):
-    """D8: the salesperson prices a custom, printed or unpriced item by hand."""
+    """D8: the salesperson prices a custom, printed or unpriced item by hand. 28 Dec (fix.md 39): with its
+    delivery terms, place and freight. Send each line's `product_id`: a price at or above the item's minimum
+    then needs no manager (#209)."""
 
     lines: list[ManualLineIn] = Field(min_length=1)
-    delivery_time_text: str | None = Field(default=None, max_length=300)
+    base_version_id: uuid.UUID | None = Field(default=None, description=_SEEN)
+    delivery_time_text: str | None = Field(default=None, max_length=300, description=_DELIVERY_TIME)
+    delivery_place: str | None = Field(default=None, max_length=300)
+    incoterm: Incoterm | None = Field(default=None, description="Left out: the company's standard term (EXW)")
+    freight: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    freight_description: str | None = Field(default=None, min_length=1, max_length=300)
     buyer_note: str | None = Field(default=None, max_length=500)
+
+    def terms(self) -> QuoteEdits:
+        return QuoteEdits(
+            seen_version_id=self.base_version_id,
+            delivery_time_text=_delivery_time(self.delivery_time_text),
+            delivery_place=self.delivery_place,
+            incoterm=self.incoterm,
+            freight=self.freight,
+            freight_description=self.freight_description,
+            buyer_note=self.buyer_note,
+        )
+
+
+class CheckedLine(BaseModel):
+    """One line as the quotation would say it. `reason`: why the manager approves its price first."""
+
+    line_no: int
+    description: str
+    quantity: Decimal
+    unit: str
+    pieces_per_unit: int
+    unit_price: Decimal
+    line_total: Decimal
+    line_type: str = "product"
+    reason: ManagerWhy | None = None
+
+
+class QuoteCheckOut(BaseModel):
+    """28 Dec (Hamthan, fix.md 18, 38): what the quotation would say if the form were sent now; nothing is
+    saved. The form shows these prices (a new quantity can have another one) and tells the salesperson before
+    sending that the manager has to approve it first, and why. `unchanged`: the quotation that waits says
+    exactly this already."""
+
+    lines: list[CheckedLine]
+    currency: str
+    subtotal: Decimal
+    vat_rate: Decimal
+    vat_amount: Decimal
+    total: Decimal
+    needs_manager: bool
+    reason: ManagerWhy | None = None
+    reason_text: str | None = None
+    manager_name: str | None = None
+    unchanged: bool = False
+
+
+class QuoteFormLine(BaseModel):
+    """One product as the quotation forms start with it."""
+
+    line_no: int | None = Field(description="Its line on `version_id`; null: not on that quotation yet")
+    requirement_id: uuid.UUID | None
+    product_id: uuid.UUID | None
+    description: str
+    unit: str
+    pieces_per_unit: int
+    quantity: Decimal | None = Field(description="The quantity discussed now")
+    unit_price: Decimal | None = Field(description="Our price for that quantity now; null: `why`")
+    quoted_quantity: Decimal | None = None
+    quoted_price: Decimal | None = None
+    asked_price: Decimal | None = Field(default=None, description='"Buyer asked: AED 300"')
+    why: str | None = Field(default=None, description="Why our system has no price for it")
+
+
+class QuoteFormOut(BaseModel):
+    """28 Dec (Hamthan, fix.md 17, 18, 33, 39): what the Revise, the Manual quote and the Special price form
+    start with: the order as it is discussed now, beside the newest quotation. `delivery`: what the buyer
+    wants (collect from the factory, or delivered to `place`); `check_delivery`: the quotation says something
+    else, so the Incoterm and the freight have to be looked at."""
+
+    version_id: uuid.UUID | None = Field(description="Send it back as `base_version_id`")
+    version_no: int | None = None
+    status: str | None = None
+    waits_for: str | None = Field(default=None, description="Who the waiting quotation it replaces waits for")
+    waits_for_role: str | None = None
+    currency: str
+    lines: list[QuoteFormLine]
+    delivery_time_text: str | None = None
+    delivery_place: str | None = None
+    incoterm: str
+    freight: Decimal | None = None
+    freight_description: str | None = None
+    delivery: Literal["collect", "deliver"] | None = None
+    place: str | None = Field(default=None, description='The place the buyer named: "Murzuk, Qatar"')
+    check_delivery: bool = False
+    price_talk: PriceAskOut | None = Field(
+        default=None, description="The Special price form: the buyer's price, the quantity and our last price"
+    )
 
 
 class ReassignIn(BaseModel):

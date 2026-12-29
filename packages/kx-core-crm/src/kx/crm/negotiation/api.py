@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
+    from kx.crm.negotiation.enquiry import ask_of, place_words
     from kx.crm.negotiation.final_quote import NoAnswerWhy, final_quote_needed, staff_final_quote
     from kx.crm.negotiation.locks import FALLBACK_STAGES
     from kx.crm.negotiation.reviews import pause_ai, resume_ai
@@ -22,6 +23,9 @@ if TYPE_CHECKING:
 _EXPORTS: dict[str, str] = {
     "FALLBACK_STAGES": "kx.crm.negotiation.locks",
     "NoAnswerWhy": "kx.crm.negotiation.final_quote",
+    # 28 Dec (fix.md 17, 33): the quotation forms start with the buyer's price and place
+    "ask_of": "kx.crm.negotiation.enquiry",
+    "place_words": "kx.crm.negotiation.enquiry",
     "final_quote_needed": "kx.crm.negotiation.final_quote",
     "manager_offer": "kx.crm.negotiation.service",
     "decline_special_price": "kx.crm.negotiation.service",
@@ -33,10 +37,12 @@ _EXPORTS: dict[str, str] = {
 __all__ = [
     "FALLBACK_STAGES",
     "NoAnswerWhy",
+    "ask_of",
     "decline_special_price",
     "final_quote_needed",
     "manager_offer",
     "pause_ai",
+    "place_words",
     "resume_ai",
     "staff_final_quote",
 ]

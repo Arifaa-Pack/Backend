@@ -357,3 +357,63 @@ def test_an_open_below_minimum_task_becomes_a_price_request(upgraded: dict[str, 
             0,
         )
         c.rollback()
+
+
+# ---------------------------------------------------------------- crm_0055 (28 Dec): why the manager approves
+def _asked_the_manager(c: Any, quote: uuid.UUID, no: int, kind: str, *, listed: bool) -> uuid.UUID:
+    """A version of `quote` with one line, priced from the price list or typed by hand, and its approval."""
+    version, line, step = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    c.execute(
+        "INSERT INTO quote_versions (id, quote_id, version_no, kind, currency, subtotal, total, total_aed, "
+        "validity_days, created_by_type, created_by) VALUES (%s, %s, %s, 'initial', 'AED', 10, 10, 10, 7, "
+        "'user', 'x')",
+        (version, quote, no),
+    )
+    c.execute(
+        "INSERT INTO quote_lines (id, quote_version_id, line_no, description, quantity, unit_price, "
+        "line_total) VALUES (%s, %s, 1, 'Spoon', 10, 1, 10)",
+        (line, version),
+    )
+    if listed:
+        c.execute(
+            "INSERT INTO quote_line_tiers (quote_line_id, list_price, min_price, max_steps) "
+            "VALUES (%s, 2, 1.5, 3)",
+            (line,),
+        )
+    c.execute(
+        "INSERT INTO approvals (id, quote_version_id, kind, required_role, window_minutes, deadline_at) "
+        "VALUES (%s, %s, %s, %s, 60, now())",
+        (step, version, kind, "manager" if kind == "special_price" else "sales"),
+    )
+    return step
+
+
+def test_the_managers_earlier_steps_get_their_reason(upgraded: dict[str, str]) -> None:
+    """A price typed by hand and a price below the minimum had one name; the quotation itself tells which."""
+    crm = {m.revision: m for m in _revisions("crm")}
+    script = crm["crm_0055"]
+    later = [m for m in crm.values() if m.revision > "crm_0055"]
+    deal, quote = uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(upgraded["crm"]) as c:
+        for module in reversed(later):
+            c.execute(module.DOWN.encode())
+        c.execute(script.DOWN.encode())
+        c.execute("SET search_path = crm, public")
+        c.execute(
+            "INSERT INTO deals (id, number, primary_contact_id, stage, source, currency) VALUES "
+            "(%s, 'D-MIG-55', '00000000-0000-7000-8000-000000000002', 'QUALIFIED', 'whatsapp', 'AED')",
+            (deal,),
+        )
+        c.execute("INSERT INTO quotes (id, deal_id, number) VALUES (%s, %s, 'Q-MIG-55')", (quote, deal))
+        by_hand = _asked_the_manager(c, quote, 1, "special_price", listed=False)
+        too_low = _asked_the_manager(c, quote, 2, "special_price", listed=True)
+        sales = _asked_the_manager(c, quote, 3, "initial", listed=True)
+        for _ in range(2):  # a second run changes nothing
+            c.execute(script.SQL.encode())
+        rows = c.execute(
+            "SELECT a.id, a.reason FROM approvals a JOIN quote_versions v ON v.id = a.quote_version_id "
+            "WHERE v.quote_id = %s",
+            (quote,),
+        ).fetchall()
+        assert dict(rows) == {by_hand: "no_catalogue_price", too_low: "below_minimum", sales: None}
+        c.rollback()

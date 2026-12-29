@@ -161,13 +161,15 @@ def router(ctx: ApiContext) -> APIRouter:
     @r.post("/{cr_id}/revise", response_model=QuoteVersionOut, status_code=201)
     async def revise(cr_id: uuid.UUID, body: QuoteEditsIn, s: Session, p: Staff) -> QuoteVersionOut:
         """ "Revise quote": a new version with the edits; approving it resolves the card (§13.3-4). 422
-        `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376)."""
+        `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376). 28 Dec: the
+        same answers and refusals as `POST /deals/{id}/quotes/revise`."""
         cr = await get_or_404(s, ChangeRequest, cr_id, f"change request {cr_id} not found")
-        await access.check_edit(s, p, await deal_svc.get_deal(s, cr.deal_id))
-        edits = body.to_edits(note=body.note or f"Change request ({cr.type})")
+        await access.check_edit(s, p, await deal_svc.get_deal(s, cr.deal_id, lock=True))
+        before = await quotes.newest_version(s, cr.deal_id)
+        edits = body.to_edits(f"Change request ({cr.type})")
         version = await quotes.revise_quote(s, deps, cr.deal_id, edits, Actor.user(p))
         await change_requests.link_revision(s, deps, cr_id, version.id, p)
-        return QuoteVersionOut.model_validate(version)
+        return await quotes.version_made(s, version, before)
 
     @r.post("/{cr_id}/resolve", response_model=ChangeRequestOut)
     async def resolve(cr_id: uuid.UUID, body: ResolveIn, s: Session, p: Staff) -> ChangeRequestOut:

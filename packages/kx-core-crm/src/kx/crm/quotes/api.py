@@ -15,7 +15,6 @@ from kx.crm._shared.surface import resolve
 if TYPE_CHECKING:
     from kx.crm.quotes.allowed import allowed_prices_for, pieces_per_unit
     from kx.crm.quotes.buyer_changes import (
-        WAITING,
         OrderFacts,
         follow_order,
         order_facts,
@@ -25,6 +24,7 @@ if TYPE_CHECKING:
     )
     from kx.crm.quotes.delivery import day_words, time_words, wanted_by
     from kx.crm.quotes.expiry import outdated_quotes, set_auto_refresh
+    from kx.crm.quotes.form import check_manual, check_revision, form_for, seen_version
     from kx.crm.quotes.grants import GrantPolicy, SendChannel, recipient, recipient_on
     from kx.crm.quotes.issuing import buyer_country, issue_to_buyer, lines_of, local_today
     from kx.crm.quotes.offers import Offer, asks_and_moves, newest_offer, offer_for, offer_in, rounds_of
@@ -49,6 +49,7 @@ if TYPE_CHECKING:
         summary_key,
         summary_phrase,
     )
+    from kx.crm.quotes.repeats import WAITING, newest_version
     from kx.crm.quotes.service import (
         ISSUED,
         ManualLine,
@@ -66,13 +67,13 @@ if TYPE_CHECKING:
         tiers_of,
         warn_catalogue_gap,
     )
-    from kx.crm.quotes.views import approvals_out, versions_out
+    from kx.crm.quotes.views import approvals_out, version_made, versions_out
 
 # public name -> the module that defines it
 _EXPORTS: dict[str, str] = {
     "GrantPolicy": "kx.crm.quotes.grants",
     # #368 (26 Dec): the quotation follows what the buyer changes in the chat
-    "WAITING": "kx.crm.quotes.buyer_changes",
+    "WAITING": "kx.crm.quotes.repeats",
     "Offer": "kx.crm.quotes.offers",
     "newest_offer": "kx.crm.quotes.offers",
     "asks_and_moves": "kx.crm.quotes.offers",
@@ -87,6 +88,12 @@ _EXPORTS: dict[str, str] = {
     "order_now": "kx.crm.quotes.order",
     "with_buyer": "kx.crm.quotes.order",
     "last_sent": "kx.crm.quotes.service",
+    # 28 Dec (fix.md 17, 18, 38): what the quotation forms start with, and what they would make
+    "check_manual": "kx.crm.quotes.form",
+    "check_revision": "kx.crm.quotes.form",
+    "form_for": "kx.crm.quotes.form",
+    "newest_version": "kx.crm.quotes.repeats",
+    "seen_version": "kx.crm.quotes.form",
     "take_back": "kx.crm.quotes.service",
     "rounds_of": "kx.crm.quotes.offers",
     "day_words": "kx.crm.quotes.delivery",
@@ -131,6 +138,7 @@ _EXPORTS: dict[str, str] = {
     "summary_phrase": "kx.crm.quotes.pdf",
     "tiers_of": "kx.crm.quotes.service",
     "approvals_out": "kx.crm.quotes.views",
+    "version_made": "kx.crm.quotes.views",
     "versions_out": "kx.crm.quotes.views",
     "outdated_quotes": "kx.crm.quotes.expiry",
     "plain_spec": "kx.crm.quotes.pdf",
@@ -158,11 +166,14 @@ __all__ = [
     "approvals_out",
     "asks_and_moves",
     "buyer_country",
+    "check_manual",
+    "check_revision",
     "costs_of",
     "create_final_version",
     "day_words",
     "draft_first_quote",
     "follow_order",
+    "form_for",
     "in_words",
     "issue_to_buyer",
     "last_sent",
@@ -171,6 +182,7 @@ __all__ = [
     "local_today",
     "manual_quote",
     "newest_offer",
+    "newest_version",
     "note_first_yes",
     "offer_for",
     "offer_in",
@@ -188,6 +200,7 @@ __all__ = [
     "revise_for_buyer",
     "revise_quote",
     "rounds_of",
+    "seen_version",
     "set_auto_refresh",
     "summary_caption",
     "summary_key",
@@ -195,6 +208,7 @@ __all__ = [
     "take_back",
     "tiers_of",
     "time_words",
+    "version_made",
     "versions_out",
     "wanted_by",
     "warn_catalogue_gap",

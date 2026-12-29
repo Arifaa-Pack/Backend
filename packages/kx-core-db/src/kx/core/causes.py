@@ -365,6 +365,13 @@ FIXES: Final[dict[str, str]] = {
     "converted to the new unit",
     "tier_bounds": "the tier's highest quantity is below its lowest: correct max_qty (empty = no upper "
     "limit)",
+    # 28 Dec (fix.md 18, 19, 33): the quotation forms
+    "old_version": "another version of this quotation was made while the form was open: open the form again "
+    "(GET /v1/deals/{id}/quotes/form), check it, and send it with the new base_version_id",
+    "no_changes": "the form says exactly what the buyer already has, or what was sent back: change a price, "
+    "a quantity or the terms (a sent-back quotation may also go again with a note)",
+    "delivery_time_no_date": "the delivery time has no date and no number of days: write for example "
+    "'10-12 working days' or 'By 9 January 2027'; a place goes in delivery_place",
     "price_list_rows": "the uploaded price list has bad rows (the answer lists row, field and error): "
     "correct them and upload again; nothing was saved",
     "price_list_big_change": "a price moves more than the setting pricing.big_change_pct (30 %): check the "

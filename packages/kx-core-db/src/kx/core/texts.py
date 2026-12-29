@@ -1316,6 +1316,12 @@ _define(
     "Special-price approval alert (manager).",
 )
 _define(
+    "staff.hand_price_title",
+    "staff",
+    "A price typed by hand on quote {quote} for {total}",
+    "Approval alert to the manager (28 Dec): an item without a catalogue price.",
+)
+_define(
     "staff.change_request_title",
     "staff",
     "A buyer {type} change request on deal {deal}",

@@ -6,9 +6,12 @@ The quotes slice applies it (`quotes/service.py`); the API schema builds it from
 
 from __future__ import annotations
 
+import re
+import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Final
+from typing import Final, Literal
 
 # #368 (26 Dec, Hamthan): shown to the salesperson while the delivery time on a version that waits for
 # approval is the date the buyer asked for
@@ -18,6 +21,50 @@ CHECK_DATE: Final = (
 )
 # 28 Dec (fix.md 34): what the buyer changed, on the approval card and in the approver's alert
 BUYER_CHANGED: Final = "The buyer changed: "
+# D8: the approval card of a quotation built by hand (fix.md 44: how its box and alerts name it)
+BY_HAND: Final = "Priced by hand by the salesperson"
+
+# 28 Dec (fix.md 38): why the manager approves the price before the salesperson approves the quotation (#209)
+ManagerWhy = Literal["below_minimum", "no_catalogue_price"]
+MANAGER_WHY: Final[dict[ManagerWhy, str]] = {
+    "below_minimum": "the price is below the minimum",
+    "no_catalogue_price": "no catalogue price for this item",
+}
+Made = Literal["manual", "revised", "final", "first"]
+MADE: Final[dict[Made, str]] = {
+    "manual": "manual quotation",
+    "revised": "revised quotation",
+    "final": "final quotation",
+    "first": "quotation",
+}
+
+
+def first_why(reasons: Iterable[ManagerWhy | None]) -> ManagerWhy | None:
+    """One reason for a quotation with several lines: a price below a known minimum counts most."""
+    found = set(reasons)
+    return next((why for why in MANAGER_WHY if why in found), None)
+
+
+def made_as(kind: str, approver_summary: str | None) -> Made:
+    """How people name this version: built by hand, revised, final or the first quotation."""
+    if kind == "final":
+        return "final"
+    if (approver_summary or "").startswith(BY_HAND):
+        return "manual"
+    return "first" if kind == "initial" else "revised"
+
+
+_WHEN: Final = re.compile(
+    r"\d|\b(?:today|tomorrow|immediate(?:ly)?|(?:same|next|one|two|three|four|five|six|seven|eight|nine|ten|twelve)"
+    r"(?:\s+(?:working|business|calendar))?\s+(?:day|week|month)s?)\b",
+    re.IGNORECASE,
+)
+
+
+def says_when(text: str) -> bool:
+    """28 Dec (fix.md 33): a delivery time names a date or a number of days ("By 9 January 2027", "10-12
+    working days"); "send to Qatar" is a place."""
+    return _WHEN.search(text) is not None
 
 
 def to_look_at(approver_summary: str | None) -> list[str]:
@@ -44,6 +91,7 @@ class QuoteEdits:
     incoterm: str | None = None
     payment_terms_text: str | None = None
     note: str | None = None  # internal (approval card, timeline)
+    answers: str | None = None  # the request it answers: the internal note when the salesperson wrote none
     buyer_note: str | None = None  # §13.3: what changed, sent to the buyer with the new version
     cover_note: str | None = None  # D9: the "open to discuss" line, message only
     currency: str | None = None  # the buyer asked for another currency; prices given are in it
@@ -51,3 +99,5 @@ class QuoteEdits:
     # keeps it
     freight: Decimal | None = None
     freight_description: str | None = None
+    # 28 Dec (fix.md 18): the version the form showed; an old copy is refused (None: not checked)
+    seen_version_id: uuid.UUID | None = None

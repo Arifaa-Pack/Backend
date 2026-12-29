@@ -19,7 +19,7 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 | B Requests, Inbox, alerts | 4, 5, 6, 7, 32, 34, 8, 9, 10, 11, 12 | **backend built, all tests pass** (29 Dec, night); the screens are still to do |
 | C AI chat | 13, 14, 15, 16, 29, 35, 37, 42 | **built, all tests pass** (29 Dec, night) |
 | C AI chat | 31, 45, 46 | **built, all tests pass** (29 Dec) |
-| D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | open |
+| D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | **backend built, all tests pass** (29 Dec); the screens are still to do |
 | E Small things | 20, 21, 22, 40, 41, 43 | open |
 | F Order summary flow | 28 | **backend built, all tests pass** (29 Dec, night) |
 | Check | review by a few agents, full tests, real AI on a throwaway copy ($5 at most) | open |
@@ -59,6 +59,27 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 * **The AI's own notes** (`agents/memory/notes.py`) hold no date, quantity, place or price; the summary on the deal page
   takes what the buyer wants from the saved order.
 * Not done on purpose: deals that were already complete before (097) move at the next save, or by hand.
+
+## Part D as built (the server; the CRM screens follow)
+
+* **What a form starts with:** `GET /v1/deals/{id}/quotes/form` (`quotes/form.py`): the order as discussed now beside
+  the newest quotation, our price for that quantity, "Buyer asked", the date, the place ("Murzuk, Qatar"), the
+  Incoterm, the freight, `check_delivery` (the quotation says collection and the buyer wants delivery), who a waiting
+  quotation waits for, and the price talk for the Special price form.
+* **What it shows is what is saved:** `POST .../quotes/revise/check` and `.../quotes/manual/check` work the quotation
+  out by the code that makes it and save nothing: the price of a new quantity, and whether the manager approves it
+  first and why.
+* **Sent twice or from an old copy** (`quotes/repeats.py`): the same content as the waiting version makes nothing new
+  (`unchanged`); nothing different from what the buyer has, or from what was sent back, is refused (`no_changes`; a
+  sent-back one may go again with a note); an old `base_version_id` is refused (409 `old_version`).
+* **Why the manager** (`approvals.reason`, `crm_0055`): `below_minimum` or `no_catalogue_price`, in the alert, the
+  Inbox, the history and the box. A hand price approved once needs no second approval at the same or a higher price for
+  the same or a larger quantity; any other one goes to the manager.
+* **The box on the deal page** (`QuoteVersionOut.manager_step`: waiting, approved, sent, correction, rejected) is the
+  same for the salesperson, the manager and the MD; `DealSummary.manager_approval` is the label on the Leads card. The
+  salesperson hears a correction, a refusal and an approval by somebody else, with the note.
+* A manual quotation has its Incoterm, delivery place and freight. A delivery time without a date or a number is
+  refused (`delivery_time_no_date`). A rejected quotation can be revised again.
 
 ## Parts B, C13 and F: the design (one piece, because they share one record)
 

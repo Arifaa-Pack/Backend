@@ -44,6 +44,8 @@ class LadderTicket(BaseModel):
     @classmethod
     def for_approval(cls, p: QuoteSubmitted) -> LadderTicket:
         key = "staff.special_price_title" if p.kind == "special_price" else "staff.approval_title"
+        if p.reason == "no_catalogue_price":
+            key = "staff.hand_price_title"
         return cls(
             ref=p.approval_ref,
             kind="approval",

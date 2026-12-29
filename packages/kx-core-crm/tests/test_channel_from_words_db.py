@@ -178,7 +178,8 @@ async def test_a_confirmed_email_waits_for_the_version_being_approved(
     deal_id, _ = await _typed_email(databases, deps)
     await approve_and_send(databases, deps, deal_id, SARA)
     async with databases.transaction(CRM) as s:
-        await quotes.revise_quote(s, deps, deal_id, quotes.QuoteEdits(note="new"), Actor.user(SARA))
+        edits = quotes.QuoteEdits(delivery_time_text="By 9 January 2027")
+        await quotes.revise_quote(s, deps, deal_id, edits, Actor.user(SARA))
     await gw.contact_check(deal_id, AiRole.CONTACT_CAPTURE)
     await gw.confirm_contact(deal_id, (), AiRole.CONTACT_CAPTURE)
     assert await outbox(databases, ev.QUOTE_RESEND_REQUESTED, deal_id) == []

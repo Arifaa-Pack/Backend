@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Final, Literal
@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from kx.core import events as ev
 from kx.core.contracts import ChangeField, DealStage
 from kx.core.currencies import QUOTE_CURRENCIES, STANDARD
-from kx.core.errors import RuleViolation
+from kx.core.errors import DomainError, RuleViolation
 from kx.core.event_payloads import StaffNotice
 from kx.core.identity import new_id
 from kx.core.logging import content, get_logger
@@ -29,7 +29,16 @@ from kx.core.money import MONEY_PLACES, UNIT_PRICE_PLACES, display, plain, q
 from kx.core.units import per_words
 from kx.crm._shared import staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
-from kx.crm._shared.quote_edits import BUYER_CHANGED, CHECK_DATE, LineEdit, QuoteEdits
+from kx.crm._shared.quote_edits import (
+    BUYER_CHANGED,
+    BY_HAND,
+    CHECK_DATE,
+    MANAGER_WHY,
+    LineEdit,
+    ManagerWhy,
+    QuoteEdits,
+    first_why,
+)
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.approvals import api as approvals
 from kx.crm.catalogue import api as catalogue
@@ -83,6 +92,14 @@ from kx.crm.quotes import grants
 from kx.crm.quotes.delivery import Delivery, delivery_for, wanted_by
 from kx.crm.quotes.issuing import lines_of, local_today
 from kx.crm.quotes.order_lines import save_on_deal
+from kx.crm.quotes.repeats import (
+    WAITING,
+    Content,
+    ensure_newest,
+    newest_version,
+    says_the_same,
+    waiting_already,
+)
 from kx.crm.quotes.terms import clauses_for, terms_language
 from kx.crm.rules import QUOTABLE_STAGES
 
@@ -624,10 +641,10 @@ async def _request_list_quote(
     actor: Actor,
     now: datetime,
     plan: DraftPlan,
-) -> tuple[QuoteVersion, bool]:
+) -> tuple[QuoteVersion, ManagerWhy | None]:
     """v1 (D6, §11.1): every line at its tier's list price, converted at the day's FX, VAT by country. #368:
     a change the buyer confirmed keeps the price they already have in the same tier. Returns the version and
-    whether a kept price is below the minimum (the manager approves it first, D3)."""
+    why the manager approves it first (a kept price below the minimum, D3)."""
     currency = plan.currency or s.quote_currency(reqs[0].delivery_country, deal.currency)
     try:
         fx, fx_date = await fx_with_date(session, currency, now.date())
@@ -646,7 +663,7 @@ async def _request_list_quote(
             listed=i.line.unit_price,
         )
         lines.append(_ListLine(i, i.line.unit_price if price is None else price))
-    special = any(ln.kept and ln.unit_price < ln.inputs.snapshot_min for ln in lines)
+    below = any(ln.kept and ln.unit_price < ln.inputs.snapshot_min for ln in lines)
     drafts = [
         DraftLine(
             LineValues(
@@ -676,13 +693,18 @@ async def _request_list_quote(
         drafts.append(freight)
     contact = await deal_svc.contact_of(session, deal)
     quote = await quote_for(session, deal)
-    note = plan.into.correction_note if plan.into else await retire_live(session, quote, now)
-    has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
     vat = vat_pct(reqs[0], s)
-    total = quote_totals((d.priced.line_total for d in drafts), vat).total
+    incoterm = plan.incoterm or s.default_incoterm
     delivery = await delivery_for(
         session, quote.id, reqs, default=lead_time_text(inputs[0].product), today=local_today(now, s)
     )
+    if plan.into is None and prior is not None and prior.status in WAITING:
+        says = _content(drafts, currency, vat, incoterm, delivery.text, delivery.place)
+        if await says_the_same(session, prior, says):  # fix.md 19: it waits for its approval already
+            return prior, None
+    note = plan.into.correction_note if plan.into else await retire_live(session, quote, now)
+    has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
+    total = quote_totals((d.priced.line_total for d in drafts), vat).total
     version = await _insert_version(
         session,
         quote=quote,
@@ -692,7 +714,7 @@ async def _request_list_quote(
         fx=fx,
         drafts=drafts,
         vat=vat,
-        incoterm=plan.incoterm or s.default_incoterm,
+        incoterm=incoterm,
         lane_id=None,
         s=s,
         language=contact.language,
@@ -713,7 +735,7 @@ async def _request_list_quote(
         ),
         plan=plan,
     )
-    return version, special
+    return version, "below_minimum" if below else None
 
 
 async def request_quote(
@@ -739,12 +761,12 @@ async def request_quote(
     if not reqs:
         raise RuleViolation("deal has no requirements to quote")
     if s.pricing_mode == "price_list":
-        version, special = await _request_list_quote(
+        version, why = await _request_list_quote(
             session, deps, deal, reqs=reqs, s=s, actor=actor, now=now, plan=plan or DraftPlan()
         )
-        return await _after_draft(
-            session, deps, s, deal=deal, version=version, stage=stage, actor=actor, now=now, special=special
-        )
+        if await _open_step(session, version.id) is not None:
+            return version
+        return await _after_draft(session, deps, s, deal=deal, version=version, actor=actor, now=now, why=why)
     fx = await fx_to_aed(session, deal.currency, now.date())
     inputs = [await pricing_inputs(session, deal, r, s=s, quote_fx=fx, now=now) for r in reqs]
     drafts = [
@@ -787,7 +809,7 @@ async def request_quote(
             delivery_from_buyer=delivery.from_buyer,
         ),
     )
-    return await _after_draft(session, deps, s, deal=deal, version=version, stage=stage, actor=actor, now=now)
+    return await _after_draft(session, deps, s, deal=deal, version=version, actor=actor, now=now)
 
 
 async def _after_draft(
@@ -797,16 +819,15 @@ async def _after_draft(
     *,
     deal: Deal,
     version: QuoteVersion,
-    stage: DealStage,
     actor: Actor,
     now: datetime,
-    special: bool = False,
+    why: ManagerWhy | None = None,
 ) -> QuoteVersion:
     """Open approval 1. #319 / #320 (16 Dec): the stage does not move here: the deal stays QUALIFIED (or
     NEGOTIATION for a revised quote, #327) with the "Quotation in progress" badge, and reaches QUOTATION only
-    when the approved quote is sent (`grants.consume_grant`). `special` (D7): a catalogue product priced by
-    hand has no minimum to check, so the manager approves the price first (special_price), then the
-    salesperson's approval follows as for a price below the minimum."""
+    when the approved quote is sent (`grants.consume_grant`). `why` (D7, #209): the manager approves the price
+    first (special_price), because it is below the minimum or no minimum is known; the salesperson's approval
+    follows."""
     quote = await session.get(Quote, version.quote_id)
     assert quote is not None
     await approvals.open_approval(
@@ -816,10 +837,11 @@ async def _after_draft(
         deal=deal,
         quote=quote,
         version=version,
-        kind="special_price" if special else ("revision" if version.kind == "revision" else "initial"),
+        kind="special_price" if why else ("revision" if version.kind == "revision" else "initial"),
         role=approvals.initial_role(version.total_aed, s),
         actor=actor,
         now=now,
+        why=why,
     )
     return version
 
@@ -1003,37 +1025,41 @@ class ManualLine:
     pieces_per_unit: int | None = None  # None: the item's own pieces per unit
 
 
-async def manual_quote(
+@dataclass(frozen=True, slots=True)
+class ByHand:
+    """A quotation priced by hand, worked out and not saved yet. `why`: per product line, why the manager
+    approves its price first (#209)."""
+
+    drafts: list[DraftLine]
+    why: tuple[ManagerWhy | None, ...]
+    currency: str
+    fx: Decimal
+    fx_date: date | None
+    vat: Decimal
+
+
+async def by_hand(
     session: AsyncSession,
     deps: CrmDeps,
-    deal_id: uuid.UUID,
+    deal: Deal,
     lines: Sequence[ManualLine],
-    *,
-    delivery_time_text: str | None,
-    actor: Actor,
-    buyer_note: str | None = None,
-) -> QuoteVersion:
-    """§10 / D8 / §23 scenario 5: the salesperson builds the quote by hand (unit price and delivery time).
-    #209 (16 Dec, Hamthan; changes D-5 of 18 Nov): the manager approves the hand price first
-    (special_price) only when it is below the item's minimum price, or when no minimum is known (no catalogue
-    item, or no price tier for the quantity, e.g. custom printing); at or above the minimum it goes to the
-    salesperson's Approval 1 like any quote. The lines carry no price-list snapshot, so the AI never
-    negotiates them. Closes the open "Pricing needed" tasks of the deal."""
+    freight: QuoteEdits | None = None,
+) -> ByHand:
+    """28 Dec (fix.md 38): the lines a salesperson typed, priced, with what the manager has to approve.
+    Nothing is written, so the form can say it before the quotation is sent."""
     if not lines:
         raise RuleViolation("a quote needs at least one line")
-    now = deps.now()
-    deal = await deal_svc.get_deal(session, deal_id, lock=True)
     stage = DealStage(deal.stage)
     if stage not in QUOTABLE_STAGES:
         raise RuleViolation(f"a quote can be built only for a qualified deal (stage is {stage})")
+    now = deps.now()
     s = await deps.settings.get(session)
     reqs = await deal_svc.requirements_of(session, deal.id)
     country = reqs[0].delivery_country if reqs else None
     currency = s.quote_currency(country, deal.currency)
-    deal.currency = currency
     fx, fx_date = await fx_with_date(session, currency, now.date())
-    drafts = []
-    special = False
+    drafts: list[DraftLine] = []
+    why: list[ManagerWhy | None] = []
     for ln in lines:
         if ln.quantity <= 0 or ln.unit_price <= 0:
             raise RuleViolation("quantity and unit price must be positive")
@@ -1052,39 +1078,84 @@ async def manual_quote(
                 )
             )
         )
-        special = special or await _below_minimum(session, ln, per, fx=fx, s=s, now=now)
+        why.append(await _needs_manager(session, ln, per, fx=fx, s=s, now=now))
+    if freight is not None and (transport := _freight_line((), freight, fx, fx)) is not None:
+        drafts.append(transport)
+    return ByHand(drafts, tuple(why), currency, fx, fx_date, s.vat_for(country))
+
+
+async def manual_quote(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal_id: uuid.UUID,
+    lines: Sequence[ManualLine],
+    *,
+    delivery_time_text: str | None,
+    actor: Actor,
+    buyer_note: str | None = None,
+    terms: QuoteEdits | None = None,
+) -> QuoteVersion:
+    """§10 / D8 / §23 scenario 5: the salesperson builds the quote by hand (unit price and delivery time).
+    #209 (16 Dec, Hamthan; changes D-5 of 18 Nov): the manager approves the hand price first
+    (special_price) only when it is below the item's minimum price, or when no minimum is known (no catalogue
+    item, or no price tier for the quantity, e.g. custom printing); at or above the minimum it goes to the
+    salesperson's Approval 1 like any quote. The lines carry no price-list snapshot, so the AI never
+    negotiates them. Closes the open "Pricing needed" tasks of the deal.
+
+    28 Dec: `terms` has the delivery terms, place and freight the salesperson chose (fix.md 39: it always said
+    EXW) and the version the form showed; the version that waits with the same content is returned as it is
+    (fix.md 19)."""
+    now = deps.now()
+    terms = terms or QuoteEdits()
+    deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    made = await by_hand(session, deps, deal, lines, terms)
+    s = await deps.settings.get(session)
+    reqs = await deal_svc.requirements_of(session, deal.id)
     contact = await deal_svc.contact_of(session, deal)
     quote = await quote_for(session, deal)
-    await retire_live(session, quote, now)
-    has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
     delivery = _typed_or(  # #368: no delivery time typed: the buyer's date, else the earlier wording
         delivery_time_text,
         None,
         await delivery_for(session, quote.id, reqs, default=None, today=local_today(now, s)),
         reqs,
     )
+    incoterm, place = terms.incoterm or s.default_incoterm, terms.delivery_place or delivery.place
+    same = await waiting_already(
+        session,
+        await newest_version(session, deal.id),
+        _content(made.drafts, made.currency, made.vat, incoterm, delivery.text, place),
+        seen=terms.seen_version_id,
+        words={"change_summary": buyer_note},
+    )
+    if same is not None:
+        return same
+    deal.currency = made.currency
+    await retire_live(session, quote, now)
+    has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
+    why = first_why(made.why)
     version = await _insert_version(
         session,
         quote=quote,
         deal=deal,
         kind="revision" if has_versions else "initial",
-        currency=currency,
-        fx=fx,
-        drafts=drafts,
-        vat=s.vat_for(country),
-        incoterm=s.default_incoterm,
+        currency=made.currency,
+        fx=made.fx,
+        drafts=made.drafts,
+        vat=made.vat,
+        incoterm=incoterm,
         lane_id=None,
         s=s,
         language=contact.language,
-        summary="Priced by hand by the salesperson (custom / unpriced item)",
+        summary=BY_HAND + _which_lines(made.drafts, made.why),
         estimate_id=None,
         actor=actor,
         correction_note=None,
         terms=VersionTerms(
             delivery_time_text=delivery.text,
+            delivery_place=place,
             payment_terms_text=s.payment_terms_text,
-            fx_rate=None if fx == 1 else fx,
-            fx_rate_date=fx_date,
+            fx_rate=None if made.fx == 1 else made.fx,
+            fx_rate_date=made.fx_date,
             signed_by_user_id=deal.owner_user_id,
             delivery_requested_date=delivery.requested,
             delivery_from_buyer=delivery.from_buyer,
@@ -1093,14 +1164,39 @@ async def manual_quote(
     version.change_summary = buyer_note
     # 28 Dec: the enquiry says what the salesperson typed, so the order and its changes are read from one
     # place
-    typed = await lines_of(session, version.id)
+    typed = [ln for ln in await lines_of(session, version.id) if ln.line_type == "product"]
     await save_on_deal(session, deal, typed, {ln.line_no: ln.quantity for ln in typed}, actor)
     await pricing_done(session, deal.id, now=now, by=actor.user_id)
     await session.flush()
     # #209 (16 Dec): the manager first only below the minimum or without one (was D-5: every hand price)
-    return await _after_draft(
-        session, deps, s, deal=deal, version=version, stage=stage, actor=actor, now=now, special=special
+    return await _after_draft(session, deps, s, deal=deal, version=version, actor=actor, now=now, why=why)
+
+
+def _content(
+    drafts: Sequence[DraftLine], currency: str, vat: Decimal, incoterm: str, *delivery: str | None
+) -> Content:
+    """What a version with these lines and terms would say (`delivery`: its time and place)."""
+    when, where = delivery
+    return Content(
+        lines=tuple(
+            (p.product_id, p.description, p.unit, getattr(p, "pieces_per_unit", 1), p.quantity, p.unit_price)
+            for p in (d.priced for d in drafts)
+        ),
+        currency=currency,
+        vat_rate=vat,
+        incoterm=incoterm,
+        delivery_time=(when or "").strip(),
+        delivery_place=(where or "").strip(),
     )
+
+
+def _which_lines(drafts: Sequence[DraftLine], why: Sequence[ManagerWhy | None]) -> str:
+    """For the approval card (fix.md 38): ": no catalogue price for this item", by line when there are
+    several."""
+    if len(why) == 1:
+        return "" if why[0] is None else f": {MANAGER_WHY[why[0]]}"
+    parts = [f"{drafts[n].priced.description}: {MANAGER_WHY[w]}" for n, w in enumerate(why) if w is not None]
+    return "".join(f"\n{p}" for p in parts)
 
 
 async def _manual_unit(session: AsyncSession, line: ManualLine) -> int:
@@ -1118,16 +1214,18 @@ async def _manual_unit(session: AsyncSession, line: ManualLine) -> int:
 _PIECE_WORDS: Final = frozenset({"pcs", "pc", "piece", "pieces", "unit", "units"})
 
 
-async def _below_minimum(
+async def _needs_manager(
     session: AsyncSession, line: ManualLine, per: int, *, fx: Decimal, s: BusinessSettings, now: datetime
-) -> bool:
+) -> ManagerWhy | None:
     """#209: a hand price needs the manager when it is below the item's minimum for that quantity (in the
     quote currency), or when no minimum is known: no catalogue item, or no price tier holds the quantity.
-    #362: the quantity and price are in units of `per` pieces."""
+    #362: the quantity and price are in units of `per` pieces. 28 Dec (fix.md 38): which of the two it is."""
     if line.product_id is None:
-        return True
+        return "no_catalogue_price"
     snap = await tier_snapshot(session, line.product_id, line.quantity, per, fx=fx, s=s, now=now)
-    return snap is None or line.unit_price < snap.min_price
+    if snap is None:
+        return "no_catalogue_price"
+    return "below_minimum" if line.unit_price < snap.min_price else None
 
 
 async def pricing_needed(
@@ -1314,15 +1412,19 @@ async def _revised_line(
     *,
     held: KeptPrice | None,
     buyers_change: bool,
+    approved: bool,
     currency: str,
     old_fx: Decimal,
     fx: Decimal,
     s: BusinessSettings,
     now: datetime,
-) -> tuple[DraftLine, bool]:
-    """One product line of a revision with the salesperson's edit, and whether its price needs the manager
-    (below the minimum, or a catalogue product with no tier, D7). #368: another quantity the buyer asked for
-    keeps the price they have from us (`held`) in its tier, else the list price counts."""
+) -> tuple[DraftLine, ManagerWhy | None]:
+    """One product line of a revision with the salesperson's edit, and why its price needs the manager first:
+    below the minimum, or no minimum is known (#209, D7). 28 Dec: a hand price that was `approved` before
+    needs no second approval at this price or more, for this quantity or more; any other one does, also for
+    an item that is not in the catalogue (that way round the manager was still open). #368: another quantity
+    the buyer asked for keeps the price they have from us (`held`) in its tier, else the list price
+    counts."""
     rebased = fx != old_fx
     snap = old_snap
     old_price = q(line.unit_price * old_fx / fx, Decimal("0.000001")) if rebased else line.unit_price
@@ -1354,20 +1456,20 @@ async def _revised_line(
         else q(price * qty, MONEY_PLACES)
     )
     new_snap: QuoteLineTier | None = None
-    special = False
+    why: ManagerWhy | None = None
     if snap is not None:
         # in another tier its list price is the ceiling; in the same tier a price already above it stays
         ceiling = snap.list_price if new_tier else max(snap.list_price, old_price)
         if price > ceiling:
             raise RuleViolation(f"line {line.line_no}: the unit price may not exceed the list price")
-        special = price < snap.min_price
+        why = "below_minimum" if price < snap.min_price else None
         new_snap = QuoteLineTier(**{c: getattr(snap, c) for c in _TIER_COLS})
-    elif line.product_id is not None:
-        special = True  # D7: a catalogue product with no tier is priced by hand -> the manager approves
+    elif not (approved and price >= old_price and qty >= line.quantity):
+        why = "no_catalogue_price"
     values = LineValues(
         line.description, qty, line.unit, price, total, line.product_id, pieces_per_unit=line.pieces_per_unit
     )
-    return DraftLine(values, tier=new_snap), special
+    return DraftLine(values, tier=new_snap), why
 
 
 FREIGHT_TEXT: Final = "Freight"
@@ -1455,7 +1557,7 @@ class _RevisedLines:
     drafts: list[DraftLine]
     recounted: dict[int, Decimal]  # the lines with another quantity, by the base version's line number
     repriced: bool
-    special: bool  # a price the manager approves first
+    why: tuple[ManagerWhy | None, ...]  # per line: why the manager approves its price first
 
 
 async def _revised_lines(
@@ -1475,15 +1577,18 @@ async def _revised_lines(
     by_no = {e.line_no: e for e in edits.lines}
     drafts: list[DraftLine] = []
     recounted: dict[int, Decimal] = {}
-    repriced = special = False
+    repriced = False
+    why: list[ManagerWhy | None] = []
+    approved = await _price_approved(session, base)
     for n, (line, old_snap) in enumerate(products):
-        draft, below = await _revised_line(
+        draft, first = await _revised_line(
             session,
             line,
             old_snap,
             by_no.get(line.line_no, LineEdit(line.line_no)),
             held=_kept_for(plan.keep, n, line.product_id),
             buyers_change=plan.change is not None,
+            approved=approved,
             currency=currency,
             old_fx=base.fx_rate_to_aed,
             fx=fx,
@@ -1494,8 +1599,129 @@ async def _revised_lines(
         if draft.priced.quantity != line.quantity:
             recounted[line.line_no] = draft.priced.quantity
         repriced = repriced or draft.priced.unit_price != line.unit_price
-        special = special or (below and (plan.into is None or line.line_no in recounted))
-    return _RevisedLines(drafts, recounted, repriced, special)
+        why.append(first if plan.into is None or line.line_no in recounted else None)
+    return _RevisedLines(drafts, recounted, repriced, tuple(why))
+
+
+async def _price_approved(session: AsyncSession, version: QuoteVersion) -> bool:
+    """Its prices went through every approval they needed: the buyer got it, or the manager approved them."""
+    if version.status in ("approved", "sent", "expired"):
+        return True
+    step = select(Approval.id).where(
+        Approval.quote_version_id == version.id,
+        Approval.kind == "special_price",
+        Approval.status == "approved",
+    )
+    return await session.scalar(step.limit(1)) is not None
+
+
+@dataclass(frozen=True, slots=True)
+class Revision:
+    """A revision worked out from the version it follows, and not saved yet."""
+
+    base: QuoteVersion
+    products: list[QuoteLine]  # the base version's product lines
+    lines: _RevisedLines
+    drafts: list[DraftLine]  # the new lines, with the freight line
+    currency: str
+    fx: Decimal
+    fx_date: date | None
+    incoterm: str
+    delivery: Delivery
+    place: str | None
+
+    @property
+    def why(self) -> ManagerWhy | None:
+        return first_why(self.lines.why)
+
+    @property
+    def content(self) -> Content:
+        return _content(
+            self.drafts, self.currency, self.base.vat_rate, self.incoterm, self.delivery.text, self.place
+        )
+
+
+async def revision(
+    session: AsyncSession,
+    deps: CrmDeps,
+    deal: Deal,
+    base: QuoteVersion,
+    edits: QuoteEdits,
+    *,
+    plan: DraftPlan | None = None,
+) -> Revision:
+    """What `base` says with these edits: every line with its quantity and price, and what the manager has to
+    approve. Nothing is written, so the form can show it before it is sent (28 Dec, fix.md 18: it showed one
+    price and the system saved another)."""
+    _ensure_revisable(DealStage(deal.stage))
+    plan = plan or DraftPlan()
+    now, s = deps.now(), await deps.settings.get(session)
+    currency, fx, fx_date = base.currency, base.fx_rate_to_aed, base.fx_rate_date
+    wanted = (edits.currency or "").upper() or None
+    if base.currency not in QUOTE_CURRENCIES and wanted is None:  # issued before 27 Dec
+        wanted = STANDARD
+    if wanted is not None and wanted != base.currency:
+        # The buyer asked for another currency (live test 18 Nov: "can you share me in the usd"). Before,
+        # the quote currency followed the delivery country only, so staff could not do it. Prices typed
+        # with the edit are in the new currency; the others convert at today's rate; tiers are re-read.
+        currency = wanted
+        if currency not in QUOTE_CURRENCIES:
+            raise RuleViolation(
+                f"a quotation is in AED or USD; {currency} is not one of them", reason="currency"
+            )
+        fx, fx_date = await fx_with_date(session, currency, now.date())
+    based = await tiers_of(session, base.id)
+    products = [(line, snap) for line, snap in based if line.line_type != "freight"]  # #322: carried below
+    lines = await _revised_lines(session, base, products, edits, plan, currency=currency, fx=fx, s=s, now=now)
+    drafts = list(lines.drafts)
+    if (freight := _freight_line([ln for ln, _ in based], edits, base.fx_rate_to_aed, fx)) is not None:
+        drafts.append(freight)
+    reqs = await deal_svc.requirements_of(session, deal.id)
+    delivery = _typed_or(
+        edits.delivery_time_text,
+        base,
+        await delivery_for(session, base.quote_id, reqs, default=None, today=local_today(now, s)),
+        reqs,
+    )
+    return Revision(
+        base=base,
+        products=[line for line, _ in products],
+        lines=lines,
+        drafts=drafts,
+        currency=currency,
+        fx=fx,
+        fx_date=fx_date,
+        incoterm=edits.incoterm or base.incoterm,
+        delivery=delivery,
+        place=edits.delivery_place or base.delivery_place,
+    )
+
+
+async def _from_form(session: AsyncSession, deps: CrmDeps, deal: Deal, edits: QuoteEdits) -> Revision | None:
+    """The form's revision of the newest version. None: the version that waits says exactly this already. An
+    old copy of the form is worked out from the version it showed first: sent twice, it is the one that waits;
+    else it is refused (28 Dec, fix.md 18, 19; `quotes/repeats.py`)."""
+    newest = await newest_version(session, deal.id)
+    if newest is None:
+        raise RuleViolation("there is no quote to revise yet")
+    shown = newest
+    if edits.seen_version_id is not None and edits.seen_version_id != newest.id:
+        old = await session.get(QuoteVersion, edits.seen_version_id)
+        shown = old if old is not None and old.quote_id == newest.quote_id else newest
+    try:
+        new = await revision(session, deps, deal, shown, edits)
+    except DomainError:
+        ensure_newest(newest, edits.seen_version_id)  # the clearer reason
+        raise
+    waits = await waiting_already(
+        session,
+        newest,
+        new.content,
+        seen=edits.seen_version_id,
+        words={"change_summary": edits.buyer_note, "cover_note": edits.cover_note},
+        note=edits.note,
+    )
+    return None if waits is not None else new
 
 
 async def revise_quote(
@@ -1507,61 +1733,45 @@ async def revise_quote(
     *,
     plan: DraftPlan | None = None,
 ) -> QuoteVersion:
-    """A new version from the latest one with the salesperson's edits (§11.3.3: approval locks a version,
+    """A new version from the newest one with the salesperson's edits (§11.3.3: approval locks a version,
     any change creates a new one). A unit price must stay between the tier minimum and the list price; a
     price below the minimum first goes to the manager as a special price (§11.3, §12.2 rule 4, D3). #368: with
     `plan` it follows the buyer's change instead (the same lines, a new delivery date), in place while the
-    version still waits for approval."""
+    version still waits for approval. 28 Dec (fix.md 18, 19): the version that waits with the same content is
+    returned as it is; an old copy of the form, or nothing different from what was sent, is refused."""
     now = deps.now()
-    plan = plan or DraftPlan()
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
-    _ensure_revisable(DealStage(deal.stage))
     s = await deps.settings.get(session)
-    base = plan.into or await latest_version(session, deal.id, (*LIVE, "expired"))
-    if base is None:
-        raise RuleViolation("there is no quote to revise yet")
+    if plan is None:
+        plan = DraftPlan()
+        found = await _from_form(session, deps, deal, edits)
+        if found is None:
+            waits = await newest_version(session, deal.id)
+            assert waits is not None
+            return waits
+        new = found
+    else:
+        base = plan.into or await latest_version(session, deal.id, (*LIVE, "expired"))
+        if base is None:
+            raise RuleViolation("there is no quote to revise yet")
+        new = await revision(session, deps, deal, base, edits, plan=plan)
+    base, currency, fx, drafts, delivery = new.base, new.currency, new.fx, new.drafts, new.delivery
     quote = await session.get(Quote, base.quote_id)
     assert quote is not None
-    waiting_for_manager = plan.into is not None and await _open_kind(session, plan.into.id) == "special_price"
-    currency, fx, fx_date = base.currency, base.fx_rate_to_aed, base.fx_rate_date
-    if base.currency not in QUOTE_CURRENCIES and not edits.currency:  # issued before 27 Dec
-        edits = replace(edits, currency=STANDARD)
-    if edits.currency and edits.currency.upper() != base.currency:
-        # The buyer asked for another currency (live test 18 Nov: "can you share me in the usd"). Before,
-        # the quote currency followed the delivery country only, so staff could not do it. Prices typed
-        # with the edit are in the new currency; the others convert at today's rate; tiers are re-read.
-        currency = edits.currency.upper()
-        if currency not in QUOTE_CURRENCIES:
-            raise RuleViolation(
-                f"a quotation is in AED or USD; {currency} is not one of them", reason="currency"
-            )
-        fx, fx_date = await fx_with_date(session, currency, now.date())
+    open_step = None if plan.into is None else await _open_step(session, plan.into.id)
+    if currency != base.currency:
         deal.currency = currency
-    based = await tiers_of(session, base.id)
-    products = [(line, snap) for line, snap in based if line.line_type != "freight"]  # #322: carried below
-    revised = await _revised_lines(
-        session, base, products, edits, plan, currency=currency, fx=fx, s=s, now=now
-    )
-    drafts = revised.drafts
-    if (freight := _freight_line([ln for ln, _ in based], edits, base.fx_rate_to_aed, fx)) is not None:
-        drafts.append(freight)
-    incoterm = edits.incoterm or base.incoterm
     contact = await deal_svc.contact_of(session, deal)
-    reqs = await deal_svc.requirements_of(session, deal.id)
-    delivery = _typed_or(
-        edits.delivery_time_text,
-        base,
-        await delivery_for(session, quote.id, reqs, default=None, today=local_today(now, s)),
-        reqs,
-    )
     cover_note = edits.cover_note or base.cover_note
-    await save_on_deal(session, deal, [line for line, _ in products], revised.recounted, actor)
+    await save_on_deal(session, deal, new.products, new.lines.recounted, actor)
     if plan.into is None:
         await retire_live(session, quote, now)
-    special = revised.special or waiting_for_manager  # not approved yet: the manager's step starts again
+    why = new.why
+    if why is None and open_step is not None and open_step.kind == "special_price":
+        why = _reason_of(open_step)  # not approved yet: the manager's step starts again
     if plan.change is None:
-        summary = edits.note or "Revised by the salesperson"
-    elif revised.recounted or revised.repriced:
+        summary = edits.note or edits.answers or "Revised by the salesperson"
+    elif new.lines.recounted or new.lines.repriced:
         total = quote_totals((d.priced.line_total for d in drafts), base.vat_rate).total
         summary = await _list_summary(session, drafts, currency, total)
     else:
@@ -1578,22 +1788,22 @@ async def revise_quote(
         fx=fx,
         drafts=drafts,
         vat=base.vat_rate,
-        incoterm=incoterm,
+        incoterm=new.incoterm,
         lane_id=base.freight_lane_id,
         s=s,
         language=contact.language,
-        summary=summary + (" — special price below the minimum" if special else ""),
+        summary=summary + _which_lines(drafts, new.lines.why),
         estimate_id=base.delivery_estimate_id,
         actor=actor,
-        correction_note=edits.note if plan.into is None else plan.into.correction_note,
+        correction_note=(edits.note or edits.answers) if plan.into is None else plan.into.correction_note,
         terms=VersionTerms(
             delivery_time_text=delivery.text,
             delivery_requested_date=delivery.requested,
             delivery_from_buyer=delivery.from_buyer,
-            delivery_place=edits.delivery_place or base.delivery_place,
+            delivery_place=new.place,
             payment_terms_text=edits.payment_terms_text or base.payment_terms_text,
             fx_rate=(None if fx == 1 else fx) if fx != base.fx_rate_to_aed else base.fx_rate,
-            fx_rate_date=fx_date,
+            fx_rate_date=new.fx_date,
             signed_by_user_id=deal.owner_user_id or base.signed_by_user_id,
         ),
         plan=plan,
@@ -1610,10 +1820,11 @@ async def revise_quote(
         deal=deal,
         quote=quote,
         version=version,
-        kind="special_price" if special else _approval_kind(version),
+        kind="special_price" if why else _approval_kind(version),
         role=approvals.initial_role(version.total_aed, s),
         actor=actor,
         now=now,
+        why=why,
     )
     return version
 
@@ -1625,12 +1836,14 @@ def _approval_kind(version: QuoteVersion) -> Literal["initial", "revision", "fin
     return "final" if version.kind == "final" else "initial" if version.kind == "initial" else "revision"
 
 
-async def _open_kind(session: AsyncSession, version_id: uuid.UUID) -> str | None:
+async def _open_step(session: AsyncSession, version_id: uuid.UUID) -> Approval | None:
     return await session.scalar(
-        select(Approval.kind).where(
-            Approval.quote_version_id == version_id, Approval.status.in_(approvals.OPEN)
-        )
+        select(Approval).where(Approval.quote_version_id == version_id, Approval.status.in_(approvals.OPEN))
     )
+
+
+def _reason_of(step: Approval) -> ManagerWhy:
+    return "no_catalogue_price" if step.reason == "no_catalogue_price" else "below_minimum"
 
 
 def _typed_or(

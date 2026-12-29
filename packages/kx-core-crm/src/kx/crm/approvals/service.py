@@ -14,6 +14,8 @@
 * 28 Dec (fix.md 4, 32, 34): the alert says what the buyer changed and whether they confirmed the summary in
   the chat, and every decision settles the buyer's own request behind it: an approval closes it, a rejected
   special price is told to the buyer by the AI, any other rejection gives the change back to the salesperson.
+* 28 Dec (fix.md 38, 44): the manager's step says why it is theirs (`reason`: a price below the minimum, or an
+  item without a catalogue price), and what the manager or the MD decides is told to the salesperson.
 """
 
 from __future__ import annotations
@@ -41,12 +43,12 @@ from kx.core.money import display
 from kx.core.units import quantity_words
 from kx.crm._shared import access, alert_text, staff
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
-from kx.crm._shared.quote_edits import to_look_at
+from kx.crm._shared.quote_edits import MADE, MANAGER_WHY, ManagerWhy, made_as, to_look_at
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Approval, ApprovalEvent, Deal, Quote, QuoteVersion
+from kx.crm.models import Approval, ApprovalEvent, Deal, Quote, QuoteVersion, User
 from kx.crm.quotes import api as quotes
 from kx.crm.quotes.api import GrantPolicy, issue_to_buyer
 
@@ -61,9 +63,14 @@ _ALERT: Final[dict[str, tuple[str, str]]] = {
         "The buyer said yes to these terms. Open the deal and approve the final quotation: the PDF goes to "
         "the buyer as soon as you approve it.",
     ),
-    "special_price": (
+    "below_minimum": (
         "Special price to approve on {deal}",
         "Open the deal and approve or refuse the special price; the salesperson then approves the quotation.",
+    ),
+    "no_catalogue_price": (
+        "Manager approval on {deal}: no catalogue price for this item",
+        "The salesperson typed this price by hand. Open the deal and approve it, ask for a correction or "
+        "reject it; the salesperson then approves the quotation.",
     ),
     "initial": (
         "Quotation to approve on {deal}",
@@ -122,9 +129,11 @@ async def open_approval(
     role: RequiredRole,
     actor: Actor,
     now: datetime,
+    why: ManagerWhy | None = None,
 ) -> Approval:
     """Open one approval step and emit QUOTE_SUBMITTED: automation alerts the approver now and runs the
-    reminder ladder; `escalate_to` (the manager) is called in at the 120-minute mark (§16)."""
+    reminder ladder; `escalate_to` (the manager) is called in at the 120-minute mark (§16). `why`: the
+    manager's step only."""
     manager = await staff.manager_user(session)
     if kind == "special_price":
         approver, escalate = manager, None  # the manager is the top of this step (D3)
@@ -141,6 +150,7 @@ async def open_approval(
         id=new_id(),
         quote_version_id=version.id,
         kind=kind,
+        reason=(why or "below_minimum") if kind == "special_price" else None,
         required_role="manager" if kind == "special_price" else role,
         assigned_user_id=approver.id,
         approver_user_id=deal.owner_user_id,
@@ -151,8 +161,7 @@ async def open_approval(
     session.add(approval)
     await session.flush()
     total_display = f"{version.currency} {display(version.total, version.currency):,}"
-    what = "special price" if kind == "special_price" else f"{kind} quote"
-    head, todo = _ALERT.get(kind, _ALERT["initial"])
+    head, todo = await _headline(session, deal, version, approval, approver)
     await record(
         session,
         actor,
@@ -162,8 +171,8 @@ async def open_approval(
         after={"quote_version_id": version.id, "approver": approver.id, "deadline_at": due},
         timeline=Timeline(
             "approval",
-            f"Quote {quote.number} v{version.version_no} awaits {approver.full_name}'s {what} approval "
-            f"({total_display})",
+            f"Quote {quote.number} v{version.version_no} awaits {approver.full_name}'s "
+            f"{_step_name(approval)} ({total_display})",
             deal.id,
             deal.primary_contact_id,
             ref_type="approval",
@@ -179,6 +188,7 @@ async def open_approval(
                 quote_version_ref=version.id,
                 deal_ref=deal.id,
                 kind=_PAYLOAD_KIND[kind],
+                reason=approval.reason,
                 required_role=approval.required_role,
                 approver=staff.staff_contact(approver),
                 escalate_to=None if escalate is None else staff.staff_contact(escalate),
@@ -187,7 +197,7 @@ async def open_approval(
                 total_display=total_display,
                 # §16: WhatsApp reminder at 30, alert call at 60 alert-hour minutes; escalation at `due_at`
                 remind_at=tuple(s.alert_window().add_open_minutes(now, m) for m in s.reminder_minutes[:-1]),
-                headline=head.format(deal=deal.number),
+                headline=head,
                 detail=alert_text.detail(
                     await alert_text.deal_facts(session, deal, version),
                     f"Quotation: {quote.number} version {version.version_no}",
@@ -214,8 +224,8 @@ async def open_approval(
                     StaffNotice(
                         deal_ref=deal.id,
                         notify=(staff.staff_contact(md),),
-                        text=f"Special price on quote {quote.number} ({total_display}) awaits approval; "
-                        "you or the manager can approve it in the CRM.",
+                        text=f"{head} ({quote.number}, {total_display}): you or the manager can approve "
+                        "it in the CRM.",
                         key=f"special-price-md:{approval.id}",
                     ),
                 ),
@@ -264,10 +274,12 @@ async def decide(
         ApprovalEvent(approval_id=approval.id, kind="decided", detail={"decision": decision, "note": note})
     )
     await session.flush()
-    label = "Special price" if approval.kind == "special_price" else f"{approval.kind.title()} approval"
+    decider = await session.get(User, actor.user_id)
+    by = "" if decider is None else f" by {decider.full_name}"
+    label = _step_name(approval)
     timeline = Timeline(
         "approval",
-        f"{label}: {status.replace('_', ' ')}" + (f" — {note}" if note else ""),
+        f"{label[:1].upper()}{label[1:]}: {status.replace('_', ' ')}{by}" + (f" — {note}" if note else ""),
         deal.id,
         deal.primary_contact_id,
         ref_type="approval",
@@ -361,7 +373,105 @@ async def decide(
                 ),
             )
     await session.flush()
+    if decider is not None:
+        await _tell_salesperson(session, deal, quote, version, approval, decider=decider, actor=actor)
     return approval
+
+
+def _step_name(approval: Approval) -> str:
+    """The step in words, on the timeline: "manager approval (no catalogue price for this item)"."""
+    if approval.kind != "special_price":
+        return f"{approval.kind} quote approval"
+    if approval.reason == "no_catalogue_price":
+        return f"manager approval ({MANAGER_WHY['no_catalogue_price']})"
+    return "special price approval"
+
+
+async def _headline(
+    session: AsyncSession, deal: Deal, version: QuoteVersion, approval: Approval, approver: User
+) -> tuple[str, str]:
+    """The alert's headline and what to do. 28 Dec (fix.md 44): once the manager approved the price, the
+    salesperson reads who did ("hamthan approved your manual quotation for D-2026-00096")."""
+    key = approval.reason or approval.kind
+    head, todo = _ALERT.get(key, _ALERT["initial"])
+    if approval.kind == "special_price":
+        return head.format(deal=deal.number), todo
+    before = (
+        select(User)
+        .join(Approval, Approval.decided_by == User.id)
+        .where(
+            Approval.quote_version_id == version.id,
+            Approval.kind == "special_price",
+            Approval.status == "approved",
+        )
+    )
+    manager = (await session.execute(before.limit(1))).scalar_one_or_none()
+    if manager is None or manager.id == approver.id:
+        return head.format(deal=deal.number), todo
+    said = f"{manager.full_name} approved {_theirs(version, approver)} for {deal.number}"
+    return said, "Approve it now to send it to the buyer."
+
+
+def _theirs(version: QuoteVersion, person: User) -> str:
+    """ "your manual quotation" for who made it, "the manual quotation" for anybody else."""
+    whose = "your" if version.created_by == str(person.id) else "the"
+    return f"{whose} {MADE[made_as(version.kind, version.approver_summary)]}"
+
+
+async def _tell_salesperson(
+    session: AsyncSession,
+    deal: Deal,
+    quote: Quote,
+    version: QuoteVersion,
+    approval: Approval,
+    *,
+    decider: User,
+    actor: Actor,
+) -> None:
+    """28 Dec (fix.md 44): what the manager or the MD decided about a quotation, to its salesperson. Before,
+    only their own approval was announced; a correction or a refusal reached nobody. An approved price opens
+    the salesperson's own approval, whose alert says it, and a final quotation has its own notice."""
+    person = await staff.approver_for(session, deal)
+    told_already = approval.status == "approved" and approval.kind in ("special_price", "final")
+    if person.id == decider.id or told_already:
+        return
+    it, note = _theirs(version, person), (approval.decision_note or "").strip()
+    said = {
+        "approved": f"{decider.full_name} approved {it} for {deal.number}: it goes to the buyer now",
+        "correction_requested": (
+            f"{decider.full_name} asks for a correction of {it} for {deal.number}: {note}"
+        ),
+        "rejected": f"{decider.full_name} rejected {it} for {deal.number}: {note}",
+    }[approval.status]
+    todo = None if approval.status == "approved" else "Open the deal and revise the quotation."
+    await record(
+        session,
+        actor,
+        "approval.salesperson_told",
+        "approval",
+        approval.id,
+        after={"notified": person.id},
+        emit=Emit(
+            ev.STAFF_NOTICE,
+            "approval",
+            approval.id,
+            StaffNotice(
+                deal_ref=deal.id,
+                notify=(staff.staff_contact(person),),
+                text=said if len(said) <= _NOTICE else f"{said[: _NOTICE - 1]}\u2026",
+                detail=alert_text.detail(
+                    await alert_text.deal_facts(session, deal, version),
+                    f"Quotation: {quote.number} version {version.version_no}",
+                    f"Note: {note}" if note else None,
+                    todo,
+                ),
+                key=f"decided:{approval.id}",
+            ),
+        ),
+    )
+
+
+_NOTICE: Final = 300  # one line; the whole note is in the detail
 
 
 async def _price_of(session: AsyncSession, version: QuoteVersion) -> str:

@@ -140,6 +140,7 @@ TITLES: Final[dict[str, str]] = {
     "staff.final_quote_salesperson": "Final quote (salesperson)",
     "staff.question_title": "Buyer's question alert",
     "staff.special_price_title": "Special price alert",
+    "staff.hand_price_title": "Hand-priced item alert",
 }
 
 

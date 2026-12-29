@@ -218,7 +218,8 @@ async def test_the_freight_is_its_own_line_and_the_ai_sees_it_apart(
     view = (await gw.deal_context(deal_id)).latest_quote
     assert view is not None and len(view.lines) == 1 and view.freight == D(1500)  # one product, freight apart
     async with databases.transaction(CRM) as s:  # a later revision keeps it; 0 removes it
-        v3 = await quotes.revise_quote(s, deps, deal_id, quotes.QuoteEdits(note="same"), Actor.user(SARA))
+        later = quotes.QuoteEdits(delivery_time_text="12 working days")
+        v3 = await quotes.revise_quote(s, deps, deal_id, later, Actor.user(SARA))
         assert [ln.line_type for ln, _ in await quotes.tiers_of(s, v3.id)] == ["product", "freight"]
         v4 = await quotes.revise_quote(s, deps, deal_id, quotes.QuoteEdits(freight=D(0)), Actor.user(SARA))
         assert [ln.line_type for ln, _ in await quotes.tiers_of(s, v4.id)] == ["product"]

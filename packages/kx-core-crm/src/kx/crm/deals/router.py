@@ -29,7 +29,9 @@ from kx.crm._shared.schemas import (
     FinalQuoteIn,
     ManagerOfferIn,
     ManualDealIn,
+    QuoteCheckOut,
     QuoteEditsIn,
+    QuoteFormOut,
     QuoteRefreshIn,
     QuoteVersionOut,
     SpecialPriceDeclineIn,
@@ -254,6 +256,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         page at once. The Visitors list (`visits`) also has each visitor's last words (27 Dec)."""
         ids = [d.id for d in deals]
         waiting = await deal_svc.quotation_in_progress(s, ids)
+        manager = await deal_svc.manager_approvals(s, ids)
         buyers = await identity.buyers_by_deal(s, ids)  # #180 / BE-11: the buyer and their company
         products = await deal_svc.products_of(s, ids)  # #180: what each deal is for
         values = await _values(s, ids)  # BE-11: the current quotation's total
@@ -262,6 +265,7 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
             DealSummary.model_validate(d).model_copy(
                 update={
                     "quotation_in_progress": d.id in waiting,
+                    "manager_approval": manager.get(d.id),
                     "products": products.get(d.id, []),
                     **buyers.get(d.id, {}),
                     **values.get(d.id, {}),
@@ -528,12 +532,37 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
 
     @r.post("/{deal_id}/quotes/revise", response_model=QuoteVersionOut, status_code=201)
     async def revise_quote(deal_id: uuid.UUID, body: QuoteEditsIn, s: Session, p: Staff) -> QuoteVersionOut:
-        """§11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3)."""
-        await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id))
-        edits = body.to_edits(note=body.note)
-        return QuoteVersionOut.model_validate(
-            await quotes.revise_quote(s, deps, deal_id, edits, Actor.user(p))
-        )
+        """§11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3). 28 Dec:
+        send `base_version_id` (the version the form shows) and every line's quantity and price as shown.
+        `manager_step` in the answer says when the manager approves it first, and why. `unchanged`: the
+        quotation that waits says exactly this already, nothing new was made. 409 `old_version`: another
+        version was made since. 422 `no_changes`: nothing is different from what the buyer has, or from what
+        was sent back (a `note` sends that again). 422 `delivery_time_no_date`."""
+        await access.check_edit(s, p, await deal_svc.get_deal(s, deal_id, lock=True))
+        before = await quotes.newest_version(s, deal_id)
+        version = await quotes.revise_quote(s, deps, deal_id, body.to_edits(), Actor.user(p))
+        return await quotes.version_made(s, version, before)
+
+    @r.post("/{deal_id}/quotes/revise/check", response_model=QuoteCheckOut)
+    async def check_revision(deal_id: uuid.UUID, body: QuoteEditsIn, s: Session, p: Staff) -> QuoteCheckOut:
+        """28 Dec: what this revision would say, by the same code that makes it: a line with another quantity
+        and no price gets the price our list has for it, so the form shows the price that will be saved; and
+        whether the manager has to approve it first, and why. Nothing is saved; the same refusals."""
+        deal = await deal_svc.get_deal(s, deal_id)
+        await access.check_edit(s, p, deal)
+        base = await quotes.seen_version(s, deal, body.base_version_id)
+        if base is None:
+            raise RuleViolation("there is no quote to revise yet", reason="no_quotation")
+        return await quotes.check_revision(s, deps, deal, base, body.to_edits())
+
+    @r.get("/{deal_id}/quotes/form", response_model=QuoteFormOut)
+    async def quote_form(deal_id: uuid.UUID, s: Session, p: Staff) -> QuoteFormOut:
+        """28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is
+        discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the
+        price the buyer asked, and who a waiting quotation waits for."""
+        deal = await deal_svc.get_deal(s, deal_id)
+        await access.check_edit(s, p, deal)
+        return await quotes.form_for(s, deps, deal)
 
     @r.post("/{deal_id}/ai", response_model=DealDetail)
     async def toggle_ai(deal_id: uuid.UUID, body: AiToggleIn, s: Session, p: Staff) -> DealDetail:

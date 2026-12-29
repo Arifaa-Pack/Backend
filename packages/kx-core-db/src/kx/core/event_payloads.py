@@ -159,6 +159,8 @@ class QuoteSubmitted(EventPayload):
     quote_version_ref: uuid.UUID
     deal_ref: uuid.UUID
     kind: Literal["commercial", "final", "special_price"]
+    # 28 Dec (fix.md 38): why the manager approves the price first (`special_price` only)
+    reason: Literal["below_minimum", "no_catalogue_price"] | None = None
     required_role: Literal["sales", "manager", "md"]
     approver: StaffContact
     escalate_to: StaffContact | None

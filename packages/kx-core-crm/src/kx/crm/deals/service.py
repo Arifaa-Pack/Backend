@@ -2119,6 +2119,28 @@ async def quotation_in_progress(session: AsyncSession, deal_ids: list[uuid.UUID]
     return set(rows)
 
 
+async def manager_approvals(
+    session: AsyncSession, deal_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, Literal["waiting", "approved"]]:
+    """28 Dec (fix.md 44): the deals whose waiting quotation is with the manager for its price ("Waiting for
+    manager"), or was approved by the manager and now waits for the salesperson ("Approved by manager")."""
+    if not deal_ids:
+        return {}
+    rows = await session.execute(
+        select(Quote.deal_id, Approval.status)
+        .join(QuoteVersion, QuoteVersion.quote_id == Quote.id)
+        .join(Approval, Approval.quote_version_id == QuoteVersion.id)
+        .where(
+            Quote.deal_id.in_(deal_ids),
+            QuoteVersion.status.in_(_WAITING_APPROVAL_1),
+            Approval.kind == "special_price",
+            Approval.status.in_(("pending", "overdue", "approved")),
+        )
+        .order_by(Approval.submitted_at)
+    )
+    return {deal_id: "approved" if status == "approved" else "waiting" for deal_id, status in rows}
+
+
 async def products_of(session: AsyncSession, deal_ids: list[uuid.UUID]) -> dict[uuid.UUID, list[str]]:
     """#180 (17 Dec): what each deal is for, so a card on the board by buyer reads at a glance: each live
     line's product name, else the buyer's own words, in line order (one deal per product, #115). One query a

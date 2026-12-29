@@ -48,6 +48,7 @@ from kx.crm.quotes.delivery import day_words, wanted_by
 from kx.crm.quotes.expiry import PRICES_UPDATED, REPRICED
 from kx.crm.quotes.offers import newest_offer
 from kx.crm.quotes.order_lines import match_lines, save_on_deal
+from kx.crm.quotes.repeats import WAITING
 from kx.crm.quotes.service import (
     ISSUED,
     DraftPlan,
@@ -63,7 +64,6 @@ from kx.crm.quotes.service import (
 
 log = get_logger(__name__)
 
-WAITING: Final = ("draft", "pending_approval", "overdue")
 _PRICE_NOTES: Final = (PRICES_UPDATED, REPRICED)
 
 

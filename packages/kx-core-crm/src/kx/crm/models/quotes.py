@@ -164,6 +164,8 @@ class Approval(Base):
     id: Mapped[uuid.UUID] = uuid_pk()
     quote_version_id: Mapped[uuid.UUID] = mapped_column(ref("quote_versions.id"))
     kind: Mapped[str] = mapped_column(Text)  # initial | revision | counter | final | special_price
+    # 28 Dec (crm_0055): why the manager approves first: below_minimum | no_catalogue_price (else empty)
+    reason: Mapped[str | None] = mapped_column(Text)
     required_role: Mapped[str] = mapped_column(Text)  # sales | manager | md
     assigned_user_id: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))
     approver_user_id: Mapped[uuid.UUID | None] = mapped_column(ref("users.id"))  # D1: owner at submit
