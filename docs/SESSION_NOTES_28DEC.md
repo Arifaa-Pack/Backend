@@ -28,9 +28,9 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 | D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | **built, all tests pass**, with the screens (`frontend/CRM` 4d7e418) |
 | E Small things | 20, 21, 22, 40, 41, 43 | **built, all tests pass** (29 Dec) |
 | F Order summary flow | 28 | **backend built, all tests pass** (29 Dec, night) |
-| Check 1 | five reviews by helper agents (read only), every finding checked in the code before it is fixed | 3 of 5 read. "Whose chat it is" (10): fixed 29 Dec. "Requests and prices" (10): all real, being fixed. "Updating existing data" (10): open. "Quotation forms" and "the AI's turn": still to run |
-| Check 2 | real AI on the throwaway copy `kxcheck29` ($0.104 of $5 spent) | first three chats done (cda830d); repeat them, then the 11 points of fix.md |
-| End | kxlocal backed up and updated, 091 separated from Sophina, SRS lines, docs | open |
+| Check 1 | five reviews by helper agents (read only), every finding checked in the code before it is fixed | **done** (30 Dec, 0:10): about 50 weak points fixed with tests: `091ea41`, `0853631`, `52b9b7b`, `69708dc`, `a6c7e2c`, screens `056edb4`. Full run: 3,237 passed, 0 failed |
+| Check 2 | real AI on the throwaway copy `kxcheck29` ($0.104 of $5 spent) | update rehearsal on a fresh copy passed (5 s, only 090's price wish changed); image being built again; next: the scenarios in `copy/tools/sc.py`, repeated |
+| End | SRS lines, OPEN_QUESTIONS #409-#424 and part 1.13, architecture, hand-off for the screens: **done** (`84b1754`, `a6c7e2c`). Open: kxlocal backed up and updated, 091 separated from Sophina, tester pack, progress log, the final full check, then the push | half |
 
 ## Part A as built (the rules, for the review and the live test)
 

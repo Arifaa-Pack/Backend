@@ -25,7 +25,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.runnables import RunnableConfig
 from langgraph.errors import GraphRecursionError
 from langgraph.types import Checkpointer, Command
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from kx.agents.graphs.compose import compose
 from kx.agents.graphs.conversation import build_conversation_agent, final_reply
@@ -111,10 +111,12 @@ from kx.agents.runtime.order_summary import (
     with_line,
 )
 from kx.agents.runtime.questions import (
+    SPOKEN,
     buyer_asked,
     right_question,
     without_closing_question,
     without_questions,
+    without_repeats,
 )
 from kx.agents.runtime.runs import RunStatus, RunStore, Unsent, UsageMeter
 from kx.agents.site.actions import usable_manifest, without_site_ids
@@ -133,6 +135,7 @@ from kx.core.contracts import (
     KnownAnswer,
     OptOutScope,
     OrderView,
+    RequirementPatch,
     SiteManifest,
     SiteManifestSource,
 )
@@ -264,11 +267,25 @@ KNOWN_ROLE: Final = "known_buyer"
 LINK_ROLE: Final = "link_details"
 # what our salesperson reads when the system leaves the item to them (`_item_left_to_team`)
 ITEM_NOT_MATCHED: Final = "the chat could not tell which exact catalogue item it is"
+# 30 Dec (live check): an Arabic buyer asked for "8325 containers"; our product 8325 has two items, the
+# container and its lid, and the AI saved neither, although the chat was clear
+ITEM_READ: Final = (
+    "A buyer's order names a product of ours that has several items. Which ONE of them do they want? The "
+    "line: {line}. Our items:\n{items}\nAnswer with its code when the chat makes it clear: who asks for "
+    "containers and never says yes to the lid wants the container. When they want more than one of them, or "
+    "it is not clear, answer with an empty code. THE CHAT, oldest first:\n{chat}"
+)
 CONFIRM_READ: Final = (
     'Our last message asked the buyer: "{question}" Read the buyer\'s reply below, in any language, with '
     "that in mind. answer: yes when they confirm (yes, please do, a thumbs up, or the same request again); "
     "no when they say no or want to carry on; other when the reply is about something else."
 )
+
+
+class ItemRead(BaseModel):
+    """Which of our items a line of the order is about, by its code; "" when the chat does not say."""
+
+    code: str = Field(description="The item's code exactly as listed, or an empty text")
 
 
 class ConfirmAnswer(BaseModel):
@@ -338,6 +355,7 @@ class InboundTurn:
     confirm_value: str | None = None
     passed_on: bool = False  # #380: the reader already gave our salesperson a card about this message
     ask_known: bool = False  # 28 Dec (fix.md 1): a saved buyer's Telegram account opened a new visitor's link
+    listed: bool = False  # #365: their enquiry in full went out right before this answer
 
 
 @dataclass(frozen=True, slots=True)
@@ -465,7 +483,7 @@ class GraphRunner:
                 return res.value.get("reply"), "ok"
         reply = await self._by_agent(ctx, text, history, config)
         if beside and ctx.log.confirm is None:  # a stop or a deletion: only the one question goes out
-            reply = before_the_question(reply, beside)
+            reply = before_the_question(without_repeats(reply, beside), beside)
         return reply, "ok"
 
     async def _by_agent(
@@ -911,6 +929,7 @@ class AgentService:
             confirm_value=turn.confirm_value,
             link_asked=asked_for_link,
             ask_known=turn.ask_known,
+            listed=turn.listed,
         )
         ctx.log.site_actions.extend(turn.site_actions)
         ctx.log.passed_on = turn.passed_on
@@ -928,10 +947,18 @@ class AgentService:
         """The language to answer in: the script they write in; a number, "ok" or an address goes on in the
         language of the chat (29 Dec); else the page's or the one on file."""
         stored = turn.language or deal.contact.language
-        if self.db is not None and not shows_language(turn.text):
-            async with self.db.transaction(LogicalDb.AGENTS) as s:
-                stored = await TurnStore.language_of(s, turn.thread_key) or stored
+        if not shows_language(turn.text):
+            stored = await self.language_so_far(turn.thread_key, deal, stored)
         return reply_language(turn.text, stored)
+
+    async def language_so_far(self, thread_key: str, deal: DealContext, stored: str) -> str:
+        """The language this chat went on in, else (30 Dec, live check: an Arabic visitor opened the Telegram
+        link and was greeted in English) the buyer's newest chat about this enquiry."""
+        if self.db is None:
+            return stored
+        async with self.db.transaction(LogicalDb.AGENTS) as s:
+            said = await TurnStore.language_of(s, thread_key) or await TurnStore.language_on(s, deal.deal_id)
+        return said or stored
 
     async def _language_on(self, deal: DealContext, channel: Channel) -> str:
         """The language of a message we start ourselves: the one the buyer's chat there went on in."""
@@ -1564,7 +1591,10 @@ class AgentService:
         telegram, im eddie, eddie@..." was asked for the name): the tool may have looked before the details of
         the same message were saved, so what is missing is looked up again here; when nothing is, the link
         goes out now, in our own words, as the AI was told not to mention it."""
-        if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None or "t.me/" in reply:
+        if ctx.channel not in WEBSITE_CHANNELS or ctx.channel_links is None:
+            return reply
+        reply = ctx.channel_links.put_right(reply, ctx.deal_id)
+        if "t.me/" in reply:
             return reply
         if any(call.tool == "record_stop" for call in ctx.log.tool_calls):
             return reply
@@ -2001,7 +2031,9 @@ class AgentService:
         that is really needed, else nothing."""
         deal = await self._deal_now(ctx)
         show = ctx.log.show_order
-        if show == "confirm" or self._first_summary_due(ctx, deal):
+        # 30 Dec (live check): the summary stood under the Telegram link, and again on Telegram a moment later
+        moving = ctx.channel in WEBSITE_CHANNELS and "t.me/" in reply
+        if show == "confirm" or (self._first_summary_due(ctx, deal) and not moving):
             return reply, _End("confirm")
         if told and (where := self._where_to_answer(ctx, deal)) is not None:
             return without_closing_question(reply), _End(show, where)
@@ -2012,7 +2044,7 @@ class AgentService:
             self.runner.models, ctx, deal, text, reply, self._open(ctx, deal), summary=waits
         )
         if question is None:
-            if await self._item_left_to_team(ctx, deal, reply):
+            if await self._item_left_to_team(ctx, deal, text, reply):
                 due = self._first_summary_due(ctx, await self._deal_now(ctx))
                 return reply, _End("confirm" if due else show)
             return reply, _End(show)
@@ -2021,7 +2053,28 @@ class AgentService:
         log.info("turn.follow_up_added", role=ctx.spec.role.value, **content(question=question))
         return reply, _End(show, question)
 
-    async def _item_left_to_team(self, ctx: AgentContext, deal: DealContext, reply: str) -> bool:
+    async def _items_read(self, ctx: AgentContext, deal: DealContext, text: str) -> bool:
+        """The items the chat makes clear, saved by us: the order is complete then and is quoted by itself."""
+        for line in deal.requirements:
+            product = line.spec.get("website_product")
+            if line.product_sku is not None or not product:
+                continue
+            items = await self.gateway.product_variants(str(product), deal_id=deal.deal_id)
+            listed = "\n".join(f"- {v.sku}: {v.description} ({v.packing or v.unit})" for v in items)
+            prompt = ITEM_READ.format(
+                line=line.product_text or product, items=listed, chat=f"{ctx.chat_so_far}\nBuyer: {text}"
+            )
+            config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": "item_read"}
+            model = self.runner.models.for_tier(ModelTier.SMART).structured(ItemRead)
+            read = ItemRead.model_validate(await model.ainvoke([HumanMessage(prompt)], config))
+            log.info("turn.item_read", code=read.code or None, items=len(items))
+            if read.code not in {v.sku for v in items}:
+                return False
+            patch = RequirementPatch(requirement_id=line.requirement_id, product_sku=read.code)
+            await self.gateway.update_requirement(deal.deal_id, patch, ctx.spec.role)
+        return (await self._deal_now(ctx)).stage is DealStage.QUALIFIED
+
+    async def _item_left_to_team(self, ctx: AgentContext, deal: DealContext, text: str, reply: str) -> bool:
         """29 Dec (live check): "our team prepares your quotation" on an order with every detail but our exact
         catalogue item, which the AI had neither matched nor reported: the deal stayed in New and nobody had
         it. The item is ours to find, so unless this reply asks the buyer which one they mean, our
@@ -2029,6 +2082,12 @@ class AgentService:
         only_that = tuple(deal.missing_fields) == ("product_details",)
         if deal.stage is not DealStage.NEW or not only_that or questions_in(reply):
             return False
+        try:
+            if ctx.channel not in SPOKEN and await self._items_read(ctx, deal, text):
+                ctx.log.quote_requested = True
+                return True
+        except Exception:  # our salesperson matches it, as before
+            log.warning("turn.item_not_read", deal_ref=str(ctx.deal_id), exc_info=True)
         try:
             result = await self.gateway.price_by_hand(ctx.deal_id, ITEM_NOT_MATCHED, ctx.spec.role)
         except Exception:  # the reply still goes; the next one tries again
@@ -2083,6 +2142,9 @@ class AgentService:
         named = bool(summary.place(order)) and order.country is not None and not order.collect
         rows = check_rows(details, self.prompts, ctx.language, country=not named)
         log.info("turn.order_shown", kind=order.kind, asks=order.asks if asks else 0, contact=len(details))
+        if ctx.listed and asks and order.kind == "first" and not details:
+            # the enquiry stands in full right above this message: only the question for their yes
+            return f"{without_questions(reply)}\n\n{summary.question(order)}".strip(), None
         shown = [head, summary.block(order, ask=asks, beside=rows), end.question]
         said = summary.sep.join(p for p in shown if p)
         if not details:
@@ -2205,11 +2267,13 @@ class AgentService:
         if deliver is None or await deliver(line, language) is not False:
             await self._timeline(turn.deal_id, "out", turn.channel, line, role)
 
-    async def keep_sent(self, deal: DealContext, channel: Channel, thread_key: str, text: str) -> None:
+    async def keep_sent(
+        self, deal: DealContext, channel: Channel, thread_key: str, text: str, *, language: str | None = None
+    ) -> None:
         """#365: a message the backend wrote (the enquiry list) as the AI's own turn, so a later "the second
         one" makes sense to the model, and on the deal's timeline for staff. A redelivered event sends and
         keeps it once."""
-        language = deal.contact.language or "en"
+        language = language or deal.contact.language or "en"
         async with self.db.transaction(LogicalDb.AGENTS) as s:
             conv_id = await TurnStore.open_conversation(
                 s,

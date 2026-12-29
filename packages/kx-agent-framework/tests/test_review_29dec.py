@@ -16,7 +16,9 @@ from test_quotation_changes import REG, ctx_for, names, quoted, quoted_two, say
 from kx.agents.graphs.deal import BuyerAsk
 from kx.agents.graphs.reading import settled
 from kx.agents.guard.claims import facts_of, proof_of, unsupported
+from kx.agents.guard.lids import lid_claims, without_lid_claims
 from kx.agents.guard.promises import left_to_team, promised_answer, without_approval_claim
+from kx.agents.guard.text import without_inner_notes
 from kx.agents.llm.service import ModelRouter, ModelSet
 from kx.agents.roles.language import shows_language
 from kx.agents.roles.registry import ModelTier
@@ -24,9 +26,11 @@ from kx.agents.router.service import route
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.middleware import deal_facts
 from kx.agents.runtime.next_step import questions_in
-from kx.agents.runtime.questions import without_closing_question, without_questions
+from kx.agents.runtime.questions import without_closing_question, without_questions, without_repeats
 from kx.agents.runtime.service import RECURSION_LIMIT, GraphRunner
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel
+from kx.core.contracts import CounterVerdict, CounterVerdictKind
+from kx.core.money import grouped
 from kx.core.visible_text import pieces
 
 PAYS = "Sara from our sales team will go through the payment details with you."
@@ -317,3 +321,111 @@ def test_a_plain_sentence_is_no_promise(said: str) -> None:
 )
 def test_an_approval_nobody_gave_is_taken_out_in_every_language(claim: str, kept: bool) -> None:
     assert bool(without_approval_claim(claim)) is kept
+
+
+# ---------------------------------------------------------------------- 30 Dec: what the real AI wrote
+def _container_only() -> Any:
+    deal = quoted()
+    assert deal.latest_quote is not None and not any(
+        "lid" in ln.description for ln in deal.latest_quote.lines
+    )
+    return deal
+
+
+@pytest.mark.parametrize(
+    ("said", "wrong"),
+    [
+        ("Yes, the 8325 comes with its own lid, so you get the container and lid together.", True),
+        ("It is made in our Ajman factory with the lid included.", True),
+        ("The price includes the matching lid.", True),
+        ("There is a matching lid for it: shall I add it?", False),
+        ("The lid is a separate item with its own price.", False),
+        ("I can add the matching lid to your order.", False),
+        ("Would you like the container together with its lid?", False),
+        ("Our range includes containers, lids and foil rolls.", False),
+        ("Each unit comes in 1,000 pcs.", False),
+    ],
+)
+def test_a_lid_is_included_only_when_the_order_holds_one(said: str, wrong: bool) -> None:
+    deal = _container_only()
+    assert bool(lid_claims(said, deal)) is wrong
+    assert lid_claims(said, quoted_two()) == []  # the container and its lid are both on the order
+    if wrong:
+        left = without_lid_claims(f"{said} Which date suits you?", deal, "en")
+        assert left == "The lid is an item of its own and is not on this order yet. Which date suits you?"
+
+
+async def test_the_price_reply_never_gives_the_lid_away() -> None:
+    gw = FakeCrmGateway(quoted())
+    gw.verdicts.append(
+        CounterVerdict(
+            kind=CounterVerdictKind.COUNTER, offer_unit_price=D("120.00"), currency="AED", concessions_left=2,
+            pieces_per_unit=500,
+        )
+    )  # fmt: skip
+    ask = BuyerAsk(intent="counter", ask_unit_price=D(110), price_per="unit")
+    said = await say(
+        gw, "110?", ask, "I can do AED 120.00 per unit of 500 pcs with the lid included. Shall we?"
+    )
+    assert "included" not in said.reply and "120.00" in said.reply
+
+
+def test_a_sentence_of_ours_is_said_once() -> None:
+    noted = "Noted, Sophina: 60 kg instead of 40 kg."
+    reply = f"{noted} \N{SMILING FACE WITH SMILING EYES} At 60 kg, we can offer AED 322.50 per kg."
+    assert "instead of" not in without_repeats(reply, noted) and "322.50" in without_repeats(reply, noted)
+    twice = (
+        "Your payment question is with Sara from our sales team, who will go through the details with you."
+    )
+    assert without_repeats(f"Yes, there is a lid. {twice}", PAYS) == "Yes, there is a lid."
+
+
+def test_the_ai_knows_whether_vat_is_included() -> None:
+    quote = quoted().latest_quote
+    assert quote is not None
+    for rate, words in ((D("5.00"), "without VAT, and 5% VAT is added"), (D(0), "no VAT is charged")):
+        deal = quoted(latest_quote=quote.model_copy(update={"vat_rate": rate}))
+        assert words in deal_facts(ctx_for(FakeCrmGateway(deal)))
+
+
+def test_a_large_amount_is_written_as_on_the_quotation() -> None:
+    assert (grouped(D("19350.0000")), grouped(D("0.0925")), grouped(D(300))) == (
+        "19,350.00",
+        "0.0925",
+        "300.00",
+    )
+
+
+def test_a_note_about_our_system_never_reaches_the_buyer() -> None:
+    note = "The system will ask for your name next, so you can answer it there."
+    assert without_inner_notes(f"Your email is saved. {note}") == "Your email is saved."
+
+
+@pytest.mark.parametrize(
+    ("ask", "taken"),
+    [
+        (BuyerAsk(intent="accept"), True),  # "ok i take it at your price, send the final one"
+        (BuyerAsk(intent="change", takes_our_price=True, change_lines=[], ask_quantity=D(20)), True),
+        (
+            BuyerAsk(intent="accept", ask_unit_price=D("84.60"), price_per="unit", price_line=D(1)),
+            True,
+        ),  # our own
+        (BuyerAsk(intent="counter", ask_unit_price=D(80), price_per="unit", price_line=D(1)), False),
+        (BuyerAsk(intent="question"), False),
+    ],
+)
+async def test_a_buyer_who_goes_on_with_our_price_waits_for_nobody(ask: BuyerAsk, taken: bool) -> None:
+    """The lid's price waited for our team although the buyer had taken ours."""
+    deal = quoted_two()
+    assert deal.order is not None
+    waits = deal.order.model_copy(update={"waiting": ("price: AED 200.00 for 8325 lid",), "complete": False})
+    gw = FakeCrmGateway(deal.model_copy(update={"order": waits, "open_request": "change_request"}))
+    gw.verdicts.append(
+        CounterVerdict(
+            kind=CounterVerdictKind.NEEDS_MANAGER, offer_unit_price=None, currency="AED", concessions_left=0
+        )
+    )
+    said = await say(gw, "their words", ask, "Lovely.", "Lovely.")
+    assert ("take_our_price" in names(gw)) is taken
+    if ask.intent == "accept":
+        assert said.log.show_order == "confirm"  # the whole order, and the question for their clear yes

@@ -132,6 +132,8 @@ READ: Final = (
     "keep_as_sent: true when the buyer takes back a change we discussed and wants the quotation as we sent "
     "it ('no, keep it as it was'), with intent=change; a part they still want ('no, only the lid') goes in "
     "the fields above.\n"
+    "takes_our_price: true when the buyer gives up a price or a discount they asked for before and goes on "
+    "with ours ('ok, at your price', 'forget the price'), whatever else the message says.\n"
     "payment: the part of the message about paying us (an advance or deposit, credit, a bank transfer or "
     'bank details, a letter of credit, cash, instalments, payment terms), copied in the buyer\'s words; "" '
     "when the message says nothing about payment. A message can agree AND speak about payment: then "
@@ -281,6 +283,10 @@ class BuyerAsk(BaseModel):
     keep_as_sent: bool = Field(
         default=False, description="True when they take a change back and want the quotation as we sent it"
     )
+    # 30 Dec (live check): "ok i take it at your price" still waited for our team to decide the buyer's price
+    takes_our_price: bool = Field(
+        default=False, description="True when they give up the price they asked for and go on with ours"
+    )
     # D67 (#9): what the buyer gives in return besides more quantity; the CRM moves further for it
     basis: Literal["none", "repeat_order", "firm_order", "other_pitch"] = Field(
         default="none",
@@ -366,6 +372,7 @@ def _log_ask(read: Reading) -> None:
         by_hand=read.by_hand,
         other_question=ask.other_question is not None,
         keep_as_sent=ask.keep_as_sent,
+        takes_our_price=ask.takes_our_price,
         **content(ask_unit_price=ask.ask_unit_price),
     )
 

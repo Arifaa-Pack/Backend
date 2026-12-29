@@ -25,7 +25,7 @@ from test_requests_28dec_db import _asked_too_low, _sent
 
 from kx.core import events as ev
 from kx.core.auth import Role
-from kx.core.contracts import DealStage, OrderChange
+from kx.core.contracts import ChangeField, DealStage, OrderChange
 from kx.core.db import Databases
 from kx.core.errors import RuleViolation
 from kx.core.identity import new_id
@@ -434,3 +434,24 @@ async def test_what_waits_is_shown_after_the_managers_price(databases: Databases
     ctx = await CrmGatewayImpl(databases, deps).deal_context(deal_id)
     assert ctx.stage is DealStage.NEGOTIATION and ctx.requirements[0].units == D(200)
     assert (await _latest(databases, deal_id))[1].unit_price == D("110.00")
+
+
+# ---------------------------------------------------------------- "ok, at your price"
+async def test_a_price_they_give_up_waits_for_nobody(databases: Databases, deps: CrmDeps) -> None:
+    """30 Dec (live check): "200 for the lids?", then "ok i take it at your price, send the final one": the order still
+    waited for our team to decide the 200."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent(databases, deps)
+    wish = (ChangeField(field="price", requested="AED 100.00 per unit for the lid"),)
+    await gw.raise_change_request(deal_id, "other", "and 100 for the lid", wish, CLOSER)
+    ctx = await gw.deal_context(deal_id)
+    assert ctx.order is not None and ctx.order.waiting and not ctx.order.complete
+    assert await gw.take_our_price(deal_id, CLOSER) and not await gw.take_our_price(deal_id, CLOSER)
+    ctx = await gw.deal_context(deal_id)
+    assert ctx.order is not None and ctx.order.complete and ctx.open_request is None
+    assert [c.status for c in await _cards(databases, deal_id)] == ["withdrawn"]
+
+    deal_id, _ = await _asked_too_low(databases, deps)  # the manager's price request as well
+    assert await gw.take_our_price(deal_id, CLOSER)
+    assert [c.status for c in await _cards(databases, deal_id)] == ["withdrawn"]
+    assert (await gw.read_back_terms(deal_id, CLOSER)).complete

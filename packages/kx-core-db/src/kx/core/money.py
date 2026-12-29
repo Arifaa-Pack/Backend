@@ -55,6 +55,12 @@ def plain(amount: Decimal) -> str:
     return f"{cents:f}" if amount == cents else f"{amount.normalize():f}"
 
 
+def grouped(amount: Decimal) -> str:
+    """The same with thousands apart, as on our quotation: "19,350.00". 30 Dec (live check): the AI wrote
+    "AED 19350.00", copied from its prompt."""
+    return f"{Decimal(plain(amount)):,f}"
+
+
 def to_currency(amount_aed: Decimal, rate_to_aed: Decimal) -> Decimal:
     """Convert from AED using a rate expressed as 'AED per 1 unit of the currency'."""
     if rate_to_aed <= 0:

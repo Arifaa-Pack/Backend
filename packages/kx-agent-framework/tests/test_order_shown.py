@@ -24,7 +24,7 @@ from kx.agents.roles.registry import AgentRegistry, DefaultPromptStore, Phrase
 from kx.agents.router.service import GraphName, Route
 from kx.agents.runtime.contact_check import CheckAnswer, shown_in
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.service import MOST_ASKS, AgentService
+from kx.agents.runtime.service import MOST_ASKS, AgentService, ItemRead
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, make_deal, order_of
 from kx.core.contracts import (
     AiRole,
@@ -34,6 +34,7 @@ from kx.core.contracts import (
     OrderLineView,
     OrderView,
     RequirementView,
+    VariantView,
 )
 
 PROMPTS = DefaultPromptStore()
@@ -121,10 +122,12 @@ async def finished(
     *before: str,
     buyer: str = "ok",
     log: dict[str, Any] | None = None,
+    script: tuple[Any, ...] = (),
     **ctx: Any,
 ) -> tuple[str, str | None]:
-    """The reply as the buyer reads it, and what the AI's history keeps (None: the same)."""
-    svc, context = turn(gw, **ctx)
+    """The reply as the buyer reads it, and what the AI's history keeps (None: the same). `script`: what the
+    models answer on the way."""
+    svc, context = turn(gw, *script, **ctx)
     for field, value in (log or {}).items():
         setattr(context.log, field, value)
     history: list[BaseMessage] = [HumanMessage("hi"), HELLO, *(AIMessage(t) for t in before)]
@@ -321,3 +324,36 @@ async def test_what_is_still_missing_is_asked_before_the_yes_again() -> None:
     gw.deal = gw.deal.model_copy(update={"requirements": (line,)})
     text, _ = await finished(gw, "Yes, on Saturdays too.", _summary_of(gw, FINAL_ASKS), "One.", "Two.")
     assert text == f"Yes, on Saturdays too. {PROMPTS.phrase(Phrase.NEXT_NEEDED_BY, 'en')}"
+
+
+async def test_the_summary_waits_until_they_are_on_telegram() -> None:
+    """30 Dec (live check): it stood under the Telegram link, and again on Telegram a moment later."""
+    gw = asked()
+    text, _ = await finished(gw, "Telegram it is! https://t.me/ArifaPackBot?start=abc", channel="web_chat")
+    assert FIRST_ASKS not in text and "read_back_terms" not in names(gw)
+
+
+async def test_below_the_enquiry_in_full_only_the_question_is_asked() -> None:
+    gw = asked()
+    text, _ = await finished(gw, "Welcome to our Telegram, Omar!", listed=True)
+    assert text == f"Welcome to our Telegram, Omar!\n\n{FIRST_ASKS}" and names(gw) == ["read_back_terms"]
+
+
+async def test_an_item_the_chat_makes_clear_is_saved_by_us() -> None:
+    """30 Dec (live check): an Arabic buyer asked for "8325 containers"; the AI left the item open, and the order went
+    to our salesperson to be priced by hand."""
+    for code, calls in (
+        ("8325-01", ["update_requirement", "read_back_terms"]),
+        ("", ["price_by_hand", "read_back_terms"]),
+        ("8325-99", ["price_by_hand", "read_back_terms"]),
+    ):
+        gw = _not_matched()
+        line = gw.deal.requirements[0].model_copy(update={"spec": {"website_product": "ac-8325"}})
+        gw.deal = gw.deal.model_copy(update={"requirements": (line,)})
+        gw.variants["ac-8325"] = tuple(
+            VariantView(sku=sku, description=name, packing="1*1000 PCS", unit="pcs", availability="in_stock")
+            for sku, name in (("8325-01", "8325 CONTAINER"), ("8325-02", "8325 LID"))
+        )
+        said = "Thank you, Omar! Our team prepares your quotation."
+        text, _ = await finished(gw, said, script=(ItemRead(code=code),))
+        assert names(gw) == calls and text.endswith(FIRST_ASKS), code

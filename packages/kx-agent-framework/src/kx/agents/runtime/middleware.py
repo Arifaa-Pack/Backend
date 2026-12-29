@@ -40,7 +40,7 @@ from kx.core.contracts import AllowedPrice, DealContext, DealStage, OtherDeal, Q
 from kx.core.dates import full_date
 from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
-from kx.core.money import plain
+from kx.core.money import grouped
 from kx.core.price_guard import extract_prices
 from kx.core.units import pack_of, per_words, quantity_words
 
@@ -386,9 +386,16 @@ def _quoted(quote: QuoteView, *, prices: bool) -> str:
     said = []
     for n, ln in enumerate(quote.lines, start=1):
         per = per_words(ln.pieces_per_unit, ln.unit)
-        price = f" at {quote.currency} {plain(ln.unit_price)} {per}" if prices else ""
+        price = f" at {quote.currency} {grouped(ln.unit_price)} {per}" if prices else ""
         amount = quantity_words(ln.quantity, ln.pieces_per_unit, ln.unit)
         said.append(f"{n}. {amount} of {ln.description}{price}")
+    if quote.vat_rate is not None:  # 30 Dec (live check): "is VAT included?" went to our salesperson
+        rate = f"{quote.vat_rate.normalize():f}"
+        said.append(
+            f"its prices are without VAT, and {rate}% VAT is added in its total"
+            if quote.vat_rate
+            else "no VAT is charged on it (an export)"
+        )
     if quote.delivery_time_text:
         said.append(f"delivery time: {quote.delivery_time_text}")
     if quote.valid_until is not None:
@@ -579,7 +586,7 @@ def deal_facts(ctx: AgentContext, allowed: Sequence[AllowedPrice] | None = None)
     if prices:
         lines.append(
             "ALLOWED PRICES (state no other amount): "
-            + "; ".join(f"{p.currency} {plain(p.amount)} ({p.label})" for p in prices)
+            + "; ".join(f"{p.currency} {grouped(p.amount)} ({p.label})" for p in prices)
         )
     else:
         lines.append("ALLOWED PRICES: none. Do not state any price or amount.")

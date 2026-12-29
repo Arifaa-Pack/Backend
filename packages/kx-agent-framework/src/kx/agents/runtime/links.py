@@ -6,6 +6,7 @@ stored)."""
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -15,6 +16,8 @@ from urllib.parse import quote
 
 from kx.core.signed import link_token, read_link_token
 
+_T_ME: Final = re.compile(r"(?:https?://)?\bt\.me/[\w-]+(?:/?\?start=[\w-]*)?")
+_WA_ME: Final = re.compile(r"(?:https?://)?\bwa\.me/\d+(?:/?\?text=[\w%+~.-]*[\w%+~-])?")
 # #165: the prefilled first WhatsApp message (automation reads the reference back: `inbound.website_ref`)
 WHATSAPP_REF: Final = "Hello! Please continue my website chat here. Ref: {token}"
 
@@ -41,6 +44,15 @@ class ChannelLinks:
             return None
         token = link_token(self.secret, deal_id, now=self.clock())
         return f"https://t.me/{self.telegram_bot.lstrip('@')}?start={token}"
+
+    def put_right(self, text: str, deal_id: uuid.UUID) -> str:
+        """The reply with our own links written by us. 30 Dec (live check): the AI copied the Telegram link
+        with two letters missing, and the buyer who opened it landed in another enquiry of that account."""
+        for pattern, url in ((_T_ME, self.telegram_url), (_WA_ME, self.whatsapp_url)):
+            parts = pattern.split(text)
+            if len(parts) > 1 and (ours := url(deal_id)) is not None:
+                text = ours.join(parts)
+        return text
 
     def read(self, payload: str) -> uuid.UUID | None:
         return read_link_token(self.secret, payload, now=self.clock())

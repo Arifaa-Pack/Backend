@@ -42,11 +42,12 @@ from kx.core.visible_text import pieces
 log = get_logger(__name__)
 
 SAME: Final = 0.9  # word for word the same question: no model needed to see it
+_REPEATS: Final = 0.6  # two sentences of ours share so many words that the second one says the first again
 _FIGURES: Final = re.compile(r"\d+")
 _NOT_KG: Final = re.compile(r"\b(?:units?|rolls?|pieces?|pcs)\b", re.IGNORECASE)
 _KG: Final = re.compile(r"\bkgs?\b|\bkilos?\b", re.IGNORECASE)
 READ_SECONDS: Final = 4.0  # the buyer is waiting: a slower reading keeps the reply as it is
-_SPOKEN: Final = frozenset({"web_voice", "phone"})  # no extra model call while the buyer listens
+SPOKEN: Final = frozenset({"web_voice", "phone"})  # no extra model call while the buyer listens
 _BUYER_CHARS: Final = 600
 _REPLY_CHARS: Final = 900
 
@@ -108,6 +109,14 @@ def without_closing_question(text: str) -> str:
     if len(said) > 1 and said[-1].rstrip().endswith(QUESTION_MARKS):
         return head[: head.rfind(said[-1])].rstrip()
     return text.rstrip()
+
+
+def without_repeats(reply: str, line: str) -> str:
+    """The reply without the sentences that say `line`, a sentence of ours beside it, once more. 30 Dec (live
+    check): "Noted, Sophina: 60 kg instead of 40 kg. Noted, Sophina: 60 kg instead of 40 kg.", though the
+    model is told that the line is there."""
+    ours = [p for p in pieces(line) if p.strip()]
+    return "".join(p for p in pieces(reply) if not any(likeness(p, o) >= _REPEATS for o in ours)).strip()
 
 
 def without_questions(text: str) -> str:
@@ -182,7 +191,7 @@ async def _verdict(  # noqa: PLR0917
     if choosing and not any(alike(question, q) for q in ctx.asked_lately):
         return "helps"  # no product yet: a new question helps to find it
     word_for_word = _word_for_word(question, ctx.asked_lately)
-    if ctx.channel in _SPOKEN:
+    if ctx.channel in SPOKEN:
         return "repeated" if word_for_word else "helps"
     read = await _read(models, ctx, deal, _said_now(buyer_text, reply, question), open_)
     if read is None:  # a failed reading keeps the AI's question, but never the very same one
@@ -278,7 +287,7 @@ async def buyer_asked(models: ModelRouter, ctx: AgentContext, buyer_text: str, p
     """28 Dec (fix.md 7: "per day 5kg ig", the answer to our own question, became a request for our team):
     whether the buyer's message really leaves our team something to answer. A failed reading, and a call,
     count as a question: nobody's question gets lost."""
-    if ctx.channel in _SPOKEN:
+    if ctx.channel in SPOKEN:
         return True
     prompt = TEAM_READ.format(promise=promise[:300], chat=ctx.chat_so_far or "(nothing yet)")
     try:

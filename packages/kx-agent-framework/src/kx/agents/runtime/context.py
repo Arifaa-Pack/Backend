@@ -185,6 +185,7 @@ class AgentContext:
     # 28 Dec (fix.md 1): the link was opened from a Telegram account that belongs to a saved buyer: our one
     # question is "Have you ordered with us before?"
     ask_known: bool = False
+    listed: bool = False  # #365: the enquiry in full went out right before this answer
     chat_so_far: str = (
         ""  # 27 Dec: the last turns as plain lines, for what is written or read outside an agent
     )

@@ -6,10 +6,11 @@ own Telegram conversation and gets its own answers. One chat belongs to one buye
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from sqlalchemy import ColumnElement, delete, or_, select
 
+from kx.core.identity import recipient_hash
 from kx.crm._shared.buyer_channels import contact_hashes, proven_hashes
 from kx.crm.models import Contact, ContactTelegramChat
 
@@ -57,8 +58,20 @@ async def telegram_wrote(session: AsyncSession, address_hash: str) -> None:
         await use_telegram_chat(session, contact, row.chat_id)
 
 
+LEFT: Final = "chats_left"  # in `contacts.contact_check`: hashes of Telegram accounts that were this buyer's
+
+
+async def once_theirs(session: AsyncSession, chat: str) -> list[Contact]:
+    """The buyers this Telegram account belonged to before (two people may use one account in turn)."""
+    left = Contact.contact_check.contains({LEFT: [recipient_hash("telegram", chat)]})
+    return list((await session.execute(select(Contact).where(left))).scalars())
+
+
 async def give_up_chat(session: AsyncSession, contact: Contact, chat: str) -> None:
     """The chat leaves this buyer; their next phone, if they have one, becomes the current one."""
+    check = contact.contact_check or {}
+    left = {*check.get(LEFT, ()), recipient_hash("telegram", chat)}
+    contact.contact_check = {**check, LEFT: sorted(left)}
     if contact.telegram_chat_id != chat:
         await session.execute(delete(ContactTelegramChat).where(ContactTelegramChat.chat_id == chat))
         return

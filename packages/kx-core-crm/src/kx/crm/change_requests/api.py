@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from kx.crm.change_requests.changes import (
         Change,
         drop_changes,
+        drop_price_wishes,
         in_version,
         note_changes,
         to_team,
@@ -50,6 +51,7 @@ _EXPORTS: dict[str, str] = {
     # 28 Dec (fix.md 6, 32): the one card with every change of the quotation
     "Change": "kx.crm.change_requests.changes",
     "drop_changes": "kx.crm.change_requests.changes",
+    "drop_price_wishes": "kx.crm.change_requests.changes",
     "in_version": "kx.crm.change_requests.changes",
     "note_changes": "kx.crm.change_requests.changes",
     "to_team": "kx.crm.change_requests.changes",
@@ -78,6 +80,7 @@ __all__ = [
     "ask_price",
     "ask_words",
     "drop_changes",
+    "drop_price_wishes",
     "field_name",
     "follow_ask",
     "follow_version",

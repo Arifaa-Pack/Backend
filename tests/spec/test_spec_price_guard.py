@@ -289,3 +289,22 @@ def test_the_digits_of_an_email_address_are_never_a_price(text: str, raws: list[
     """WP-H7 (live test, 15 Dec): "ismail.39805@gmail.com" next to "price" was read as the amount 39805; the
     reply was blocked and the deal handed over. Amounts around the address are still caught."""
     assert [m.raw for m in guard.extract_prices(text, default_currency="AED")] == raws
+
+
+@pytest.mark.parametrize(
+    ("text", "prices"),
+    [
+        ("AED 14,560.00, at our prices of 29 December 2026.", ["14560.00"]),
+        ("Our price list of December 5th, 2026", []),
+        ("The price holds until March 2027", []),
+        ("بأسعارنا بتاريخ 5 نوفمبر 2026.", []),
+        ("The price is 2026", ["2026"]),  # no month: a price until somebody proves otherwise
+        ("A price of 5 may work", ["5"]),
+        ("our rate: 29 December", ["29"]),  # without its year it stays a doubt
+        ("On 5 January 2027 the price is 31", ["31"]),
+    ],
+)
+def test_a_date_written_out_is_no_price(text: str, prices: list[str]) -> None:
+    """30 Dec: the message with the quotation says "at our prices of 29 December 2026", and the guard read the prices
+    29 and 2026 in it."""
+    assert [amount for amount, _ in amounts(text, "AED")] == [D(p) for p in prices]

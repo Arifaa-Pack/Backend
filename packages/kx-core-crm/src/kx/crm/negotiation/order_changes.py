@@ -283,6 +283,22 @@ async def drop_change(
     return await view_of(session, deal, order)
 
 
+_OUR_PRICE: Final = "the buyer goes on with our price"
+
+
+async def take_our_price(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: Actor) -> bool:
+    """The buyer gives up the price they asked for: the manager's price request and a price wish for another
+    product are closed, and the order waits for nobody because of them."""
+    deal = await deal_svc.get_deal(session, deal_id, lock=True)
+    if await locked(session, deal):
+        return False
+    settled = await change_requests.price_settled(session, deal, actor, deps.now(), why=_OUR_PRICE)
+    dropped = await change_requests.drop_price_wishes(session, deps, deal, actor, why=_OUR_PRICE)
+    if settled or dropped:
+        await deal_svc.restart_if_waiting(session, await deps.settings.get(session), deal, actor, deps.now())
+    return settled or dropped
+
+
 async def _tell_reopened(session: AsyncSession, deal: Deal, what: str, actor: Actor) -> None:
     """28 Dec (decision 14): the salesperson was about to approve (or had sent) the final quotation."""
     owner = await staff.approver_for(session, deal)

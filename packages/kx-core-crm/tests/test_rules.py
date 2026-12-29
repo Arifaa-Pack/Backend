@@ -367,7 +367,7 @@ def test_formatting_and_message() -> None:
     assert fmt_unit_price(D("1.500000")) == "1.50"
     assert fmt_unit_price(D("1234.5")) == "1,234.50"
     subject, body = quote_message(_doc())
-    assert "Q-2026-00001" in subject and "AED 11,959.71" in body and "2026-11-11" in body
+    assert "Q-2026-00001" in subject and "AED 11,959.71" in body and "11 November 2026" in body
 
 
 def test_html_direction_per_language() -> None:

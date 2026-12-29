@@ -25,7 +25,13 @@ from kx.core.contracts import ChannelLink, DealStage
 from kx.core.identity import normalise_phone, normalise_telegram
 from kx.core.logging import get_logger
 from kx.crm._shared.journal import Actor, Timeline, record
-from kx.crm._shared.telegram_chats import give_up_chat, other_telegram_chats, telegram_of, use_telegram_chat
+from kx.crm._shared.telegram_chats import (
+    give_up_chat,
+    once_theirs,
+    other_telegram_chats,
+    telegram_of,
+    use_telegram_chat,
+)
 from kx.crm.deals import service as deal_svc
 from kx.crm.deals import visitors
 from kx.crm.models import Contact, Deal
@@ -51,6 +57,12 @@ _CHAT_LEFT_NOTE: Final = (
     "there. If they are the same person, join them on the buyer's page."
 )
 _SAID_NO_NOTE: Final = "Asked on Telegram, they say they have not ordered with us before: a separate buyer."
+
+_SAID_YES_NOTE: Final = (
+    "Asked on Telegram, they say they have ordered with us before. The name they gave is not the one of the "
+    "buyer whose Telegram account it is (deal {number}), so nothing was joined: if they are the same person, "
+    "join them on the buyer's page."
+)
 
 Opened = Literal["same", "nobody", "ask", "separate"]
 
@@ -187,19 +199,40 @@ async def _refuse(session: AsyncSession, deal: Deal, cause: str, channel: str, a
 
 async def known_before(session: AsyncSession, deal: Deal, said_yes: bool, actor: Actor) -> bool:
     """The answer to "have you ordered with us before?" on Telegram. Yes: the enquiry joins the buyer whose
-    Telegram account it is. No: a separate buyer. True when they are one buyer now."""
+    Telegram account it is. No: a separate buyer. True when they are one buyer now. 30 Dec (live check): two
+    buyers used one account in turn, and the first one's "yes" joined her to the second: a name they gave
+    decides which of them it is, and one that fits nobody is left to our team."""
     contact = await deal_svc.contact_of(session, deal)
     if contact.same_as_why != "asked":
         return False
-    buyer = await visitors.live(session, contact.same_as_id)
-    if said_yes and buyer is not None:
+    asked = await visitors.live(session, contact.same_as_id)
+    buyer = await _by_name(session, contact, asked) if said_yes and asked is not None else None
+    if buyer is not None:
         await visitors.join(session, contact, buyer, actor, deal=deal)
         return True
     contact.same_as_id = contact.same_as_why = None
     await session.flush()
-    if not said_yes:
-        await deal_svc.add_note(session, deal, "channel", _SAID_NO_NOTE, actor)
+    note = _SAID_NO_NOTE
+    if said_yes:
+        newest = await _newest_deal(session, asked) if asked is not None else None
+        note = _SAID_YES_NOTE.format(number=newest.number if newest is not None else "-")
+    await deal_svc.add_note(session, deal, "channel", note, actor)
     return False
+
+
+async def _by_name(session: AsyncSession, contact: Contact, asked: Contact) -> Contact | None:
+    """The buyer who says yes: the one whose account it is, unless the name they gave is another one's who
+    used this account before."""
+    if not _another_name(contact, asked):
+        return asked
+    if contact.telegram_chat_id is None:
+        return None
+    before = [
+        c
+        for c in await once_theirs(session, contact.telegram_chat_id)
+        if c.id != contact.id and c.full_name and not _gone(c) and not _another_name(contact, c)
+    ]
+    return before[0] if len(before) == 1 else None
 
 
 async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Actor) -> ChannelLink:

@@ -240,6 +240,17 @@ _KEYWORD: Final = re.compile(
     r"|سعر|السعر|الإجمالي|المبلغ|价格|单价|总价|कीमत|मूल्य|दाम|விலை"
 )
 _CLAUSE_END: Final = re.compile(r"[.!?](?:\s|$)|[;\n。؟！？।]")
+# 30 Dec: a date written out is no price, also behind a price word ("at our prices of 29 December 2026" read
+# as the prices 29 and 2026). Only with its year, so "a price of 5 may work" stays a price
+_MONTH: Final = (
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|"
+    r"oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|"
+    r"نوفمبر|ديسمبر)"
+)
+_DATE: Final = re.compile(
+    rf"\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?)?{_MONTH}\.?,?\s+(?:\d{{1,2}}(?:st|nd|rd|th)?,?\s+)?20\d\d\b"
+)
+_DATE_WINDOW: Final = 24  # characters on each side of a number that may belong to one date
 _RANGE_GAPS: Final = frozenset({"-", "–", "—", "~", "to", "or", "/"})
 _WS: Final = frozenset(" \t\u00a0\u202f")  # incl. no-break + narrow no-break space
 _WS_BEFORE: Final = frozenset(" \t\n\r\u00a0\u202f")  # "AED\n0.19" is still AED
@@ -565,6 +576,9 @@ def _bare_currency(
     connector ("AED 0.22 - 0.25", "AED 0.22 or 0.21"), a price keyword earlier in the same clause, a
     per-piece phrase follows it ("0.21 each"), or it is written with 2+ decimals ("I can do 0.21"):
     in a sales reply such a number is almost always a price, and a false alarm only costs a rewrite."""
+    around = _DATE.finditer(lt, max(0, s - _DATE_WINDOW), min(len(lt), e + _DATE_WINDOW))
+    if dec == 0 and any(m.start() <= s and e <= m.end() for m in around):
+        return _NOT_A_PRICE
     if prev_cur is not None and 0 <= s - prev_end <= 5 and lt[prev_end:s].strip() in _RANGE_GAPS:
         return prev_cur
     if (

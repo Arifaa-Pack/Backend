@@ -64,7 +64,9 @@ _INNER: Final = re.compile(
     r"|\bI (?:should|need to|must|have to|am supposed to|will|can)(?: now| only| just| simply)* "
     r"(?:write|reply|respond|output|produce|generate|compose|phrase)\b"
     r"|\b(?:my|these|the system) instructions?\b|\bsystem prompt\b|\b(?:INSTRUCTION|ALLOWED PRICES)\b"
-    r"|\bfollow-up question\b|\bfixed (?:message|sentence|line)\b",
+    r"|\bfollow-up question\b|\bfixed (?:message|sentence|line)\b"
+    # 30 Dec (live check): "The system will ask for your name next, so you can answer it there."
+    r"|\b(?:the|our) system (?:will|asks?|puts?|shows?|needs?|writes?|adds?|sends?|then)\b",
     re.IGNORECASE,
 )
 

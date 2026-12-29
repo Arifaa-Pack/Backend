@@ -184,14 +184,12 @@ class TurnStore:
         return (await s.execute(stmt)).scalar_one_or_none()
 
     @staticmethod
-    async def language_on(s: AsyncSession, deal_ref: uuid.UUID, channel: str) -> str | None:
-        """The language of the buyer's newest chat about this deal on this channel, for a message we start."""
-        stmt = (
-            select(Conversation.language)
-            .where(Conversation.deal_ref == deal_ref, Conversation.channel == channel)
-            .order_by(Conversation.last_activity_at.desc())
-            .limit(1)
-        )
+    async def language_on(s: AsyncSession, deal_ref: uuid.UUID, channel: str | None = None) -> str | None:
+        """The language of the buyer's newest chat about this deal, on this channel (None: on any)."""
+        stmt = select(Conversation.language).where(Conversation.deal_ref == deal_ref)
+        if channel is not None:
+            stmt = stmt.where(Conversation.channel == channel)
+        stmt = stmt.order_by(Conversation.last_activity_at.desc()).limit(1)
         return (await s.execute(stmt)).scalar_one_or_none()
 
     @staticmethod

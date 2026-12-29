@@ -24,7 +24,15 @@ from kx.agents.orm import SCHEMA
 from kx.agents.roles.language import reply_language
 from kx.agents.roles.registry import Phrase
 from kx.agents.runtime import team_news
-from kx.agents.runtime.enquiry_list import SAID_NO, enquiry_list, link_note, sent_prices, without_prices
+from kx.agents.runtime.enquiry_list import (
+    LINK_GONE,
+    SAID_NO,
+    SAID_YES_OTHER,
+    enquiry_list,
+    link_note,
+    sent_prices,
+    without_prices,
+)
 from kx.agents.runtime.next_step import with_next_question
 from kx.agents.runtime.service import AgentService, Deliver, InboundTurn
 from kx.core import events as ev
@@ -119,6 +127,17 @@ class MessageBurst(Protocol):
     async def answered(self, thread_ref: uuid.UUID, message_ref: uuid.UUID) -> None:
         """The turn is done: this message and the ones before it are never read as new again."""
         ...
+
+
+def _nobody_answers(m: MessageReceived) -> str | None:
+    """Why the AI leaves this message alone."""
+    if not m.sender_verified:  # M8: a forged sender gets no AI answer (staff review it)
+        return "agents.unverified_sender_no_reply"
+    if m.junk:  # #145 (16 Dec): filed as junk by the spam filter: staff check it, the AI never answers
+        return "agents.junk_email_no_reply"
+    if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
+        return "agents.opted_out_no_reply"
+    return None
 
 
 async def _nowhere(body: str, language: str) -> bool:
@@ -252,24 +271,26 @@ class AgentHandlers:
         thread_key: str,
         *,
         said_yes: bool = False,
-    ) -> tuple[str, ...]:
+    ) -> tuple[tuple[str, ...], bool]:
         """26 Dec (Hamthan, #365): the phone that opened the website's Telegram link gets the buyer's earlier
         enquiries (up to five, one line each) and the one of the link in full, before the AI's answer. The
         list is written by the backend from the CRM, and its only amounts are of quotations this buyer was
         already sent; the price guard checks them all the same, and without its yes the list goes out without
         any amount. The AI is told what went out (the note returned), and its history keeps it. 28 Dec (fix.md
         1): when they have just said that they ordered before (`said_yes`), only the earlier ones: they have
-        read this one."""
+        read this one. Returns the note, and whether this enquiry in full went out."""
         gateway = self.service.gateway
         found, deal = await gateway.buyer_enquiries(deal_ref), await gateway.deal_context(deal_ref)
         shown = found.model_copy(update={"latest": None}) if said_yes else found
         sent = await self._send_list(shown, deal, addr, event, thread_key)
-        return (link_note(found, listed=sent, said_yes=said_yes),)
+        note = link_note(found, listed=sent, said_yes=said_yes)
+        return (note,), sent and shown.latest is not None
 
     async def _send_list(
         self, found: BuyerEnquiries, deal: DealContext, addr: ReplyAddress, event: Event, thread_key: str
     ) -> bool:
-        language, deal_ref = deal.contact.language or "en", deal.deal_id
+        deal_ref = deal.deal_id
+        language = await self.service.language_so_far(thread_key, deal, deal.contact.language or "en")
         body = enquiry_list(found, language)
         if body is None:
             return False
@@ -283,7 +304,7 @@ class AgentHandlers:
             body = enquiry_list(without_prices(found), language) or ""
         if await self._deliver(addr, deal_ref, f"enquiry-list:{event.event_id}")(body, language) is False:
             return False  # #382: the buyer has no list, so the AI is not told that they do
-        await self.service.keep_sent(deal, addr.channel, thread_key, body)
+        await self.service.keep_sent(deal, addr.channel, thread_key, body, language=language)
         log.info("agents.enquiry_list_sent", earlier=len(found.earlier), more=found.more)
         return True
 
@@ -296,10 +317,13 @@ class AgentHandlers:
         answer = await self.service.known_answer(thread_key, text, deal_ref)
         if answer is None:
             return ()
-        await self.service.gateway.answer_known(deal_ref, answer, AiRole.ORCHESTRATOR)
+        joined = await self.service.gateway.answer_known(deal_ref, answer, AiRole.ORCHESTRATOR)
         if answer == "no":
             return (SAID_NO,)
-        return await self._enquiry_list(addr, deal_ref, event, thread_key, said_yes=True)
+        if not joined:
+            return (SAID_YES_OTHER,)
+        notes, _ = await self._enquiry_list(addr, deal_ref, event, thread_key, said_yes=True)
+        return notes
 
     async def _whose(self, m: MessageReceived, addr: ReplyAddress) -> ChatDeal:
         """29 Dec (fix.md 1-3): whose message it is and the enquiry it goes on with. The thread names the one
@@ -328,14 +352,8 @@ class AgentHandlers:
 
     async def _turn(self, event: Event, m: MessageReceived) -> bool:
         """The turn this message starts. False: a newer message's turn answers it."""
-        if not m.sender_verified:  # M8: a forged sender gets no AI answer (staff review it)
-            log.info("agents.unverified_sender_no_reply", message_ref=str(m.message_ref))
-            return True
-        if m.junk:  # #145 (16 Dec): filed as junk by the spam filter: staff check it, the AI never answers
-            log.info("agents.junk_email_no_reply", message_ref=str(m.message_ref))
-            return True
-        if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
-            log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
+        if (why := _nobody_answers(m)) is not None:
+            log.info(why, message_ref=str(m.message_ref))
             return True
         addr = await self.addresses.for_thread(m.thread_ref)
         deal_ref, service = m.deal_ref, self.service
@@ -359,9 +377,10 @@ class AgentHandlers:
         # 28 Dec (fix.md 30): this buyer's own memory of the chat (a colleague may use the same account)
         thread_key = await service.memory_key(f"{m.channel}:{m.thread_ref}", deal_ref)
         notes: tuple[str, ...] = ()
+        listed = False
         opened = link is not None and link.outcome == "linked"
         if addr is not None and opened and addr.channel == "telegram":
-            notes = await self._enquiry_list(addr, deal_ref, event, thread_key)
+            notes, listed = await self._enquiry_list(addr, deal_ref, event, thread_key)
         text = m.text
         again = self.burst is not None and await self.service.has_unsent(event.event_id)
         if self.burst is not None and self.merge_seconds > 0 and not again:
@@ -379,7 +398,11 @@ class AgentHandlers:
             if len(texts) > 1:
                 log.info("agents.messages_merged", message_ref=str(m.message_ref), count=len(texts))
         if addr is not None and link is None and addr.channel == "telegram":
-            notes = await self._known_answer(addr, deal_ref, event, thread_key, text)
+            notes = (
+                (LINK_GONE,)
+                if m.start_payload
+                else await self._known_answer(addr, deal_ref, event, thread_key, text)
+            )
         key = f"agent-reply:{event.event_id}"
         deliver = self._deliver(addr, deal_ref, key) if addr else None
         if deliver is None:  # the AI still answers (timeline), but nothing can be sent
@@ -398,6 +421,7 @@ class AgentHandlers:
                 retarget=(lambda moved: self._deliver(addr, moved, key)) if addr else None,
                 contact_notes=notes,
                 ask_known=link is not None and link.ask_known,
+                listed=listed,
             ),
             deliver,
         )

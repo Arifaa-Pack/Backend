@@ -186,6 +186,7 @@ class QuoteView(_Frozen):
     # #322 (16 Dec): the freight the salesperson added as its own line (not in `lines`); the AI never
     # prices it
     freight: Decimal | None = None
+    vat_rate: Decimal | None = None  # per cent, added to the lines in `total`; 0 for an export
 
 
 class OrderLineView(_Frozen):
@@ -270,6 +271,7 @@ class EnquiryView(_Frozen):
     opened_on: date
     products: tuple[str, ...]  # "8325 container x 6 units (6,000 pcs)"
     delivery: str | None = None  # "Dubai, AE"
+    collect: bool = False  # they collect it from our factory
     needed_by: date | None = None
     quote: QuoteView | None = None
 
@@ -799,6 +801,11 @@ class CrmGateway(Protocol):
         self, deal_id: uuid.UUID, change: OrderChange, buyer_words: str, actor: AiRole
     ) -> OrderChangeResult:
         """What the buyer changed on the quotation they have (28 Dec, fix.md 28): see `OrderChangeResult`."""
+        ...
+
+    async def take_our_price(self, deal_id: uuid.UUID, actor: AiRole) -> bool:
+        """30 Dec: the buyer gives up the price they asked for and goes on with ours: nobody has to decide it
+        any more. False when no price of theirs was open."""
         ...
 
     async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView | None:

@@ -29,7 +29,7 @@ from typing import Any, Final, Literal
 from langchain.agents.middleware import AgentMiddleware, AgentState, ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 
-from kx.agents.guard import delivery
+from kx.agents.guard import delivery, lids
 from kx.agents.guard.promises import left_to_team, not_known
 from kx.agents.guard.service import with_note
 from kx.agents.guard.text import CONFIRM_LINES, UNSEEN_DRAFT, drop_sentences
@@ -215,10 +215,13 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         confirmed = delivery.Confirmed.of(ctx.deal, request.messages)
         claims = unsupported(msg.text, facts, refs=refs, proof=proof)
         days = delivery.promises(msg.text, confirmed)  # 27 Dec: a delivery day nobody confirmed
-        if not claims and not days:
+        lid = lids.lid_claims(msg.text, ctx.deal)  # 30 Dec: "with the lid included"
+        if not claims and not days and not lid:
             return response
         notes = [NOTE.replace("{refused}", "; ".join(claims[:5]))] if claims else []
         notes += [delivery.NOTE.replace("{refused}", " ".join(days[:3]))] if days else []
+        notes += [lids.NOTE.replace("{refused}", " ".join(lid[:2]))] if lid else []
+        claims = [*claims, *lid]
         request = request.override(system_message=with_note(request.system_message, " ".join(notes)))
         retry = await handler(request)
         again = retry.result[-1] if retry.result else None
@@ -228,11 +231,14 @@ class ClaimsGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
             and again.text
             and not unsupported(again.text, facts, refs=refs, proof=proof)
             and not delivery.promises(again.text, confirmed)
+            and not lids.lid_claims(again.text, ctx.deal)
         ):
             _keep(ctx, "rewritten", claims, days)
             return retry
         text = str(msg.text)
-        if claims:
+        if lid:
+            text = lids.without_lid_claims(text, ctx.deal, ctx.language)
+        if unsupported(text, facts, refs=refs, proof=proof):
             text = without_claims(text, facts, ctx.language, refs=refs, proof=proof)
         if days:
             text = delivery.without_promises(text, confirmed, ctx.language)

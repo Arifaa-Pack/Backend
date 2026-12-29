@@ -27,6 +27,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from tenacity import AsyncRetrying, retry_if_exception_type, stop_after_attempt, wait_exponential_jitter
 
 from kx.core.causes import with_why
+from kx.core.dates import long_date
 from kx.core.logging import get_logger
 from kx.core.metrics import emit_metric
 from kx.core.money import display
@@ -320,8 +321,8 @@ def quote_message(doc: QuoteDocument) -> tuple[str, str]:
         "summary": _summary(doc),
         "currency": doc.currency,
         "total": fmt_money(doc.total, doc.currency),
-        "valid_until": doc.valid_until.isoformat() if doc.valid_until else "",
-        "issued_on": doc.issued_on.isoformat(),
+        "valid_until": long_date(doc.valid_until, doc.lang) if doc.valid_until else "",
+        "issued_on": long_date(doc.issued_on, doc.lang),  # 30 Dec: "at our prices of 2026-12-29"
         "extra": extra,
         "signer": f"{doc.salesperson.name}, {seller}" if doc.salesperson else seller,
     }

@@ -406,6 +406,27 @@ async def withdrawn(
     await close(session, cr, deal, status="withdrawn", said=f"closed, {why}", actor=actor, now=now)
 
 
+_PRICES: Final = frozenset({"price", "unit_price", "discount"})
+
+
+async def drop_price_wishes(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor, *, why: str
+) -> bool:
+    """30 Dec (live check): "200 for the lids?", then "ok, at your price, send the final one": the price our
+    team had to decide still held the order back. False when no price wish was open on the card."""
+    cr = await open_card(session, deal.id, but=tuple(SINGLE))
+    rows = [] if cr is None else [r for r in open_rows(cr) if str(r.get("field") or "") in _PRICES]
+    if cr is None or not rows:
+        return False
+    cr.fields = [{**r, "state": "withdrawn"} if r in rows else r for r in cr.fields]
+    if open_rows(cr):
+        waits_now(cr, deps.now())
+        await session.flush()
+    else:
+        await withdrawn(session, deal, cr, actor, deps.now(), why=why)
+    return True
+
+
 async def drop_changes(session: AsyncSession, deps: CrmDeps, deal: Deal, actor: Actor) -> str | None:
     """The buyer wants the quotation as it was sent after all: the enquiry says again what it said before.
     Returns what was dropped, in words; None when no change was open."""

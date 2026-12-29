@@ -15,7 +15,14 @@ import pytest
 from test_telegram_channel import CHAT_ID, LinkedGateway, telegram_message, wired
 
 from kx.agents.handlers import ReplyAddress
-from kx.agents.runtime.enquiry_list import SAID_NO, enquiry_list, sent_prices, without_prices
+from kx.agents.runtime.enquiry_list import (
+    LINK_GONE,
+    SAID_NO,
+    SAID_YES_OTHER,
+    enquiry_list,
+    sent_prices,
+    without_prices,
+)
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.service import InboundTurn
 from kx.agents.testing import FakeCrmGateway, make_deal
@@ -117,7 +124,7 @@ def _start(gw: FakeCrmGateway) -> tuple[Any, Any, Any, list[InboundTurn], Any]:
         turns.append(turn)
         await deliver("Hello! What can I help you with today?", "en")
 
-    async def keep_sent(*_: Any) -> None:
+    async def keep_sent(*_: Any, **__: Any) -> None:
         """The list in the AI's history (needs a database: tests/integration)."""
 
     svc.keep_sent = keep_sent
@@ -269,3 +276,48 @@ async def test_a_forged_link_joins_nothing_and_needs_no_note(monkeypatch: pytest
 
     assert not [c for c in gw.calls if c[0] == "link_telegram"]
     assert len(sender.sent) == 1  # the AI's answer only
+
+
+def test_our_links_are_written_by_us() -> None:
+    """30 Dec (live check): the AI copied the link with two letters missing, and it opened another enquiry."""
+    links = ChannelLinks(secret=SECRET, telegram_bot="ArifaPackBot", whatsapp_number="+971 50 000 0001")
+    deal = uuid.uuid4()
+    for wrong in (
+        "https://t.me/ArifaPackBot?start=AaLDH5aocc2C",
+        "https://t.me/ArifaPackbot?start=AaLD-H5_x.",
+        "t.me/ArifaPackBot",
+    ):
+        text = links.put_right(f"Tap this link: {wrong}\nIt works for 24 hours.", deal)
+        token = text.split("?start=")[1].split("\n")[0].rstrip(".")
+        assert links.read(token) == deal and text.endswith("\nIt works for 24 hours."), wrong
+    whatsapp = links.put_right(
+        "Write to us: https://wa.me/971500000001?text=Hello%21%20Ref%3A%20Aa. See you!", deal
+    )
+    assert whatsapp == f"Write to us: {links.whatsapp_url(deal)}. See you!"
+    assert links.put_right("We continue on Telegram.", deal) == "We continue on Telegram."
+
+
+async def test_a_link_that_does_not_work_any_more_is_said(monkeypatch: pytest.MonkeyPatch) -> None:
+    deal = make_deal(DealStage.QUALIFIED)
+    svc, handlers, _sender, turns, handle_turn = _start(LinkedGateway(deal))
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+    await handlers._message(telegram_message(deal.deal_id, "Hello", start_payload="AaLDH5aocc2C"))
+    assert turns[0].contact_notes == (LINK_GONE,) and not turns[0].listed
+
+
+async def test_a_yes_under_another_name_is_left_to_our_team(monkeypatch: pytest.MonkeyPatch) -> None:
+    gw = LinkedGateway(deal := make_deal(DealStage.QUALIFIED))
+    gw.enquiries = FOUND
+    svc, handlers, sender, turns, handle_turn = _start(gw)
+    monkeypatch.setattr(svc, "handle_turn", handle_turn)
+
+    async def yes(*_: Any) -> str:
+        return "yes"
+
+    async def not_joined(*_: Any) -> bool:
+        return False
+
+    monkeypatch.setattr(svc, "known_answer", yes)
+    monkeypatch.setattr(gw, "answer_known", not_joined)
+    await handlers._message(telegram_message(deal.deal_id, "yes i did"))
+    assert turns[0].contact_notes == (SAID_YES_OTHER,) and len(sender.sent) == 1  # no list of somebody else

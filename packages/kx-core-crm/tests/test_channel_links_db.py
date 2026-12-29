@@ -159,3 +159,51 @@ async def test_a_second_whatsapp_number_on_the_link_is_its_own_buyer(
     assert (refused.outcome, refused.deal_id) == ("link_used", None)
     assert (await _contact_of(databases, web)).whatsapp_e164 == first
     assert await gw.resolve_deal("whatsapp", second, None) != web
+
+
+async def _on_telegram(gw: CrmGatewayImpl, chat: str, **who: str) -> uuid.UUID:
+    """A website visitor with an enquiry who opens the link from this Telegram account."""
+    web = await gw.resolve_deal("web_chat", None, uuid.uuid4())
+    if who:
+        await gw.set_contact(web, ContactPatch(**who), AiRole.CONTACT_CAPTURE)
+    await gw.update_requirement(web, RequirementPatch(product_text="8325 container"), AiRole.CONCIERGE)
+    await gw.link_telegram(web, chat, ROLE)
+    return web
+
+
+@pytest.mark.parametrize(
+    ("name", "joined"), [("Sophina", "first"), ("Eddie", "second"), (None, "second"), ("Marcus", None)]
+)
+async def test_a_yes_joins_the_buyer_whose_name_they_gave(
+    databases: Databases, deps: CrmDeps, name: str | None, joined: str | None
+) -> None:
+    """30 Dec (live check): Sophina and Eddie used one Telegram account in turn. A visitor named Sophina said "yes, I
+    ordered before", and her enquiry went to Eddie."""
+    gw, chat = CrmGatewayImpl(databases, deps), _chat()
+    first = await _on_telegram(gw, chat, name="Sophina", email=f"s-{chat}@buyers.ae")
+    second = await _on_telegram(gw, chat, name="Eddie", email=f"e-{chat}@buyers.ae")
+    buyers = {"first": await _contact_of(databases, first), "second": await _contact_of(databases, second)}
+    assert buyers["first"].id != buyers["second"].id  # another name and another email: two buyers
+
+    new = await _on_telegram(gw, chat, **({} if name is None else {"name": name}))
+    assert (await gw.answer_known(new, "yes", ROLE)) is (joined is not None)
+    now = await _contact_of(databases, new)
+    if joined is not None:
+        assert now.id == buyers[joined].id and now.telegram_chat_id == chat
+        return
+    assert now.id not in {b.id for b in buyers.values()} and now.same_as_id is None
+    assert any("so nothing was joined" in note for note in await _notes(databases, new))
+
+
+async def test_a_yes_about_a_buyer_who_is_deleted_by_now_is_left_to_the_team(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    gw, chat = CrmGatewayImpl(databases, deps), _chat()
+    first = await _on_telegram(gw, chat, name="Rania")
+    new = await _on_telegram(gw, chat)
+    async with databases.transaction(CRM) as s:
+        gone = await s.get(Contact, (await _contact_of(databases, first)).id)
+        assert gone is not None
+        gone.deleted_at = datetime.now(UTC)
+    assert not await gw.answer_known(new, "yes", ROLE)
+    assert any("they have ordered with us before" in note for note in await _notes(databases, new))

@@ -444,6 +444,10 @@ _BASE_RULES: Final = (
     "specialists, get_deal_context) or our sales team answered. State a product size, capacity, dimension, "
     "thickness, colour or packing, and offer a product, only as find_products or product_variants returned "
     "it; a model number such as AC-8325 or 8325 is a product name, never a size. "
+    # 30 Dec (live check): "the 8325 comes with its own lid", on an order for the container alone
+    "An order holds only what its lines name. A container and its lid are two items with their own prices, "
+    "also when the website shows them as one product: never say that a lid comes with it or is included "
+    "unless the lid is on the order; say that there is a matching one and offer to add it. "
     "Never talk about our stock: never say in stock, out of stock, limited, or how much we have. Say only "
     "that Arifa can supply it or, when product_variants says so, that it is made to order.\n"
     # ------------------------------------------------------------------------------ prices

@@ -23,6 +23,10 @@ _WORDS: Final[dict[str, dict[str, str]]] = {
     "reference": {"en": "Enquiry reference ID", "ar": "رقم مرجع الاستفسار"},
     "products": {"en": "Products", "ar": "المنتجات"},
     "delivery": {"en": "Delivery to", "ar": "التوصيل إلى"},
+    "collect": {
+        "en": "You collect the order from our Ajman factory.",
+        "ar": "تستلم الطلب من مصنعنا في عجمان.",
+    },
     "needed_by": {"en": "Needed by", "ar": "مطلوب بحلول"},
     "quotation": {"en": "Quotation", "ar": "عرض السعر"},
     "total": {"en": "Total", "ar": "الإجمالي"},
@@ -51,6 +55,17 @@ _NO_PRODUCT_YET: Final = (
     "This enquiry has no product on file yet: when they named one in the website chat, save it now with "
     "update_requirement in their own words and go on with that product, never with one of an earlier "
     "enquiry. Welcome them in one short line; never start again and never ask what they already told us."
+)
+LINK_GONE: Final = (
+    "The buyer just opened a link of ours that does not work any more (it is older than 24 hours, or it was "
+    "not copied whole), so this chat could not go on with the enquiry they came from. Say so kindly in one "
+    "short sentence: the website chat gives them a new link, and here you help them at once with what they "
+    "need. Do not greet them by the name of an earlier enquiry."
+)
+SAID_YES_OTHER: Final = (
+    "The buyer just told us that they have ordered with us before, but this Telegram account stands under "
+    "another name with us. Our team looks it up: thank them in one short line and go on with this enquiry. "
+    "Never mention another buyer's name or enquiry."
 )
 SAID_NO: Final = (
     "The buyer just told us that they have not ordered with us before: they are a new buyer. Welcome them in "
@@ -113,7 +128,9 @@ def _in_full(e: EnquiryView, language: str) -> list[str]:
     opened = long_date(e.opened_on, language)
     lines = [_w("latest", language), f"{_w('reference', language)}: {e.number} ({opened})"]
     lines += [f"{_w('products', language)}:", *(f"- {p}" for p in e.products)]
-    if e.delivery:
+    if e.collect:
+        lines.append(_w("collect", language))
+    elif e.delivery:
         lines.append(f"{_w('delivery', language)}: {e.delivery}")
     if e.needed_by is not None:
         lines.append(f"{_w('needed_by', language)}: {full_date(e.needed_by, language)}")

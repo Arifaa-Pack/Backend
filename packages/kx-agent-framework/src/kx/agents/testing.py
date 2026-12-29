@@ -741,6 +741,16 @@ class FakeCrmGateway:
             )
         return result
 
+    async def take_our_price(self, deal_id: uuid.UUID, actor: AiRole) -> bool:
+        """Nothing waits for our team any more, when a price of theirs was open (`waiting`)."""
+        self.calls.append(("take_our_price", None))
+        order = self.deal.order
+        if order is None or not order.waiting:
+            return False
+        done = order.model_copy(update={"waiting": (), "complete": True})
+        self.deal = self.deal.model_copy(update={"order": done, "open_request": None})
+        return True
+
     async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView | None:
         """The order as quoted again; None when nothing was changed."""
         self.calls.append(("drop_change", None))

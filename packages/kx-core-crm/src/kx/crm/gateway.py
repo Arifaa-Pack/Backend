@@ -240,6 +240,7 @@ def enquiry_view(e: enquiries.Enquiry) -> EnquiryView:
         opened_on=e.deal.created_at.date(),
         products=tuple(deal_svc.line_text(r) for r in e.requirements),
         delivery=place or None,
+        collect=first.delivery_terms == "collect",
         needed_by=next((r.needed_by for r in e.requirements if r.needed_by), None),
         quote=quote_view(e.quote.number, e.quote.version, e.quote.lines) if e.quote is not None else None,
     )
@@ -254,6 +255,7 @@ def quote_view(number: str, v: QuoteVersion, lines: list[QuoteLine]) -> QuoteVie
         total=v.total,
         valid_until=v.valid_until,
         delivery_time_text=v.delivery_time_text,
+        vat_rate=v.vat_rate,
         incoterm=v.incoterm + (f" {v.delivery_place}" if v.delivery_place else ""),
         lines=tuple(
             QuoteLineView(
@@ -588,6 +590,10 @@ class CrmGatewayImpl:
             "gateway.order_change", deal_ref=str(deal_id), outcome=result.kind, confirmed=change.confirmed
         )
         return result
+
+    async def take_our_price(self, deal_id: uuid.UUID, actor: AiRole) -> bool:
+        async with self._tx() as s:
+            return await order_changes.take_our_price(s, self._deps, deal_id, Actor.ai(actor))
 
     async def drop_change(self, deal_id: uuid.UUID, actor: AiRole) -> OrderView | None:
         async with self._tx() as s:

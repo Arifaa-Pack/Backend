@@ -208,5 +208,5 @@ def test_a_list_price_quote_shows_the_day_of_its_prices_and_no_end_date() -> Non
     html = QuoteRenderer().html(open_quote)
     assert "Valid until" not in html and "Prices are valid on 2026-11-05" in html
     _, body = quote_message(open_quote)
-    assert "at our prices of 2026-11-05" in body and "valid until" not in body
+    assert "at our prices of 5 November 2026" in body and "valid until" not in body
     assert "Valid until" in QuoteRenderer().html(DOC)  # a negotiated quote keeps its 7-day end date

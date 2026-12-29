@@ -49,14 +49,16 @@ from kx.agents.graphs.reading import (
     read_message,
     transcript,
 )
-from kx.agents.guard import delivery
+from kx.agents.guard import delivery, lids
 from kx.agents.guard.claims import without_unnamed
+from kx.agents.guard.promises import left_to_team
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext, OfferMade
 from kx.agents.runtime.middleware import order_facts
 from kx.agents.runtime.next_step import at_our_factory
 from kx.agents.runtime.order_summary import Summary, names_all, new_values, without_code
+from kx.agents.runtime.questions import without_repeats
 from kx.core.causes import FIXES
 from kx.core.contracts import (
     AllowedPrice,
@@ -71,7 +73,7 @@ from kx.core.contracts import (
 )
 from kx.core.errors import RuleViolation
 from kx.core.logging import content, get_logger
-from kx.core.money import plain
+from kx.core.money import grouped, plain
 from kx.core.price_guard import extract_prices
 from kx.core.units import measure_word, per_words, quantity_words
 from kx.core.visible_text import pieces
@@ -97,7 +99,7 @@ _SELL: Final = (
     "their figure), then give the price with ONE honest reason that is in the facts (the size, the quantity, "
     "made in our Ajman factory), then ONE question that moves to a yes. Never say no, can't or won't: say "
     "what "
-    "is possible. Never call a price final, lowest, minimum or our limit, and never hint that more is "
+    "is possible. Never call a price best, final, lowest, minimum or our limit, and never hint that more is "
     "possible. Never beg, never pressure."
 )
 _COUNTER_HOW: Final[dict[str, str]] = {
@@ -330,6 +332,11 @@ async def _remind(ctx: AgentContext, text: str) -> None:
 async def _open_order(ctx: AgentContext, text: str, read: Reading) -> Did:
     """The quotation is still discussed: save what they change, answer the price, take the agreement."""
     ask = read.ask
+    # agreeing to the quotation takes all of its prices, also where they had asked for another one
+    ours = (ask.takes_our_price or ask.intent == "accept") and our_price(ctx, ask.ask_unit_price)
+    waits = ctx.deal.order is not None and bool(ctx.deal.order.waiting)
+    if ours and waits and await ctx.gateway.take_our_price(ctx.deal_id, ctx.spec.role):
+        await _refresh(ctx)
     lines = await _cards(ctx, text, read)
     if ask.keep_as_sent:
         await ctx.gateway.drop_change(ctx.deal_id, ctx.spec.role)
@@ -694,8 +701,12 @@ class _Writer:
         written = (await compose(self.models, self.ctx, self.text, how, (), safe=line)).strip()
         rows = [r for r in written.splitlines() if r.strip()]
         short = 0 < len(rows) <= 2 and len(written) <= _MOST_LINE_CHARS
-        promised = delivery.promises(written, delivery.Confirmed.of(self.ctx.deal, ()))
-        return written if short and names_all(written, values) and not promised else line
+        # 30 Dec (live check): "About VAT, rizwan will confirm ..." stood above the summary, beside the answer
+        promised = left_to_team(written) or delivery.promises(
+            written, delivery.Confirmed.of(self.ctx.deal, ())
+        )
+        fits = short and names_all(written, values) and not lids.lid_claims(written, self.ctx.deal)
+        return written if fits and not promised else line
 
     def _thanks(self) -> str:
         """After the clear yes: one fixed thank-you with the salesperson and the enquiry reference ID (#374),
@@ -713,7 +724,8 @@ class _Writer:
         return self.summary.noted([c for c in r.changed if c.field != "unit_price"], self.ctx.deal.order)
 
     def _after_noted(self, r: OrderChangeResult | None, line: str) -> str:
-        return " ".join(p for p in (self._noted(r), line) if p)
+        noted = self._noted(r)
+        return " ".join(p for p in (noted, without_repeats(line, noted)) if p)
 
     def _named(self, phrase: Phrase) -> str:
         return self.summary.named(phrase, self.ctx.deal)
@@ -774,7 +786,7 @@ class _Writer:
             # accept it ("your last offer"); the fixed words go first when the model's reply left it out
             log.warning("deal.offer_not_said", cause="offer_not_in_reply", fix=FIXES["offer_not_in_reply"])
             reply = f"{said} {reply}"
-        return f"{noted} {reply}" if noted else reply
+        return f"{noted} {without_repeats(reply, noted)}" if noted else reply
 
     # ------------------------------------------------------------------ everything else
     def _holding(self) -> str:
@@ -837,6 +849,8 @@ class _Writer:
         ctx = self.ctx
         ours = "\n".join((order_facts(ctx.deal), *self.said))
         said = without_unnamed(said, ours, self.text, ctx.language)
+        if lids.lid_claims(said, ctx.deal):
+            said = lids.without_lid_claims(said, ctx.deal, ctx.language)
         confirmed = delivery.Confirmed.of(ctx.deal, ())
         if delivery.promises(said, confirmed):
             said = delivery.without_promises(said, confirmed, ctx.language)
@@ -888,7 +902,7 @@ def _offer_words(v: CounterVerdict) -> str:
     pcs"), never as a piece price with five decimals; an item sold by the piece keeps its piece price, foil
     its price per kg (#363)."""
     assert v.offer_unit_price is not None
-    return f"{v.currency} {plain(v.offer_unit_price)} {per_words(v.pieces_per_unit or 1, v.unit)}"
+    return f"{v.currency} {grouped(v.offer_unit_price)} {per_words(v.pieces_per_unit or 1, v.unit)}"
 
 
 def _offer_made(v: CounterVerdict) -> OfferMade:
