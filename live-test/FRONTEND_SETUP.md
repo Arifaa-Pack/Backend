@@ -21,7 +21,7 @@ All three are Next.js 16 apps installed with `npm ci`, on Node 24.13.1 and npm 1
 | App | Values |
 |---|---|
 | CRM, CMS | `API_URL=http://localhost:38000` (their Next.js server forwards `/v1/*` there); `NEXT_PUBLIC_SAMPLE_DATA=off` (real backend only, never sample data) |
-| Website | `NEXT_PUBLIC_ARIFA_API_URL=http://localhost:38000`; `NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA` (Cloudflare's public always-pass test key); `KX_REVALIDATE_SECRET=live-test-revalidate-secret`; `NEXT_PUBLIC_MEDIA_URL=http://host.docker.internal:39500/kx-live` |
+| Website | `NEXT_PUBLIC_ARIFA_API_URL=http://localhost:38000`; `NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA` (Cloudflare's public always-pass test key); `KX_REVALIDATE_SECRET=live-test-revalidate-secret`; `NEXT_PUBLIC_MEDIA_URL=http://localhost:9000/kx-local` (= the backend's `KX_APP_MEDIA_PUBLIC_URL`) |
 
 `API_URL` and the `NEXT_PUBLIC_*` values are fixed at build time. After changing `.env.local`, rebuild before `npm start`; `npm run dev` reads them when it starts.
 
@@ -54,7 +54,8 @@ Raw logs are in the session scratchpad (`frontend-setup/`).
 |---|---|---|
 | Staff sign-in origins | `KX_APP_CORS_ORIGINS` | `["http://localhost:3100","http://localhost:3300"]`. `/v1/auth/*` refuses any other browser Origin, and the proxies forward the browser's Origin unchanged. |
 | Website origins | `KX_APP_CORS_PUBLIC_ORIGINS` | `["http://localhost:3000","http://host.docker.internal:3000"]` |
-| Revalidation + preview | `KX_APP_WEBSITE_URL` | `http://host.docker.internal:3000`. The same address is used by the worker (server to server) and by the editor's browser (preview link). |
+| Links and previews | `KX_APP_WEBSITE_URL` | `http://localhost:3000`: the address a browser opens (the "Continue our chat" link, the editor's preview). |
+| Revalidation | `KX_APP_WEBSITE_INTERNAL_URL` | `http://host.docker.internal:3000`: where the worker inside Docker reaches the website (28 Dec; empty on the server). |
 | Turnstile | `KX_APP_TURNSTILE_SECRET_KEY` | Cloudflare's always-pass test secret. The real siteverify endpoint is called, with no account needed. |
 | Media | `KX_STORAGE__*`, `KX_APP_MEDIA_PUBLIC_URL` | MinIO on :39500, standing in for R2. The `fakes` S3 service has neither a browser-reachable host nor CORS, so CMS uploads (browser to presigned URL) could not work against it. |
 | Links in e-mails | `KX_AUTO_PUBLIC_BASE_URL` | `http://localhost:38000` |

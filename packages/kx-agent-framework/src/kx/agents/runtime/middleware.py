@@ -42,7 +42,7 @@ from kx.core.errors import DomainError
 from kx.core.logging import content, get_logger, mask_pii
 from kx.core.money import plain
 from kx.core.price_guard import extract_prices
-from kx.core.units import per_words, quantity_words
+from kx.core.units import pack_of, per_words, quantity_words
 
 _CHANNEL_STYLE = {
     "web_voice": "You are speaking aloud: two or three short sentences, no lists, no markdown.",
@@ -193,6 +193,23 @@ def line_figures(r: RequirementView) -> str:
     return f"{_qty(r.units)} {'unit' if r.units == 1 else 'units'} ({amount})"
 
 
+def unit_words(r: RequirementView) -> str:
+    """What one unit of the item on this line is, also before a quantity is known. 28 Dec (fix.md 43): nothing
+    said that the cling film is sold by the kg, so the AI told the buyer "one unit is 1,000 pieces". Empty
+    while the exact item is not matched."""
+    pack = pack_of(r.unit_label)
+    if r.unit == "kg":
+        roll = pack[0] if pack is not None else r.quantity / r.units if r.units and r.quantity else Decimal(1)
+        if roll == 1:
+            return "sold by the kg: 1 unit is 1 kg"
+        return f"sold by weight (for a buyer who counts in rolls: 1 roll = {_qty(roll)} kg; say kg)"
+    holds = Decimal(r.pieces_per_unit) if r.pieces_per_unit > 1 or pack is None else pack[0]
+    if holds > 1:  # #331 (16 Dec): the size after the quantity
+        size = f"{_qty(holds)} {r.unit}"
+        return f"1 unit = {size if r.unit_label is None else f'{r.unit_label} ({size})'}"
+    return "sold by the piece" if r.product_sku is not None and r.unit == "pcs" else ""
+
+
 def line_name(r: RequirementView) -> str | None:
     """What the line is called, with our item's own name when it differs. Live check, 27 Dec: "5 units of the
     8325 container with its lid" was noted, and the order and the quotation held the container only."""
@@ -205,12 +222,7 @@ def line_name(r: RequirementView) -> str | None:
 def _line_fact(r: RequirementView) -> str:
     """One requirement line as the AI sees it: in the buyer's units first (4 Dec; #362, 26 Dec: units are
     what pricing counts), the pieces after, and the shipping cartons once planned."""
-    qty = line_figures(r) or f"? {r.unit}"
-    if r.units is not None and r.unit != "kg":  # #331 (16 Dec): the unit's size after it
-        size = r.unit_label or (f"{r.pieces_per_unit:,} {r.unit}" if r.pieces_per_unit > 1 else r.unit)
-        qty = f"{qty}, 1 unit = {size}"
-    elif r.unit == "kg" and r.units and r.quantity:
-        qty = f"{qty} (for a buyer who counts in rolls: 1 roll = {_qty(r.quantity / r.units)} kg; say kg)"
+    qty = ", ".join(x for x in (line_figures(r) or f"? {r.unit}", unit_words(r)) if x)
     if r.cartons and r.carton_units:  # #284: shipping cartons counted in units
         cartons = f" Shipping: {r.cartons:,} cartons of {_qty(r.carton_units)} units ({r.carton_plan})."
     elif r.cartons and r.carton_pcs:

@@ -6,8 +6,8 @@ reply, so during the turn the deal had no email and the assistant asked again or
 
 Now every website message (chat and voice) is read first, in three layers:
 
-1. **Rules** (`kx.core.contact_text`): emails (plain, spaced, spelled out), phones (`phonenumbers`), a name
-   said outright. What is sure is saved on the deal at once, so the assistant sees it this very turn.
+1. **Rules** (`kx.core.contact_text`): emails (plain, spaced, spelled out) and phones (`phonenumbers`). What
+   is sure is saved on the deal at once, so the assistant sees it this very turn.
 2. **The stronger model** (the SMART tier) looks at a doubt only: a slip such as "gmial.com", an address
    spelled out, several given, a number without its country code, or an "@" the rules could not read. Its
    answer is checked by the rules again; it is saved without a question only when both agree on exactly what
@@ -19,35 +19,45 @@ Now every website message (chat and voice) is read first, in three layers:
    (the assistant asks for the right one) or a new address (read again); no answer clears it (never asked
    twice) and leaves a note for the salesperson.
 
+A **name** is always the stronger model's to read (`website/names.py`, 28 Dec, fix.md 40): "my name is ismail
+no no i want 8325" and "say my name" were both saved as names. It replaces the name on record only when that
+is none, or the visitor calls it wrong; another real name stays a note for the salesperson (#380). On a call,
+or when the model cannot be asked, the rules' own reading fills an empty name, never another one's place.
+
 Never a preferred channel or a consent from here (D59, WP-H2): only the details themselves. The D-4 rules of
 the CRM still decide whether a typed phone or email joins an existing buyer.
 """
 
 from __future__ import annotations
 
+import asyncio
 import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Final
 
 import phonenumbers
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 from sqlalchemy import select
 
 from kx.agents.llm.service import ModelSet
+from kx.agents.memory.service import TurnStore
 from kx.agents.orm import Visitor
 from kx.agents.roles.registry import Phrase, PromptStore
 from kx.agents.runtime.context import RunLog
 from kx.agents.runtime.next_step import asks_to_confirm, stored
 from kx.agents.runtime.runs import UsageMeter
+from kx.agents.site.models import visit_thread
+from kx.agents.tools.service import name_stays
 from kx.agents.tracing.service import current_trail
+from kx.agents.website import names
 from kx.core.causes import FIXES, with_why
 from kx.core.contact_text import ContactText, Found, answer_to_check, check_email, read_contact
-from kx.core.contracts import AiRole, ChangeField, ContactPatch, CrmGateway, DealContext
+from kx.core.contracts import AiRole, ChangeField, ContactPatch, ContactView, CrmGateway, DealContext
 from kx.core.db import Databases
 from kx.core.logging import content, get_logger
 from kx.core.settings import LogicalDb
@@ -55,6 +65,7 @@ from kx.core.settings import LogicalDb
 log = get_logger(__name__)
 
 ROLE: Final = AiRole.CONTACT_CAPTURE
+NAME_SECONDS: Final = 8.0  # the visitor is waiting: a slower reading leaves the name to the rules
 # an address the rules could not read: "@" between word characters ("ismail@gmial"), the Indian "at the rate",
 # or a mail provider named next to an email word. Never "@ AED 0.5" or "@handle" (WP-H7 review)
 _ATTEMPT: Final = re.compile(r"[\w.%+-]@[\w-]|\bat\s+(?:the|d)\s+rate\b", re.IGNORECASE)
@@ -102,6 +113,7 @@ class ContactReader:
     config: RunnableConfig | None = None
     spend: Callable[[Decimal], Awaitable[None]] | None = None  # the AI budget (the website's share too)
     budget_ok: Callable[[], Awaitable[bool]] | None = None  # False: no model call, the question is asked
+    spoken: bool = False  # a call: the visitor listens, so a name is read by the rules only
 
     async def read(self, session_id: uuid.UUID, deal_id: uuid.UUID, text: str, language: str) -> ContactCheck:
         deal = await self.gateway.deal_context(deal_id)
@@ -110,7 +122,8 @@ class ContactReader:
         pending, asked = await self._take_pending(session_id)
         if pending is not None:
             await self._answered(pending, found, text, deal_id, notes)
-        saved = await self._save(deal_id, _sure(found, deal), notes, how="rule")
+        who = await self._who(session_id, found.name, text, deal.contact)
+        saved = await self._save(deal_id, {**_sure(found), **who}, notes, how="rule")
         doubt = _doubt(found)
         if doubt is None and not found.emails and "email" not in saved and _email_attempt(text):
             doubt = Found(
@@ -125,7 +138,7 @@ class ContactReader:
             "website.contact_read",
             emails=len(found.emails),
             phones=len(found.phones),
-            name=found.name is not None,
+            name="name" in who,
             saved=",".join(sorted(saved)) or None,
             doubt=f"{doubt.kind}:{doubt.doubt}" if doubt else None,
             pending=pending["kind"] if pending else None,
@@ -137,6 +150,33 @@ class ContactReader:
         )
 
     # ------------------------------------------------------------------------------------------------ steps
+    async def _who(
+        self, session_id: uuid.UUID, by_rule: str | None, text: str, contact: ContactView
+    ) -> dict[str, str | bool]:
+        """Their own name and company, as contact details to save; empty when the message gives none."""
+        if by_rule is None and contact.name:
+            return {}
+        by_rules_only: dict[str, str | bool] = {"name": by_rule} if by_rule and not contact.name else {}
+        if self.model is None or self.spoken:
+            return by_rules_only
+        async with self.databases.transaction(LogicalDb.AGENTS) as s:
+            _, ours = await TurnStore.last_reply(s, visit_thread(session_id))
+        if not names.may_hold_a_name(by_rule, contact, ours):
+            return {}
+        reading = await self._ask(
+            self.model, names.NameReading, names.question(text, contact, ours), "name", within=NAME_SECONDS
+        )
+        if reading is None:
+            return by_rules_only
+        found = names.to_save(reading, text, contact)
+        log.info(
+            "website.name_read",
+            by_rule=by_rule is not None,
+            found=",".join(sorted(found)) or None,
+            **content(name=reading.name, company=reading.company),
+        )
+        return found
+
     async def _answered(
         self, pending: dict[str, Any], found: ContactText, text: str, deal_id: uuid.UUID, notes: list[str]
     ) -> None:
@@ -174,7 +214,7 @@ class ContactReader:
             await self._note(deal_id, f"The visitor's {doubt.kind} is unclear: {doubt.written[:80]}.")
 
     async def _save(
-        self, deal_id: uuid.UUID, details: dict[str, str], notes: list[str], *, how: str
+        self, deal_id: uuid.UUID, details: Mapping[str, str | bool], notes: list[str], *, how: str
     ) -> set[str]:
         """Save the details on the deal (never a channel or a consent); returns what the CRM really stored
         (D-4 may refuse a typed phone or email that belongs to someone else)."""
@@ -182,12 +222,14 @@ class ContactReader:
             return set()
         patch = ContactPatch.model_validate(details)
         try:
-            await self.gateway.set_contact(deal_id, patch, ROLE)
+            outcome = await self.gateway.set_contact(deal_id, patch, ROLE)
             now = (await self.gateway.deal_context(deal_id)).contact
         except Exception as exc:  # a turn never fails on this: the assistant can still save it with its tool
             log.warning("website.contact_save_failed", how=how, **with_why({}, exc))
             return set()
-        lost = [k for k in ("email", "phone", "whatsapp") if k in details and not stored(now, k, details[k])]
+        lost = [
+            k for k in ("email", "phone", "whatsapp") if k in details and not stored(now, k, str(details[k]))
+        ]
         if lost:
             notes.append(
                 f"The visitor's {' and '.join(lost)} could not be attached to this conversation yet: "
@@ -195,7 +237,10 @@ class ContactReader:
                 "send the visitor to the contact card; say our sales team has their details and will confirm "
                 "them."
             )
-        kept = {k: v for k, v in details.items() if k not in lost}
+        stays = name_stays(patch, outcome) if patch.name else ()  # #380: another real name than the first
+        notes.extend(stays)
+        unsaid = {*lost, "name_corrected", *(("name",) if stays else ())}
+        kept = {k: v for k, v in details.items() if k not in unsaid}
         if kept:
             said = ", ".join(f"{k} {v}" for k, v in kept.items())
             thanks = "Thank them for the number in two or three words. " if "phone" in kept else ""  # #380
@@ -288,25 +333,47 @@ class ContactReader:
     async def _verify(self, text: str, doubt: Found) -> ContactReading | None:
         if self.model is None:
             return None
-        if self.budget_ok is not None and not await self.budget_ok():
-            log.info("website.contact_verify_skipped", cause="ai_spend_cap", fix=FIXES["ai_spend_cap"])
-            return None
         rule = f"{doubt.kind} {doubt.value or '(unreadable)'} ({doubt.doubt}"
         rule += f"; maybe meant {doubt.suggestion})" if doubt.suggestion else ")"
+        messages: list[BaseMessage] = [
+            SystemMessage(VERIFY_PROMPT),
+            HumanMessage(f"Visitor message: {text[:1000]}\nRules found: {rule}"),
+        ]
+        reading = await self._ask(self.model, ContactReading, messages, "address")
+        if reading is not None:
+            log.info(
+                "website.contact_verified",
+                sure=reading.sure,
+                **content(email=reading.email, phone=reading.phone),
+            )
+        return reading
+
+    async def _ask[T: BaseModel](
+        self,
+        model: ModelSet,
+        schema: type[T],
+        messages: list[BaseMessage],
+        about: str,
+        *,
+        within: float | None = None,
+    ) -> T | None:
+        """One small question to the stronger model, within the AI budget and paid from it. None: it was not
+        asked, or it failed; the visitor's words are never lost by that (the address is asked about, the name
+        is left to the rules and the assistant)."""
+        if self.budget_ok is not None and not await self.budget_ok():
+            why = {"cause": "ai_spend_cap", "fix": FIXES["ai_spend_cap"]}
+            log.info("website.contact_verify_skipped", about=about, **why)
+            return None
         run = RunLog()
         config: RunnableConfig = {**(self.config or {})}
         before = list((self.config or {}).get("callbacks") or [])  # type: ignore[arg-type]
         config["callbacks"] = [*before, UsageMeter(run)]
         try:
-            reading = await self.model.structured(ContactReading).ainvoke(
-                [
-                    SystemMessage(VERIFY_PROMPT),
-                    HumanMessage(f"Visitor message: {text[:1000]}\nRules found: {rule}"),
-                ],
-                config,
-            )
-        except Exception as exc:  # the question is asked anyway: a model failure never loses the address
-            log.warning("website.contact_verify_failed", **with_why({}, exc))
+            async with asyncio.timeout(within):
+                return schema.model_validate(await model.structured(schema).ainvoke(messages, config))
+        except Exception as exc:
+            why = {"cause": "contact_read_failed", "fix": FIXES["contact_read_failed"]}
+            log.warning("website.contact_verify_failed", about=about, error=type(exc).__name__, **why)
             return None
         finally:
             if self.spend is not None and run.cost_usd:
@@ -314,10 +381,6 @@ class ContactReader:
                     await self.spend(run.cost_usd)
                 except Exception as exc:  # metering never fails the visitor's turn
                     log.warning("website.contact_verify_spend_failed", **with_why({}, exc))
-        log.info(
-            "website.contact_verified", sure=reading.sure, **content(email=reading.email, phone=reading.phone)
-        )
-        return reading
 
     # ------------------------------------------------------------------------------------------------ store
     async def _take_pending(self, session_id: uuid.UUID) -> tuple[dict[str, Any] | None, set[str]]:
@@ -387,8 +450,8 @@ def _region(deal: DealContext) -> str:
     return next((r.delivery_country.upper() for r in deal.requirements if r.delivery_country), "AE")
 
 
-def _sure(found: ContactText, deal: DealContext) -> dict[str, str]:
-    """What the rules are sure of. A name only fills an empty one (never renames a buyer, WP-H7 review)."""
+def _sure(found: ContactText) -> dict[str, str]:
+    """The addresses the rules are sure of."""
     out: dict[str, str] = {}
     if found.email is not None and found.email.sure:
         out["email"] = found.email.value
@@ -396,8 +459,6 @@ def _sure(found: ContactText, deal: DealContext) -> dict[str, str]:
         out["phone"] = found.phone.value
     if found.whatsapp is not None and found.whatsapp.sure:  # #380: beside the phone; never a chosen channel
         out["whatsapp"] = found.whatsapp.value
-    if found.name and not deal.contact.name:
-        out["name"] = found.name
     return out
 
 

@@ -27,7 +27,11 @@ class AppSettings(BaseSettings):
     # Media is served from this public URL of the bucket. #360 (v1): MinIO behind the Coolify proxy, path
     # style, e.g. https://files.arifapack.com/arifapack (only cms/media/ is public); R2 before v2: its custom
     # domain, e.g. https://media.arifapack.com.
+    # website_url is the address buyers and editors open (the links in messages, the previews). On a local
+    # Docker stack the containers reach the website at another address (28 Dec, fix.md 22: the "Continue our
+    # chat" link opened host.docker.internal): that one goes in website_internal_url, empty on the server.
     website_url: str | None = None
+    website_internal_url: str | None = None
     website_revalidate_secret: SecretStr | None = None
     media_public_url: str = "http://localhost:9000/kx-local"
     # M2: CORS with credentials (the refresh cookie) only for the CRM screens; these are also the only
@@ -133,6 +137,11 @@ class AppSettings(BaseSettings):
     # ---- quote PDFs (D37: headless Chromium, WeasyPrint backup)
     pdf_renderer: Literal["chromium", "weasyprint"] = "chromium"  # D37 primary engine
     chromium_path: str = "/usr/bin/chromium"
+
+    @property
+    def website_reached_at(self) -> str | None:
+        """Where the server itself calls the website; links in messages always use `website_url`."""
+        return self.website_internal_url or self.website_url
 
 
 @dataclass(frozen=True, slots=True)

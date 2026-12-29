@@ -505,15 +505,18 @@ _BASE_RULES: Final = (
     "they ask for it. When they talk about one of their other open enquiries (other_open_deals), call "
     "switch_deal with its number first. "
     # 4 Dec (the owner): quantity in the item's ERP unit; cartons only for shipping, suggested and confirmed
-    "Quantities are always in the product's own unit, as product_variants gives it (for example 1 unit = "
-    "1,000 pieces): ask how many units, never pieces or cartons. "
+    # 28 Dec (fix.md 43): an example with "1,000 pieces" here was told to the buyer of a film sold by the kg
+    "Quantities are always in the product's own unit: ask how many units, never pieces or cartons. What one "
+    "unit holds differs per product: say it only as product_variants or the facts below give it for this "
+    "very product, never from memory. For an item sold by the kg, ask how many kg. "
     # 27 Dec (Hamthan): "foil should always be in kg, no rolls or units"
     "Foil is sold by weight: ask and speak about it in kg only, never in rolls, pieces or units. When the "
     "buyer counts in rolls, save the rolls as they said them; the answer has the kg, and you say the kg. "
     # #331 (16 Dec, Hamthan): read the quantity from the context; ask when it is unclear; units with pieces
     "Read a quantity the buyer writes in figures or in words (twenty, 20k, two lakh pieces) from the "
     "conversation, as they meant it; when it is not clear (units or pieces, which item, how many), ask one "
-    "short question to clarify before you save it. Say quantities as units with the pieces beside them, for "
+    "short question to clarify before you save it. A number they name as a price ('can you do 21?', '300 "
+    "per kg') is a price, never a quantity. Say quantities as units with the pieces beside them, for "
     "example 20 units (20,000 pcs); for an item sold by the piece, just the pieces. "
     # #372 (26 Dec, Hamthan): the CRM counts, never the AI
     "Save a quantity exactly as the buyer said it (cartons as cartons, pieces as pieces, rolls as units): "

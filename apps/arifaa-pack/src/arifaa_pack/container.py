@@ -678,7 +678,7 @@ async def build(kicker: Kicker | None = None) -> AsyncIterator[Container]:  # no
         bus.route(ev.ERP_PACKINGS_CHANGED, CMS_ERP_PACKINGS)
         revalidator = WebsiteRevalidator(
             http,
-            s.website_url,
+            s.website_reached_at,
             s.website_revalidate_secret.get_secret_value() if s.website_revalidate_secret else None,
         )
         runner.register(CMS_REVALIDATE, JobSpec(partial(cms_revalidate, revalidator)))

@@ -271,6 +271,23 @@ def test_gemini_standby_joins_after_claude_only_when_switched_on() -> None:
         )
 
 
+def test_the_link_a_buyer_opens_is_never_the_address_inside_docker() -> None:
+    """28 Dec (fix.md 22): on a local stack "Continue our chat" opened http://host.docker.internal:3000, the
+    address the server needs to tell the website to refresh. Each has its own setting now."""
+    from arifaa_pack.config import AppSettings
+    from arifaa_pack.container import continue_link
+
+    inside = "http://host.docker.internal:3000"
+    local = AppSettings(website_url="http://localhost:3000", website_internal_url=inside)
+    link = continue_link(local.website_url, "secret")
+    assert link is not None
+    opened = link(uuid.uuid4())
+    assert opened is not None and opened.startswith("http://localhost:3000/?continue=")
+    assert local.website_reached_at == inside
+    server = AppSettings(website_url="https://arifa.parts", website_internal_url=None)
+    assert server.website_reached_at == "https://arifa.parts"  # one address for both, as before
+
+
 def test_the_signoz_body_reads_like_docker_logs() -> None:
     """10 Dec (Hamthan): SigNoz listed only `http.refused`; the body now carries every field, text with
     spaces quoted, the trace / span ids left to SigNoz's own columns, and the error at the end."""

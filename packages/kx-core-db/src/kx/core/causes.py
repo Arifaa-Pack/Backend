@@ -203,6 +203,9 @@ FIXES: Final[dict[str, str]] = {
     "order_not_shown": "the summary of the order did not go under the AI's reply (28 Dec): the order was "
     "confirmed or changed meanwhile, or the CRM failed (the exception above says why); the buyer gets it "
     "with a later reply",
+    "contact_read_failed": "the stronger model did not read the visitor's name, email or number (28 Dec, "
+    "fix.md 40): a name is then what the fixed rules see, a doubtful address is asked about; the llm.error "
+    "lines give the vendor's reason",
     "team_read_failed": "the FAST model did not say whether the buyer's message really asks our team "
     "something (28 Dec, fix.md 7): the salesperson got it as a question, to be safe; close the card when it "
     "is none",

@@ -374,12 +374,18 @@ class RequirementPatch(BaseModel):
 
 
 class ContactPatch(BaseModel):
-    name: str | None = None
-    # #380 (26 Dec): the first name stays on record; another one is the salesperson's to settle
+    name: str | None = Field(
+        default=None,
+        description="Their own name only, as they gave it, without the words around it. Never 'say my name' "
+        "or another phrase that is no person's name",
+    )
+    # #380 (26 Dec): the first name stays on record; another one is the salesperson's to settle. 28 Dec
+    # (fix.md 40): unless what stands on record is no name ("Say My Name")
     name_corrected: bool | None = Field(
         default=None,
-        description="True only when the buyer says the name we have is wrong or misspelled ('no, it is "
-        "Rupert, not Robert'); another name in the same chat alone is no correction",
+        description="True when the buyer says the name we have is wrong or misspelled ('no, it is Rupert, "
+        "not Robert'), or when the name we have is plainly no person's name ('Say My Name') and they give "
+        "theirs now; another real name in the same chat alone is no correction",
     )
     company: str | None = None
     phone: str | None = None
@@ -401,6 +407,14 @@ class ContactPatch(BaseModel):
         Literal["web_chat", "web_voice", "web_form", "whatsapp", "email", "phone", "telegram"] | None
     ) = None
     confirmed: bool | None = None  # #179: the buyer confirmed the contact check
+
+    @field_validator("name", mode="after")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        """28 Dec (fix.md 40): without spare spaces; what holds no letter, or is an address, is no name and
+        is dropped, never an error that would stop the turn."""
+        name = " ".join((v or "").split())
+        return name if "@" not in name and any(c.isalpha() for c in name) else None
 
     @field_validator("language", mode="after")
     @classmethod

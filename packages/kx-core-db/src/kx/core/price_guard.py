@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from kx.core.contracts import AllowedPrice, GuardResult, PriceMention
 
-__all__ = ["check_prices", "extract_prices"]
+__all__ = ["check_prices", "extract_prices", "only_money"]
 
 # ------------------------------------------------------------------------------------------ tables
 _TRANSLATE: Final = str.maketrans(
@@ -669,6 +669,28 @@ def _scan(text: str, default_currency: str | None) -> tuple[list[PriceMention], 
 def extract_prices(text: str, default_currency: str | None = None) -> list[PriceMention]:
     """Every money amount and percentage in `text`, in text order."""
     return _scan(text, default_currency)[0]
+
+
+# "21 per unit", "300/kg", right after a number a buyer wrote. Not "each": "12 each" counts what they want
+_PER_ONE: Final = re.compile(
+    r"[ \t]*(?:(?:per|a)[ \t]+|/[ \t]*)"
+    r"(?:pieces?|pcs?|units?|items?|containers?|kgs?|kilos?|kilograms?|rolls?)\b"
+)
+_WRITTEN: Final = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def only_money(text: str) -> frozenset[Decimal]:
+    """The numbers a buyer wrote as a price and as nothing else: with a currency, or "per unit" / "per kg"
+    right after. 28 Dec (fix.md 41): "For those 21 units" was our answer to a price of 21. "What is the price
+    for 21?" and "12 each" may count units, so they are not among them."""
+    lower = text.lower()
+    money = [
+        m.amount
+        for m in extract_prices(text)
+        if not m.is_percentage and (m.currency is not None or _PER_ONE.match(lower, m.end) is not None)
+    ]
+    written = [Decimal(m.group().replace(",", "")) for m in _WRITTEN.finditer(text)]
+    return frozenset(a for a in money if written.count(a) <= money.count(a))
 
 
 def check_prices(

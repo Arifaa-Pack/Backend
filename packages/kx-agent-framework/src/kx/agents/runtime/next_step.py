@@ -75,6 +75,20 @@ def questions_in(text: str) -> list[str]:
     return [p for p in pieces if p.endswith(QUESTION_MARKS)]
 
 
+# "May I have your name?", "What should I call you?", as our texts and the AI ask it. A check on our own
+# message: a false alarm only costs one small reading
+_ASKS_NAME: Final = re.compile(
+    r"\byour (?:full |first |own |good )?name\b|\bcall you\b|\u0627\u0633\u0645\u0643|\u0928\u093e\u092e"
+    r"|\u0baa\u0bc6\u0baf\u0bb0\u0bcd|\u59d3\u540d|\u540d\u5b57|\u79f0\u547c|\u0db1\u0db8",
+    re.IGNORECASE,
+)
+
+
+def asks_for_name(text: str) -> bool:
+    """One of our own messages asks the visitor who they are, in any of our six languages."""
+    return _ASKS_NAME.search(text) is not None
+
+
 def lately_asked(said: Sequence[str]) -> tuple[str, ...]:
     """What our last replies in this conversation asked (`said`: our own messages, oldest first)."""
     return tuple(q for text in said[-LATELY:] for q in questions_in(text))
@@ -244,7 +258,8 @@ class Topic(NamedTuple):
     by_weight: bool = False
 
 
-_FOIL: Final = "foil"  # the site map's own family (and the start of its product ids): sold in kg (27 Dec)
+# the site map's families (and the start of their product ids) that are sold in kg: foil (27 Dec), cling film
+_BY_WEIGHT: Final = ("foil", "cling")
 
 
 def _product(r: RequirementView) -> str | None:
@@ -252,8 +267,8 @@ def _product(r: RequirementView) -> str | None:
 
 
 def by_weight(r: RequirementView) -> bool:
-    """27 Dec (Hamthan): foil is counted in kg only, also before its item is matched."""
-    return r.unit == "kg" or str(r.spec.get("website_product") or "").startswith(_FOIL)
+    """27 Dec (Hamthan): foil is counted in kg only, also before its item is matched; so is cling film."""
+    return r.unit == "kg" or str(r.spec.get("website_product") or "").startswith(_BY_WEIGHT)
 
 
 def missing_for_link(deal: DealContext) -> tuple[LinkDetail, ...]:
@@ -478,7 +493,7 @@ def topic_of(
     if product is None:
         return None
     name = product.name if product.ref in product.name else f"{product.name} ({product.ref})"
-    return Topic(name, by_weight=product.family == _FOIL)
+    return Topic(name, by_weight=product.family.startswith(_BY_WEIGHT))
 
 
 def with_buyer_words(contact: ContactPatch, buyer_words: str) -> ContactPatch:

@@ -41,7 +41,7 @@ from kx.agents.tools.enquiries import (
 )
 from kx.agents.tools.order_change import as_meant, change_quotation, quotation_out
 from kx.agents.tools.saved import price_by_hand, what_it_started
-from kx.agents.tools.site import WEB_TOOLS
+from kx.agents.tools.site import WEB_TOOLS, num
 from kx.agents.tracing.service import current_trail
 from kx.core.contact_text import bad_detail, check_email
 from kx.core.contracts import (
@@ -57,6 +57,7 @@ from kx.core.errors import NotFound, RuleViolation
 from kx.core.identity import try_normalise_phone
 from kx.core.logging import content, get_logger
 from kx.core.optout import StopMatch, where_said
+from kx.core.price_guard import only_money
 
 Runtime = ToolRuntime[AgentContext]
 log = get_logger(__name__)
@@ -83,6 +84,20 @@ async def get_deal_context(runtime: Runtime) -> str:
     )
     # 28 Dec (fix.md 27): always with its number; when to say it (#367 / #374) is in the facts of the turn
     return json.dumps({"enquiry_reference_id": fresh.number, **data}, ensure_ascii=False)
+
+
+def _without_price(patch: RequirementPatch, words: str) -> tuple[RequirementPatch, tuple[str, ...]]:
+    """28 Dec (fix.md 41: "For those 21 units" to a buyer who asked for a price of 21): a number the buyer
+    wrote only as money is not saved as a quantity; the rest of the line is."""
+    counts, money = (patch.units, patch.quantity), only_money(words)
+    price = next((num(n) for n in counts if n is not None and n in money), None)
+    if price is None:
+        return patch, ()
+    log.info("tool.price_is_no_quantity", **content(price=price))
+    told = (
+        f"{price} is the price they named, not a quantity: it is not saved as one. Never say {price} units."
+    )
+    return patch.model_copy(update={"quantity": None, "unit": None, "units": None}), (told,)
 
 
 def _settled(ctx: AgentContext, patch: RequirementPatch, words: str) -> RequirementPatch:
@@ -113,6 +128,9 @@ async def update_requirement(
     answer tells you what to say. sure=true only when they clearly ask to change an order they had confirmed
     already, never for a question or a maybe."""
     ctx = runtime.context
+    requirement, no_count = _without_price(requirement, _buyer_words(runtime))
+    if no_count and nothing_left(requirement):
+        return no_count[0]
     requirement, which = await only_chosen(ctx, requirement, runtime.state)  # #380
     if which is not None and nothing_left(requirement):
         return which
@@ -131,7 +149,7 @@ async def update_requirement(
         if (told := refusal(exc)) is None:
             raise
         return told
-    return f"{saved} {which}" if which is not None else saved
+    return " ".join((saved, *no_count, *((which,) if which is not None else ())))
 
 
 @tool
@@ -142,9 +160,12 @@ async def save_products(products: list[RequirementPatch], runtime: Runtime) -> s
     the same for all. The matching lid of a product comes right after it, with same_deal=true. Never add a
     product the buyer did not name. For one product use update_requirement or open_new_deal."""
     ctx = runtime.context
-    chosen, asks = [], []
+    chosen: list[RequirementPatch] = []
+    asks: list[str] = []
     for product in products:
-        kept, which = await only_chosen(ctx, product, runtime.state)  # #380
+        counted, no_count = _without_price(product, _buyer_words(runtime))
+        asks.extend(no_count)
+        kept, which = await only_chosen(ctx, counted, runtime.state)  # #380
         if which is not None:
             asks.append(which)
         if which is None or kept.product_text is not None:
@@ -193,6 +214,7 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
     buyer says this is a separate order (another branch, project or delivery) for a product they already
     asked about (#223); when that is unclear, ask them one short question first."""
     ctx = runtime.context
+    requirement, no_count = _without_price(requirement, _buyer_words(runtime))
     requirement, which = await only_chosen(ctx, requirement, runtime.state)  # #380
     if which is not None and requirement.product_text is None:
         return f"not opened. {which}"
@@ -230,6 +252,7 @@ async def open_new_deal(requirement: RequirementPatch, runtime: Runtime, separat
         (
             f"opened enquiry {ctx.deal.number} for this product and moved to it. On file now: {on_file}. "
             f"{SAY_FIGURES} {tell}{then}",
+            *no_count,
             *questions,
             *((which,) if which is not None else ()),
             *((started,) if started else ()),
@@ -379,7 +402,7 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
         # onto this one): the visitor checks it once, then hears the fixed line, never whose it is
         log.info("tool.set_contact_registered", phone=outcome.phone, email=outcome.email)
         return f"{registered} {started}".rstrip()
-    lines = (*_name_stays(contact, outcome), *_with_our_team(outcome), *unread, started)
+    lines = (*name_stays(contact, outcome), *_with_our_team(outcome), *unread, started)
     also = channel_said(ctx, before.contact, now) + "".join(f" {line}" for line in lines if line)
     if contact.phone is not None and now.phone_kind in ("landline", "invalid"):  # §8.2 step 1
         ask = ctx.prompts.phrase(Phrase.PHONE_NOT_MOBILE, ctx.language)
@@ -395,7 +418,7 @@ async def set_contact(contact: ContactPatch, runtime: Runtime) -> str:
     return f"saved.{thanks}{also}"
 
 
-def _name_stays(contact: ContactPatch, outcome: ContactOutcome) -> tuple[str, ...]:
+def name_stays(contact: ContactPatch, outcome: ContactOutcome) -> tuple[str, ...]:
     """#380 (26 Dec): "Robert", then "I'm Ali" in the same chat: the first name stays on record."""
     if not outcome.name_kept:
         return ()

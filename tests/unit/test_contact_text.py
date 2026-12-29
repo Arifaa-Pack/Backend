@@ -9,7 +9,14 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from kx.core.contact_text import answer_to_check, check_email, country_code, distance, read_contact
+from kx.core.contact_text import (
+    answer_to_check,
+    check_email,
+    country_code,
+    distance,
+    read_contact,
+    tidy_name,
+)
 
 
 @pytest.mark.parametrize(
@@ -209,6 +216,17 @@ def test_the_review_cases_15_dec() -> None:
         "my wife's name is Sara",
     ):
         assert read_contact(not_a_name).name is None, not_a_name
+    # 28 Dec (fix.md 40), word for word: "Ismail No No" stood on the enquiry
+    for said, name in (
+        ("my name is ismail no no i want 8325 container only", "Ismail"),
+        ("my name is lopozo i want the quatation in telegram", "Lopozo"),
+        ("BUT MY NAME IS HARRY LIKE I SAID", "Harry"),
+        ("my name is mohhamed and i want in telegram", "Mohhamed"),
+        ("My name is Abdul Rahman bin Khalid", "Abdul Rahman bin Khalid"),
+    ):
+        assert read_contact(said).name == name, said
+    assert tidy_name("  ismail   khan. ") == "Ismail Khan" and tidy_name("O'Neil") == "O'Neil"
+    assert tidy_name("a@b.com") is None and tidy_name("...") is None and tidy_name("agent 47") is None
     assert read_contact("myself ismail from dubai").name == "Ismail"
     assert read_contact("Name: Ahmed").name == "Ahmed"
     for order in ("order 1234567890", "qty 9876543210", "I want 9876543210 nos", "invoice no 501234567"):

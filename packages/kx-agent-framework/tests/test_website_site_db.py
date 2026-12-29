@@ -18,13 +18,16 @@ from sqlalchemy import select
 
 from kx.agents.llm.service import ModelRouter
 from kx.agents.orm import Conversation, Visitor
+from kx.agents.runtime.questions import QuestionRead
 from kx.agents.runtime.service import AgentService, ConfirmAnswer
 from kx.agents.testing import INTRO, FakeCrmGateway, ScriptedChatModel, make_deal, tool_call
 from kx.agents.website.contact_reader import ContactReading
 from kx.agents.website.enquiry import quantity_of
+from kx.agents.website.names import NameReading
 from kx.agents.website.router import WebsiteDeps, build_router
 from kx.agents.website.service import WebsiteTurns
 from kx.core.contracts import (
+    ContactOutcome,
     ContactPatch,
     ContactView,
     ManifestFamily,
@@ -360,9 +363,11 @@ async def test_the_contact_card_records_the_opt_ins(env: Env) -> None:
     card = {"name": "x", "source": "card"}  # a card needs a phone or an email
     empty = await env.client.post(f"/v1/public/sessions/{sid}/contact", json=card, headers=auth)
     assert empty.status_code == 422
-    # WP-H7: the site's own copy of a chat message keeps a name without a phone or email
-    named = await env.client.post(f"/v1/public/sessions/{sid}/contact", json={"name": "x"}, headers=auth)
+    # the site's own copy of a chat message is accepted, and nothing of it is saved (28 Dec, fix.md 40)
+    copy = {"name": "Lopozo I Want The", "company": "x"}
+    named = await env.client.post(f"/v1/public/sessions/{sid}/contact", json=copy, headers=auth)
     assert named.status_code == 200
+    assert len([c for c in env.gateway.calls if c[0] == "set_contact"]) == 1
 
 
 @pytest.mark.db
@@ -485,20 +490,94 @@ async def _say(env: Env, sid: str, auth: dict[str, str], text: str) -> str:
     return str(r.json()["reply"])
 
 
+REPLY = "Here is our foil range. Which width do you need?"
+ASKS_NAME = "Good choice. Could I have your name?"
+
+
+def _named(env: Env, name: str | None) -> None:
+    contact = env.gateway.deal.contact.model_copy(update={"name": name})
+    env.gateway.deal = env.gateway.deal.model_copy(update={"contact": contact})
+
+
 @pytest.mark.db
+@pytest.mark.parametrize("env", [[NameReading(name="ismail"), REPLY]], indirect=True)
 async def test_the_email_typed_in_the_chat_is_saved_before_the_ai_answers(env: Env) -> None:
     """Live test, 15 Dec: the email was saved only when the model chose to; the site's own copy came after the
     reply, so the assistant asked again or sent the visitor to the contact card."""
     sid, auth = await start(env)
-    unnamed = env.gateway.deal.contact.model_copy(update={"name": None})  # a name only fills an empty one
-    env.gateway.deal = env.gateway.deal.model_copy(update={"contact": unnamed})
+    _named(env, None)
     await _say(
         env, sid, auth, "my name is ismail and my email is ismail.kx@gmail.com and phone is +91 7397737948"
     )
-    first = _contacts(env.gateway)[0]  # the rule layer, before any model call
+    first = _contacts(env.gateway)[0]  # saved in one go, before the assistant's own model call
     assert (first.email, first.phone, first.name) == ("ismail.kx@gmail.com", "+917397737948", "Ismail")
     assert first.preferred_channel is None and not first.email_opt_in  # never a channel or a consent (D59)
     assert env.gateway.deal.contact.has_email and env.gateway.deal.contact.has_phone
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "env",
+    [
+        [
+            ASKS_NAME,
+            NameReading(),
+            "Your name isn't on file yet, but you can type it here and I'll save it.",
+            QuestionRead(verdict="needed"),
+            NameReading(name="lopozo"),
+            REPLY,
+        ]
+    ],
+    indirect=True,
+)
+async def test_say_my_name_is_no_name_and_the_real_one_is(env: Env) -> None:
+    """fix.md 40 (28 Dec, enquiry 096): "say my name" was saved as the buyer's name."""
+    sid, auth = await start(env)
+    _named(env, None)
+    await _say(env, sid, auth, "30 cm cling film")
+    await _say(env, sid, auth, "say my name")
+    assert not _contacts(env.gateway) and env.gateway.deal.contact.name is None
+    await _say(env, sid, auth, "lopozo i want the quatation in telegram")
+    assert [p.name for p in _contacts(env.gateway)] == ["Lopozo"]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "env", [[NameReading(name="lopozo", on_record_is_wrong=True), REPLY, REPLY]], indirect=True
+)
+async def test_my_name_is_replaces_what_is_no_name(env: Env) -> None:
+    sid, auth = await start(env)
+    _named(env, "Say My Name")
+    await _say(env, sid, auth, "my name is lopozo i want the quatation in telegram")
+    (patch,) = _contacts(env.gateway)
+    assert (patch.name, patch.name_corrected) == ("Lopozo", True)
+    await _say(env, sid, auth, "my name is lopozo")  # what we have already: nothing to read or to save
+    assert len(_contacts(env.gateway)) == 1
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("env", [[NameReading(name="Ali"), REPLY]], indirect=True)
+async def test_another_real_name_stays_a_note(env: Env) -> None:
+    """#380 (26 Dec): "Robert", then "my name is Ali": the first one stays, the salesperson has a note."""
+    sid, auth = await start(env)
+    _named(env, "Robert")
+    env.gateway.outcome = ContactOutcome(name_kept=True)
+    await _say(env, sid, auth, "my name is Ali")
+    (patch,) = _contacts(env.gateway)
+    assert (patch.name, patch.name_corrected) == ("Ali", None)
+    assert env.gateway.deal.contact.name == "Robert"
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("env", [[RuntimeError("no model"), REPLY]], indirect=True)
+@pytest.mark.parametrize(("record", "saved"), [(None, ["Ismail"]), ("Robert", [])])
+async def test_without_a_model_the_rules_only_fill_an_empty_name(
+    env: Env, record: str | None, saved: list[str]
+) -> None:
+    sid, auth = await start(env)
+    _named(env, record)
+    await _say(env, sid, auth, "my name is ismail no no i want 8325 container only")
+    assert [p.name for p in _contacts(env.gateway)] == saved
 
 
 @pytest.mark.db
@@ -613,14 +692,14 @@ async def test_the_stronger_model_settles_a_spelled_out_address(env: Env) -> Non
 
 
 @pytest.mark.db
-async def test_the_sites_own_copy_never_writes_an_email_and_the_card_does(env: Env) -> None:
-    """WP-H7 review: the site's post-turn copy saved the address the visitor had just taken back."""
+async def test_the_sites_own_copy_writes_nothing_and_the_card_does(env: Env) -> None:
+    """WP-H7 review: the site's post-turn copy saved the address the visitor had just taken back; 28 Dec
+    (fix.md 40): and "Say My Name", "Lopozo I Want The" as names."""
     sid, auth = await start(env)
     url = f"/v1/public/sessions/{sid}/contact"
     copy = {"email": "hamthan@gmail.com", "name": "Hamthan", "whatsapp_opt_in": False, "email_opt_in": False}
     assert (await env.client.post(url, json=copy, headers=auth)).status_code == 200
-    ((patch),) = _contacts(env.gateway)
-    assert (patch.email, patch.name) == (None, "Hamthan")
+    assert not _contacts(env.gateway)
     card = {"email": "ali@firm.ae", "source": "card"}
     assert (await env.client.post(url, json=card, headers=auth)).status_code == 200
     assert _emails(env.gateway) == ["ali@firm.ae"]

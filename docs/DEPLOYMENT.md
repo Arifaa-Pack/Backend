@@ -127,7 +127,7 @@ Unchanged: changed in the CRM by the manager, MD or admin, not through env vars.
 | Setting | Value | Why |
 |---|---|---|
 | `KX_APP_CORS_PUBLIC_ORIGINS` | `["https://www.arifapack.com","https://arifapack.com"]` | the website calls `/v1/public/*` and `/v1/content/*` from the browser |
-| `KX_APP_WEBSITE_URL`, `KX_APP_WEBSITE_REVALIDATE_SECRET` | the site's address; a long random secret shared with the site | every CMS publish asks the site to refresh (HMAC-signed) |
+| `KX_APP_WEBSITE_URL`, `KX_APP_WEBSITE_REVALIDATE_SECRET` | the site's address; a long random secret shared with the site | every CMS publish asks the site to refresh (HMAC-signed); the same address is in the links buyers open. `KX_APP_WEBSITE_INTERNAL_URL` stays empty on the server (28 Dec: only for a local Docker stack) |
 | `KX_APP_MEDIA_PUBLIC_URL` | the media bucket's public address (#360: `https://files.arifapack.com/arifapack`; R2 later: `https://media.arifapack.com`) | images in CMS content |
 | `KX_CMS_DSN`, `KX_MIGRATE_CMS_DSN` | the `pack_cms` database | the CMS package's own database |
 

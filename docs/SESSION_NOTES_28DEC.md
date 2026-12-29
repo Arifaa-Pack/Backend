@@ -20,7 +20,7 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 | C AI chat | 13, 14, 15, 16, 29, 35, 37, 42 | **built, all tests pass** (29 Dec, night) |
 | C AI chat | 31, 45, 46 | **built, all tests pass** (29 Dec) |
 | D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | **backend built, all tests pass** (29 Dec); the screens are still to do |
-| E Small things | 20, 21, 22, 40, 41, 43 | open |
+| E Small things | 21, 22, 40, 41, 43 | **built, all tests pass** (29 Dec); 20 is a screen text, done with the CRM screens |
 | F Order summary flow | 28 | **backend built, all tests pass** (29 Dec, night) |
 | Check | review by a few agents, full tests, real AI on a throwaway copy ($5 at most) | open |
 | End | kxlocal backed up and updated, 091 separated from Sophina, SRS lines, docs | open |
@@ -80,6 +80,27 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
   salesperson hears a correction, a refusal and an approval by somebody else, with the note.
 * A manual quotation has its Incoterm, delivery place and freight. A delivery time without a date or a number is
   refused (`delivery_time_no_date`). A rejected quotation can be revised again.
+
+## Part E as built (29 Dec)
+
+- **40, names:** the website posts its own guess of a name after the reply; the fixed rule could not tell where a
+  name ends. `website/names.py`: a message that may hold a name (the rule found one, our last reply asked for it, or
+  the record is no name) is read once by the stronger model (#186), with our question. Only words the visitor wrote
+  are saved, at most six. "My name is ..." replaces a name only when the one on record is no name or they call it
+  wrong; a second real name stays a note (#380). On a call, and when the reading fails, the fixed rules fill only an
+  empty name. What the website posts as a copy of the chat saves nothing. 087 and 096 keep their wrong names until
+  somebody corrects them by hand.
+- **41, a price is no quantity:** `price_guard.only_money` (written with a currency or "per unit" and nowhere else)
+  is refused as a quantity when saving (`tools/service.py`), when a message about a quotation is read
+  (`graphs/reading._one_meaning`: a number written once is the price or the quantity, never both) and in our reply
+  (`guard/specs.prices_as_counts`: written again, else the sentence goes).
+- **43, what one unit holds:** the figure came from an example in our own instructions; those examples are gone. The
+  facts now say it per item ("sold by the kg: 1 unit is 1 kg", "1 unit = 4*50 PCS (200 pcs)"), and the guard lets a
+  reply say it only when a tool, the order, the buyer or our earlier checked reply gave it. Cling film is asked for
+  in kg like foil, also before its item is matched.
+- **21:** `telegram_tunnel.ps1` takes the newest address of the log and waits until the product answers at it.
+- **22:** `KX_APP_WEBSITE_INTERNAL_URL` (new, optional): where the worker inside Docker reaches the website;
+  `KX_APP_WEBSITE_URL` is only what a browser opens. `.env` and `frontend/Website/.env.local` on this PC corrected.
 
 ## Parts B, C13 and F: the design (one piece, because they share one record)
 

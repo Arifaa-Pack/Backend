@@ -23,6 +23,7 @@ from kx.agents.runtime.runs import UsageMeter
 from kx.core.causes import FIXES
 from kx.core.contracts import RequirementPatch
 from kx.core.logging import content, get_logger
+from kx.core.units import COUNTED
 
 log = get_logger(__name__)
 
@@ -36,11 +37,7 @@ _FIGURE: Final = re.compile(
 # 27 Dec: "1000 pieces" matched the packing in "83120-ARF-1X1000-PCS" and counted as the buyer's choice. How a
 # unit is packed ("1*1000 PCS") and how many they want are no product numbers; a size ("750 ml") may be one
 _PACKED: Final = re.compile(r"\d+(?:\.\d+)?\s*[x\u00d7*]\s*\d+(?:\.\d+)?", re.IGNORECASE)
-_COUNTED: Final = re.compile(
-    r"\d[\d,.]*\s*-?\s*(?:pcs|pieces?|units?|rolls?|cartons?|kgs?|قطعة|قطع|وحدة|وحدات|كرتون|كراتين|رول|كيلو|كجم)\b"
-    r"|\d{1,3}(?:,\d{3})+",
-    re.IGNORECASE,
-)
+_THOUSANDS: Final = re.compile(r"\d{1,3}(?:,\d{3})+")
 _TURNS: Final = 6  # how much of the chat the reading sees
 CHOICE_READ: Final = (
     "You read a chat between a sales assistant and a buyer. The assistant is about to save this product as "
@@ -106,7 +103,7 @@ def _numbers(text: str) -> set[str]:
 
 def _product_numbers(text: str) -> set[str]:
     """The numbers in a text without its packings and quantities."""
-    return _numbers(_COUNTED.sub(" ", _PACKED.sub(" ", _digits(text))))
+    return _numbers(_THOUSANDS.sub(" ", COUNTED.sub(" ", _PACKED.sub(" ", _digits(text)))))
 
 
 def _said(messages: Sequence[BaseMessage]) -> str:

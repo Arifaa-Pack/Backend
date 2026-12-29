@@ -15,6 +15,8 @@ reply. This is the rule layer that reads every website message first:
   Of two numbers, the one the buyer calls their WhatsApp is just that; a number that is no complete one
   ("+971 123") is asked about once (#380).
 * **Names.** Only when said outright ("my name is ...", "name: ...", Arabic "my name is"); else the model's.
+  A rule cannot tell where a name ends ("my name is ismail no no i want 8325"), so on the website it is only
+  the hint that a name may be there, and what counts when no model can read it (28 Dec, fix.md 40).
 * **Yes / no.** The answer to "is ... your email?" in the six chat languages.
 
 Pure functions: no database, no model, no I/O. `kx.agents.website.contact_reader` saves what is sure, has the
@@ -290,8 +292,10 @@ _NAME_SAID: Final = re.compile(
 )
 _NAME_AR: Final = re.compile(r"(?:اسمي|إسمي)\s+([؀-ۿ]+(?:\s+[؀-ۿ]+){0,2})")
 _NAME_STOP: Final = re.compile(
-    r"\s+(?:and|from|at|with|of|my|phone|number|mobile|email|mail|here|is|i|we|our|the|for|to|"
-    r"only|please|contact|whatsapp|telegram|و|من)\b.*$",
+    r"\s+(?:and|but|or|so|from|at|on|in|by|with|of|my|me|your|you|us|phone|number|mobile|email|mail|here|is|"
+    r"am|are|was|i|i'm|we|our|the|a|an|this|that|it|its|it's|for|to|as|no|not|yes|ok|okay|only|just|now|then|"
+    r"please|pls|thanks|thank|hello|hi|sir|madam|want|wants|need|needs|have|looking|would|like|can|could|will|"
+    r"send|give|show|tell|contact|whatsapp|telegram|و|من)\b.*$",
     re.IGNORECASE,
 )
 _NOT_A_NAME: Final = frozenset(
@@ -711,11 +715,17 @@ def _name(text: str) -> str | None:
         return " ".join(words[:2]) or None
     if (m := _NAME_SAID.search(text)) is None:
         return None
-    name = _NAME_STOP.sub("", m.group(1)).strip(" .,;:!?-'")
-    first = name.split(" ")[0].lower() if name else ""
-    if not name or first in _NOT_A_NAME or any(c.isdigit() for c in name):
+    name = tidy_name(_NAME_STOP.sub("", m.group(1)))
+    return None if name is None or name.split()[0].lower() in _NOT_A_NAME else name
+
+
+def tidy_name(raw: str) -> str | None:
+    """A name as we write it: "  ismail   khan." -> "Ismail Khan"; None when it cannot be one (no letter, a
+    figure, an address)."""
+    name = " ".join(raw.split()).strip(" .,;:!?-'\"")
+    if not any(c.isalpha() for c in name) or any(c.isdigit() or c == "@" for c in name):
         return None
-    return name.title() if name == name.lower() or name == name.upper() else name
+    return name.title() if name in (name.lower(), name.upper()) else name
 
 
 def _kept(text: str, items: list[tuple[int, Found]]) -> tuple[Found, ...]:

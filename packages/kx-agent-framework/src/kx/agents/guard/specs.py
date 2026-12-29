@@ -12,12 +12,16 @@ confirm." and the question goes to the content team as a knowledge gap. Recorded
 
 A number counts only with its unit: model numbers and references (AC-8325, 8325, 22) are never a
 specification. A bare "l" or "m" is not read as a unit either (83120 L and 8389 L are model names).
+
+28 Dec (fix.md 43, 41): what ONE unit of a product holds is a specification too ("one unit is 1,000 pieces"
+was said of a film sold by the kg), and the price a buyer names is never a count ("For those 21 units").
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final
 
@@ -29,6 +33,8 @@ from kx.agents.guard.service import with_note
 from kx.agents.guard.text import CONFIRM_LINES, UNSEEN_DRAFT, drop_sentences
 from kx.agents.runtime.context import AgentContext, GuardEventRecord
 from kx.agents.runtime.middleware import order_facts
+from kx.core.price_guard import only_money
+from kx.core.units import COUNTED, counted_in, pack_of
 
 # the unit words, each mapped to one canonical unit (cc = ml, #92); longest first so "mm" wins over "m..."
 _UNITS: Final[dict[str, str]] = {
@@ -117,6 +123,50 @@ _BASE: Final[dict[str, tuple[str, Decimal]]] = {
 _DIM_UNITS: Final = {"inch": "in", "inches": "in", "pieces": "pcs", "pc": "pcs"}
 
 
+# "One unit is 1,000 pieces", "units of 1,000 pcs", "per unit of 500 pcs"
+_UNIT_HOLDS: Final = re.compile(
+    rf"\b(?:(?:1|one|an?|each|every|per)\s+unit\b[^.!?\n\d]{{0,20}}|units\s+of\s+)({_NUMBER})\s?(?:pcs|pieces?|pc)\b",
+    re.IGNORECASE,
+)
+# "6 units (6,000 pcs)": as our own figures say it
+_UNITS_IN_PIECES: Final = re.compile(rf"({_NUMBER})\s+units?\s+\(({_NUMBER})\s+pcs\)", re.IGNORECASE)
+_PIECES: Final = re.compile(rf"(?<![\w.])({_NUMBER})\s?(?:pcs|pieces?|pc)\b", re.IGNORECASE)
+_A_PACK: Final = re.compile(
+    rf"(?:{_NUMBER})\s?[x\u00d7*]\s?(?:{_NUMBER})\s?(?:pcs|pieces|pc)\b", re.IGNORECASE
+)
+PRICE_NOTE: Final = (
+    "IMPORTANT: the draft you just wrote for THIS reply said {refused}, but that number is the price the "
+    f"buyer named, not a quantity. {UNSEEN_DRAFT} Write this reply again: speak of it as their price only."
+)
+
+
+def _packs_said(text: str) -> list[tuple[str, Decimal]]:
+    """What a text says one unit holds, in pieces: (as written, how many)."""
+    return [(m.group(0).strip(), _number(m.group(1))) for m in _UNIT_HOLDS.finditer(text)]
+
+
+def _packs_known(facts: str) -> set[Decimal]:
+    """The pieces one unit may hold by the facts: a packing (`4*50 PCS` is 200, not 50), "6 units (6,000
+    pcs)", or a number of pieces a tool or the visitor named."""
+    known = {_number(m.group(1)) for m in _PIECES.finditer(_A_PACK.sub(" ", facts))}
+    known |= {pack[0] for m in _A_PACK.finditer(facts) if (pack := pack_of(m.group(0))) is not None}
+    for m in _UNITS_IN_PIECES.finditer(facts):
+        if units := _number(m.group(1)):
+            known.add(_number(m.group(2)) / units)
+    return known
+
+
+def prices_as_counts(reply: str, buyer_words: str, order: str) -> list[str]:
+    """fix.md 41: "For those 21 units" to a buyer who asked for a price of 21, on an order that has no 21."""
+    money = only_money(buyer_words) - counted_in(order)
+    said = (m.group(0).strip() for m in COUNTED.finditer(reply) if counted_in(m.group(0)) & money)
+    return list(dict.fromkeys(said))
+
+
+def _number(written: str) -> Decimal:
+    return Decimal(written.replace(",", ""))
+
+
 def _scaled(number: str, factor: Decimal) -> str:
     """1,000 -> 1000; 1.500 x 1000 -> 1500; 2.0 -> 2 (the same figure, written two ways)."""
     try:
@@ -156,16 +206,21 @@ def supported_forms(facts: str) -> set[str]:
     return {canon for _, canon in claims_in(facts)}
 
 
-def unsupported(text: str, facts: str) -> list[str]:
-    """The specifications in `text` that the facts do not contain."""
+def unsupported(text: str, facts: str, *, ours: str = "") -> list[str]:
+    """The specifications in `text` that the facts do not contain. `ours`: what we said before in this chat,
+    for what one unit holds (each was checked when it was said)."""
     known = supported_forms(facts)
-    return [written for written, canon in claims_in(text) if canon not in known]
+    out = [written for written, canon in claims_in(text) if canon not in known]
+    if packs := _packs_said(text):
+        holds = _packs_known(f"{facts}\n{ours}")
+        out += [written for written, pieces in packs if pieces not in holds]
+    return out
 
 
-def without_specs(text: str, facts: str, language: str) -> str:
+def without_specs(text: str, facts: str, language: str, *, ours: str = "") -> str:
     """The reply minus every sentence with an unsupported specification, then the team-will-confirm line."""
     confirm = CONFIRM.get(language, CONFIRM["en"])
-    return drop_sentences(text, lambda s: bool(unsupported(s, facts)), confirm)
+    return drop_sentences(text, lambda s: bool(unsupported(s, facts, ours=ours)), confirm)
 
 
 def _question(messages: Sequence[BaseMessage]) -> str:
@@ -185,26 +240,51 @@ class SpecGuardMiddleware(AgentMiddleware[AgentState[Any], AgentContext]):
         if not isinstance(msg, AIMessage) or msg.tool_calls or not msg.text:
             return response
         ctx = request.runtime.context
-        # #372 (26 Dec): the buyer's own order as the CRM counts it ("5 rolls of 1.5 kg") is not invented
-        facts = f"{facts_of(request.messages)}\n{order_facts(ctx.deal)}"
-        specs = unsupported(msg.text, facts)
-        if not specs:
+        check = _Check.of(request.messages, order_facts(ctx.deal))
+        specs, counts = check.specs(msg.text), check.counts(msg.text)
+        if not specs and not counts:
             return response
-        note = NOTE.replace("{refused}", ", ".join(specs[:5]))
-        retry = await handler(request.override(system_message=with_note(request.system_message, note)))
+        notes = [NOTE.replace("{refused}", ", ".join(specs[:5]))] if specs else []
+        notes += [PRICE_NOTE.replace("{refused}", ", ".join(counts[:5]))] if counts else []
+        note = with_note(request.system_message, "\n".join(notes))
+        retry = await handler(request.override(system_message=note))
         again = retry.result[-1] if retry.result else None
-        if (
-            isinstance(again, AIMessage)
-            and not again.tool_calls
-            and again.text
-            and not unsupported(again.text, facts)
-        ):
-            ctx.log.guard_events.append(GuardEventRecord("citation", "rewritten", {"spec": specs[:10]}))
+        detail = {"spec": specs[:10]} | ({"price_as_count": counts[:10]} if counts else {})
+        if isinstance(again, AIMessage) and not again.tool_calls and again.text and check.passes(again.text):
+            ctx.log.guard_events.append(GuardEventRecord("citation", "rewritten", detail))
             return retry
-        text = without_specs(msg.text, facts, ctx.language)
-        ctx.log.guard_events.append(GuardEventRecord("citation", "blocked", {"spec": specs[:10]}))
-        if ctx.knowledge is not None and (question := _question(request.messages)):
-            await ctx.knowledge.record_gap(
-                question, ctx.language, ctx.conversation_id
-            )  # #87: for the content team
-        return ModelResponse(result=[AIMessage(content=text, id=msg.id)])
+        ctx.log.guard_events.append(GuardEventRecord("citation", "blocked", detail))
+        if specs and ctx.knowledge is not None and check.asked:  # #87: for the content team
+            await ctx.knowledge.record_gap(check.asked, ctx.language, ctx.conversation_id)
+        return ModelResponse(result=[AIMessage(content=check.cleaned(msg.text, ctx.language), id=msg.id)])
+
+
+@dataclass(frozen=True, slots=True)
+class _Check:
+    """What the replies of this turn are held against."""
+
+    facts: str  # the tools' results, the visitor's words and their order as the CRM counts it (#372)
+    ours: str  # what we said before in this chat
+    order: str
+    asked: str  # the buyer's last message
+
+    @classmethod
+    def of(cls, messages: Sequence[BaseMessage], order: str) -> _Check:
+        ours = "\n".join(m.text for m in messages if isinstance(m, AIMessage))
+        return cls(f"{facts_of(messages)}\n{order}", ours, order, _question(messages))
+
+    def specs(self, text: str) -> list[str]:
+        return unsupported(text, self.facts, ours=self.ours)
+
+    def counts(self, text: str) -> list[str]:
+        return prices_as_counts(text, self.asked, self.order)
+
+    def passes(self, text: str) -> bool:
+        return not self.specs(text) and not self.counts(text)
+
+    def cleaned(self, text: str, language: str) -> str:
+        """Without the sentences that are wrong."""
+        if self.specs(text):
+            text = without_specs(text, self.facts, language, ours=self.ours)
+        left = drop_sentences(text, lambda s: bool(self.counts(s)), "") if self.counts(text) else text
+        return left or CONFIRM.get(language, CONFIRM["en"])

@@ -15,6 +15,7 @@ overview; a difference ("5 more") counts from what is discussed now, not from th
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from decimal import Decimal
 from typing import Annotated, Any, Final, Literal, get_args
@@ -35,8 +36,8 @@ from kx.core.contact_text import country_code
 from kx.core.contracts import ChangeType, DealStage
 from kx.core.logging import content, get_logger
 from kx.core.money import UNIT_PRICE_PLACES, plain, q
-from kx.core.price_guard import extract_prices
-from kx.core.units import per_words, quantity_words
+from kx.core.price_guard import extract_prices, only_money
+from kx.core.units import counted_in, per_words, quantity_words
 
 log = get_logger(__name__)
 # §5 / §7A.1 (4 Dec audit): the price is countered and agreed only while the quote is discussed; after the
@@ -45,6 +46,7 @@ DISCUSSED: Final = frozenset({DealStage.QUOTATION, DealStage.NEGOTIATION})
 _HISTORY_TURNS: Final = 8  # #326: the reading carries only the facts it needs
 _TURN_CHARS: Final = 700  # a whole order summary of ours fits
 _SUMMARY_CHARS: Final = 600
+_NUMBER: Final = re.compile(r"\d[\d,]*(?:\.\d+)?")
 # 19 Dec (final live test, e03): "stop" is its own reading, so a request to stop messages is never read as a
 # refusal of the quotation (which on a locked order got the locked-order line and no stop question, §8.1)
 Intent = Literal["counter", "accept", "overview", "question", "change", "reject", "stop", "closing", "other"]
@@ -83,7 +85,8 @@ READ: Final = (
     "ask_total: the amount the buyer proposed for the whole order instead of a price per unit (for example "
     "'I can pay 18 for all of it'), ONLY if they wrote that number, and then ask_unit_price stays empty; "
     "ask_quantity: the quantity the buyer wants to order, as they wrote it, only if they stated one, never "
-    "a price and never what they use, pack or sell in a day, a week or a month; quantity_in: "
+    "a price ('can you do 21?', when our price is 25, asks for a price of 21, not for 21 units) and never "
+    "what they use, pack or sell in a day, a week or a month; quantity_in: "
     "'unit' when it counts units (packs), "
     "'piece' when it counts single pieces, 'kg', 'roll' or 'carton' when it counts those; none when our "
     "quotation counts kg and they give a bare number ('make it 60'). A quantity they put as a difference "
@@ -363,7 +366,7 @@ def settled(raw: BuyerAsk, text: str, ctx: AgentContext, history: Sequence[BaseM
     ask = _taken_back(_normalised(_grounded(raw, text, ctx.deal.currency, history), text), text)
     if (money := _other_money(ask, text, ctx)) is not None:
         ask = ask.model_copy(update={"ask_unit_price": None, "ask_total": None})
-    ask, by_hand = _in_line_unit(_of_the_only_line(ask, ctx), ctx)
+    ask, by_hand = _in_line_unit(_one_meaning(_of_the_only_line(ask, ctx), text), ctx)
     ask = _said_again(ask, ctx)
     if by_hand is None:
         ask = _from_total(ask, ctx)
@@ -390,6 +393,25 @@ def _grounded(ask: BuyerAsk, text: str, currency: str, before: Sequence[BaseMess
     if ask.ask_total is not None and ask.ask_total not in written:
         update["ask_total"] = None
     return ask.model_copy(update=update) if update else ask
+
+
+def _one_meaning(ask: BuyerAsk, text: str) -> BuyerAsk:
+    """28 Dec (fix.md 41: "For those 21 units" to a buyer who asked for a price of 21): a number the buyer
+    wrote once is their price or their quantity, never both, and what is written as money is no quantity. In
+    doubt it is the price: our team reads a price, a wrong quantity changes the order."""
+    price, quantity = (
+        ask.ask_unit_price if ask.ask_unit_price is not None else ask.ask_total,
+        ask.ask_quantity,
+    )
+    if quantity is None:
+        return ask
+    once = sum(1 for n in _NUMBER.findall(text) if Decimal(n.replace(",", "")) == quantity) == 1
+    if price == quantity and once and quantity in counted_in(text):  # "could you do 21 units?"
+        return ask.model_copy(update={"ask_unit_price": None, "ask_total": None})
+    if (price == quantity and once) or quantity in only_money(text):
+        log.info("deal.price_is_no_quantity", **content(price=quantity))
+        return ask.model_copy(update={"ask_quantity": None, "quantity_in": None})
+    return ask
 
 
 def _other_money(ask: BuyerAsk, text: str, ctx: AgentContext) -> str | None:

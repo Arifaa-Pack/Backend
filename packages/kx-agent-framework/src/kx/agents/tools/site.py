@@ -39,6 +39,7 @@ from kx.agents.site.models import (
     SiteAction,
 )
 from kx.core.contracts import ManifestProduct, SiteManifest, VariantView
+from kx.core.units import pack_of
 
 Runtime = ToolRuntime[AgentContext]
 
@@ -196,14 +197,11 @@ def num(value: Decimal) -> str:
     return f"{value.to_integral_value():,}" if whole else f"{value.normalize():,f}"
 
 
-_PACK: Final = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*[*xX]\s*(\d+(?:\.\d+)?)\s*(PCS|PIECES|PC|KGS?)", re.I)
-
-
 def unit_size(v: VariantView) -> Decimal:
     """Pieces (or kg) in one unit: the CRM's figure, else read from the packing text (`4*50 PCS` -> 200)."""
-    if v.unit_size > 1 or v.packing is None or (m := _PACK.match(v.packing)) is None:
+    if v.unit_size > 1 or (pack := pack_of(v.packing)) is None:
         return v.unit_size
-    return Decimal(m.group(1)) * Decimal(m.group(2))
+    return pack[0]
 
 
 def _unit_words(v: VariantView) -> str:
@@ -214,9 +212,11 @@ def _unit_words(v: VariantView) -> str:
     size = unit_size(v)
     if v.unit == "kg" and size != 1:
         return f"sold by weight, in kg (a buyer who counts in rolls: 1 roll = {num(size)} kg; you say kg)"
+    if v.unit == "kg":  # 28 Dec (fix.md 43): "one unit is 1,000 pieces" was said of a film of 1*1.000 KG
+        return f"sold by the kg ({v.packing or v.unit}): 1 unit is 1 kg"
     if size > 1:
         return f"sold by the unit: 1 unit = {v.packing} ({num(size)} {v.unit})"
-    return f"sold by the {'kg' if v.unit == 'kg' else 'piece'} ({v.packing or v.unit})"
+    return f"sold by the piece ({v.packing or v.unit})"
 
 
 def describe_variants(variants: tuple[VariantView, ...]) -> str:
@@ -245,8 +245,9 @@ def describe_variants(variants: tuple[VariantView, ...]) -> str:
     return "\n".join(lines) + (
         # live test 2 Dec: without the code the AI could save only the website product, which has several
         # items (the 8325 container and its lid), so the deal never reached the automatic quotation (D68 full)
-        "\nTalk about quantity in the item's unit only (for example: how many units do you need? 1 unit is "
-        "1,000 pieces; for foil, sold by weight: how many kg?). Save it with "
+        # 28 Dec (fix.md 43): no example with figures here, the AI told them to a buyer as this item's
+        "\nTalk about quantity in the item's unit only: ask how many units they need and say what 1 unit is, "
+        "as its line above gives it; for an item sold by weight or by the kg, ask how many kg. Save it with "
         "update_requirement exactly as the buyer said it: units = the number of units (or rolls); quantity "
         "with unit pcs, kg or cartons when they said pieces, kg or cartons (#372: the CRM counts it and its "
         "answer has the figures to say; never do the sum yourself). Never call a unit a carton "

@@ -355,10 +355,11 @@ class WebsiteTurns:
             self.databases,
             self.gateway.for_visit(session_id),
             self.service.prompts,
-            self.service.runner.models.for_tier(ModelTier.SMART),  # the stronger model, for a doubt only
+            self.service.runner.models.for_tier(ModelTier.SMART),  # the stronger model: a doubt, a name
             self.service.tracer.config("contact.verify", deal_ref=deal_id, channel=channel),
             spend=self._spend,
             budget_ok=self._budget_ok,
+            spoken=channel == "web_voice",
         )
         try:
             return await reader.read(session_id, deal_id, text, reply_language(text, language))

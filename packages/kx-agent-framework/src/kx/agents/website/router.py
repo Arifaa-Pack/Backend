@@ -193,7 +193,7 @@ class ContactIn(BaseModel):
     email_opt_in: bool = False
     consent_wording: str | None = Field(default=None, max_length=2000)  # the words next to the ticks
     # WP-H7: "card" = the visitor typed it into the contact card (saved as typed); "chat" = the site's own
-    # copy of details it read in a chat message (only name and company kept: the backend reads the message
+    # copy of details it read in a chat message (nothing of it is saved: the backend reads the message
     # itself). Without it, a post with no tick and no consent wording is read as a chat copy.
     source: Literal["card", "chat"] | None = None
 
@@ -553,12 +553,13 @@ def build_router(deps: WebsiteDeps) -> APIRouter:  # noqa: PLR0915 - one small h
         )
         if from_chat:
             # WP-H7 (15 Dec): the site's own copy of what it read in a chat message, sent after the reply. The
-            # backend read the same message first (kx.agents.website.contact_reader) and saved or asked about
-            # its email and phone: the copy never writes them (it saved an address the visitor had just taken
-            # back). Its name and company are kept.
-            log.info("website.contact_chat_copy", email=body.email is not None, phone=body.phone is not None)
-            if body.name or body.company:
-                await save_contact(session_id, ContactPatch(name=body.name, company=body.company))
+            # backend read the same message first (kx.agents.website.contact_reader), so nothing of the copy
+            # is saved: it wrote an address the visitor had just taken back, and names such as "Say My Name"
+            # and "Lopozo I Want The" (28 Dec, fix.md 40)
+            log.info(
+                "website.contact_chat_copy",
+                given=",".join(k for k in ("name", "company", "phone", "email") if getattr(body, k)) or None,
+            )
             return IdentifyOut()
         if not (body.phone or body.email):
             raise RuleViolation(_NO_ADDRESS, reason="empty")

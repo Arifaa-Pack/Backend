@@ -75,7 +75,8 @@ INTRO_AR: Final = "أنا زارا، المساعدة الذكية لشركة th
 
 
 class ScriptedChatModel(BaseChatModel):
-    """Replays `script` in order; str -> AIMessage, BaseModel/dict -> structured output item."""
+    """Replays `script` in order; str -> AIMessage, BaseModel/dict -> structured output item, an exception ->
+    raised."""
 
     script: list[Any]
     _i: int = PrivateAttr(default=0)
@@ -94,6 +95,8 @@ class ScriptedChatModel(BaseChatModel):
             raise AssertionError(f"ScriptedChatModel exhausted after {self._i} calls")
         item = self.script[self._i]
         self._i += 1
+        if isinstance(item, Exception):  # a model that fails here
+            raise item
         return item
 
     def _generate(
@@ -561,6 +564,7 @@ class FakeCrmGateway:
         c = self.deal.contact
         update = {
             "name": patch.name or c.name,
+            "company": patch.company or c.company,
             "has_phone": c.has_phone or patch.phone is not None,
             "has_email": c.has_email or patch.email is not None,
             "preferred_channel": patch.preferred_channel or c.preferred_channel,

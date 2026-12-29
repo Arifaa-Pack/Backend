@@ -19,7 +19,7 @@ from functools import partial
 from typing import Final
 
 from kx.agents.runtime.context import AgentContext
-from kx.agents.runtime.middleware import line_figures, line_name
+from kx.agents.runtime.middleware import line_figures, line_name, unit_words
 from kx.agents.tools.saved import items_to_match, what_it_started
 from kx.agents.tools.site import num
 from kx.core.contracts import DealContext, DealStage, RequirementPatch, RequirementView
@@ -35,9 +35,9 @@ SAY_FIGURES: Final = "Say exactly these figures, never a sum of your own."
 _PIECES: Final = frozenset({"pcs", "pc", "piece", "pieces"})
 _ROLLS: Final = frozenset({"roll", "rolls"})
 # 27 Dec (Hamthan: foil in kg only; live check: "15 rolls noted" while the exact foil was still open)
-_FOIL_IN_KG: Final = (
-    " If this is aluminium foil: we sell foil by weight. Never say rolls to the buyer; say so in a few words "
-    "and make how many kg they need your one question."
+_SOLD_IN_KG: Final = (  # 28 Dec (fix.md 43): cling film is sold by the kg like foil
+    " If this is aluminium foil or cling film: we sell it by weight. Never say rolls to the buyer; say so in "
+    "a few words and make how many kg they need your one question."
 )
 # what the CRM refuses without costing the rest: the fields left out, and what the AI asks instead
 _LEFT_OUT: Final[dict[str, tuple[str, ...]]] = {
@@ -54,8 +54,9 @@ def product_named(deal: DealContext) -> bool:
 
 
 def line_words(line: RequirementView) -> str:
-    """ "8325 container: 3 units (1,200 pcs)": one line as it is on file now, ready to be said."""
-    figures = line_figures(line) or "no quantity yet"
+    """ "8325 container: 3 units (1,200 pcs)": one line as it is on file now, ready to be said; without a
+    quantity, how the item is counted (28 Dec, fix.md 43)."""
+    figures = line_figures(line) or ", ".join(x for x in ("no quantity yet", unit_words(line)) if x)
     if line.quantity is not None and line.product_sku is None:
         figures += " (as the buyer said it)"  # counted in the item's units once the item is matched
     return f"{line_name(line) or 'a product'}: {figures}"
@@ -191,7 +192,7 @@ def _on_file(before: DealContext, after: DealContext, patch: RequirementPatch) -
     if (day := _new_date(before, after)) is not None:  # 28 Dec (fix.md 31): 9 January was "next Saturday"
         text += f' Needed by {full_date(day)}: say the date in full, never "next Saturday".'
     if any((r.unit or "").casefold() in _ROLLS for r in changed):
-        text += _FOIL_IN_KG
+        text += _SOLD_IN_KG
     elif any(r.quantity is not None for r in changed):
         text += f" {SAY_FIGURES}"
     if len(changed) == 1 and _rounded_up(patch, changed[0]):
