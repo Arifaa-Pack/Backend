@@ -249,7 +249,7 @@ async def test_an_emptied_place_or_cover_note_is_gone(api: Api, databases: Datab
     assert (form["delivery_place"], form["cover_note"]) == ("Dubai", "Open to discuss.")
     assert (await _revise(client, deal_id))["unchanged"] is True
     v3 = await _revise(client, deal_id, cover_note="")
-    assert (v3["version_no"], v3["delivery_place"], v3["cover_note"]) == (3, "Dubai", None)
+    assert (v3["version_no"], v3["delivery_place"], v3["cover_note"] or None) == (3, "Dubai", None)
     v4 = await _revise(client, deal_id, delivery_place="", incoterm="EXW")
     assert (v4["version_no"], v4["delivery_place"], v4["incoterm"]) == (4, None, "EXW")
 

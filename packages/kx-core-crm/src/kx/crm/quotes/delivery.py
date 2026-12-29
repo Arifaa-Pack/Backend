@@ -17,7 +17,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,6 +48,19 @@ def by_date(day: date) -> str:
 def time_words(text: str | None, day: date | None) -> str | None:
     """A delivery time as one says it: "20 January 2027" when it is that date, else its own wording."""
     return day_words(day) if day is not None and text == by_date(day) else text
+
+
+def _passed(version: QuoteVersion, today: date) -> bool:
+    """The delivery time on this version is a day that is behind us: the buyer's own, or one a salesperson
+    typed as we write it ("By 28 December 2026")."""
+    known = version.delivery_requested_date
+    if version.delivery_from_buyer and known is not None:
+        return known < today
+    try:
+        day = datetime.strptime((version.delivery_time_text or "").strip(), "By %d %B %Y").date()  # noqa: DTZ007
+    except ValueError:
+        return False
+    return day < today
 
 
 def wanted_by(reqs: Sequence[DealRequirement]) -> date | None:
@@ -117,7 +130,7 @@ async def delivery_for(
     if last is None:
         return Delivery(default, place, wanted)
     known = last.delivery_requested_date
-    if last.delivery_from_buyer and known is not None and known < today:
-        return Delivery(default, place, known)  # their date has passed: never printed again
+    if _passed(last, today):  # never printed again; `default` is often that same wording (29 Dec)
+        return Delivery(None if default == last.delivery_time_text else default, place, known)
     still_theirs = last.delivery_from_buyer and not await _approved(session, last.id)
     return Delivery(last.delivery_time_text, place, known, still_theirs)

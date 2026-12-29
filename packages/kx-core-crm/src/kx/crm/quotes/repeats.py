@@ -6,8 +6,8 @@ of the form, so it showed AED 312 and saved 301. Now, in this order:
 1. the version that waits for approval says exactly this already: nothing new is made, nobody is alerted again
    (a double click, the same form sent once more);
 2. it is what the buyer has, or what was sent back or refused, with nothing different: refused (`no_changes`);
-3. the form showed a version that is not the newest any more: refused (`old_version`), so nobody saves over a
-   change they did not see.
+3. the form showed a version that is not the newest any more, or (29 Dec) an order the buyer has changed
+   since: refused (`old_version`), so nobody saves over a change they did not see.
 """
 
 from __future__ import annotations
@@ -114,6 +114,19 @@ async def waiting_already(
             )
     ensure_newest(newest, seen)
     return None
+
+
+def ensure_same_order(now: str, seen: str | None) -> None:
+    """Rule 3 for the order itself. A quotation that waits for approval is rewritten in place when the buyer
+    changes something, and one already sent is not touched, so the version alone does not tell: Sara typed the
+    freight while the buyer wrote "make it 60 kg", and her form saved 40 again."""
+    if seen is None or seen == now:
+        return
+    raise Conflict(
+        "the order was changed while this form was open (a quantity, a price, the date or the place). Open "
+        "the form again and check it",
+        reason="old_version",
+    )
 
 
 def ensure_newest(newest: QuoteVersion | None, seen: uuid.UUID | None) -> None:

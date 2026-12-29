@@ -559,6 +559,7 @@ async def patch_requirement(
     separate_order: bool = False,
     visit: uuid.UUID | None = None,
     after_quote: bool = False,
+    clear: Collection[str] = (),
 ) -> DealRequirement:
     """Merge what the buyer said into the line it is about (#115, decided 1 Dec): the line named by
     `requirement_id`, else the line of the same product, else a new line: a different product never
@@ -569,7 +570,8 @@ async def patch_requirement(
     asked); otherwise a different product is its own deal (`open_deal_for_product`). `visit`: the website chat
     that saves it (`visitors`). `after_quote`: a change of the quotation the buyer has (28 Dec, fix.md 28:
     `negotiation/order_changes.py` shows it on the requests and asks for their yes), so the product may be
-    corrected then too."""
+    corrected then too. `clear`: the details a colleague emptied on the line (29 Dec: the screen said "saved"
+    and the old date stayed); what the AI leaves out is never a wish to empty it."""
     reqs = await requirements_of(session, deal.id)
     data = patch.model_dump(exclude_unset=True, exclude_none=True)
     line_id = data.pop("requirement_id", None)
@@ -600,7 +602,7 @@ async def patch_requirement(
         for line in reqs:
             await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
         return reqs[0]
-    return await _apply(session, deal, req, data, patch=patch, actor=actor, corrected=corrected)
+    return await _apply(session, deal, req, data, patch=patch, actor=actor, corrected=corrected, clear=clear)
 
 
 async def _quote_in(session: AsyncSession, deal: Deal, currency: str, actor: Actor) -> None:
@@ -921,6 +923,7 @@ async def _apply(
     patch: RequirementPatch,
     actor: Actor,
     corrected: str | None = None,
+    clear: Collection[str] = (),
 ) -> DealRequirement:
     before = _req_snapshot(req)
     counted = (req.quantity, req.pieces_per_unit or 1)
@@ -972,6 +975,10 @@ async def _apply(
         await _in_units(session, req, data)
     for key, value in data.items():
         setattr(req, key, value)
+    for key in clear:
+        setattr(req, key, None)
+    if clear and req.product_id is None and not req.product_text:
+        raise RuleViolation("a line needs a product: a catalogue item or a description", reason="no_product")
     if (req.quantity, req.pieces_per_unit or 1) != counted:
         await _recount_cartons(session, req)
     req.captured_by = actor.id

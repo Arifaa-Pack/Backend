@@ -9,9 +9,10 @@ from __future__ import annotations
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.crm.models import NegotiationRound, QuoteLine, QuoteVersion
@@ -119,9 +120,12 @@ class Granted:
         return same and price >= self.unit_price and quantity >= self.quantity
 
 
-async def granted_on(session: AsyncSession, deal_id: uuid.UUID, currency: str) -> tuple[Granted, ...]:
+async def granted_on(
+    session: AsyncSession, deal_id: uuid.UUID, currency: str, *, today: date
+) -> tuple[Granted, ...]:
     """29 Dec: what the manager approved in the negotiation needs no second approval of theirs when a
-    quotation says it (the same or a higher price, for as much or more, as for a hand price: fix.md 38)."""
+    quotation says it (the same or a higher price, for as much or more, as for a hand price: fix.md 38). It
+    ends with the quotation it was given on: after that today's list counts."""
     stmt = (
         select(NegotiationRound, QuoteLine)
         .join(QuoteVersion, QuoteVersion.id == NegotiationRound.quote_version_id)
@@ -131,14 +135,20 @@ async def granted_on(session: AsyncSession, deal_id: uuid.UUID, currency: str) -
             NegotiationRound.verdict == "exception",
             NegotiationRound.product_id.is_(None),  # another product: its units are not known here
             QuoteVersion.currency == currency,
+            QuoteVersion.status != "expired",
+            or_(QuoteVersion.valid_until.is_(None), QuoteVersion.valid_until >= today),
             QuoteLine.line_type == "product",
         )
         .order_by(NegotiationRound.round_no, QuoteLine.line_no)
     )
     out: dict[uuid.UUID, Granted] = {}
+    seen: set[uuid.UUID] = set()
     for r, line in (await session.execute(stmt)).tuples():
-        if r.id in out or line.product_id is None or r.offered_unit_price is None:
+        if r.id in seen:
             continue  # the price is about the first line
+        seen.add(r.id)
+        if line.product_id is None or r.offered_unit_price is None:
+            continue  # 29 Dec: a price for a printed box was taken for one of the foil on the second line
         amount = line.quantity if r.offered_quantity is None else r.offered_quantity
         out[r.id] = Granted(line.product_id, r.offered_unit_price, amount, line.pieces_per_unit)
     return tuple(out.values())

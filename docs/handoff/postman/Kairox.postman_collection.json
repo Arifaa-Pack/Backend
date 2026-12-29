@@ -2622,7 +2622,7 @@
                 "{{requirement_id}}"
               ]
             },
-            "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a quotation that still waits for approval follows the change (new figures, a fresh approval).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change; the description, the use, the country, the city and the date sent as null are taken off the line (29 Dec). #368 (26 Dec): a quotation that still waits for approval follows the change (new figures, a fresh approval).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"product_sku\": \"QA test\",\n  \"product_text\": \"QA test\",\n  \"quantity\": 50000,\n  \"unit\": \"QA test\",\n  \"units\": 1,\n  \"application\": \"QA test\",\n  \"delivery_country\": \"AE\",\n  \"delivery_city\": \"QA test\",\n  \"needed_by\": \"2026-12-15\",\n  \"delivery_terms\": \"collect\",\n  \"units_per_carton\": 1\n}",
@@ -6649,7 +6649,7 @@
             "description": "28 Dec: what this revision would say, by the same code that makes it: a line with another quantity and no price gets the price our list has for it, so the form shows the price that will be saved; and whether the manager has to approve it first, and why. Nothing is saved; the same refusals.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"lines\": [],\n  \"base_version_id\": \"{{base_version_id}}\",\n  \"delivery_time_text\": \"QA test\",\n  \"delivery_place\": \"QA test\",\n  \"incoterm\": \"EXW\",\n  \"payment_terms_text\": \"QA test\",\n  \"note\": \"QA test\",\n  \"buyer_note\": \"QA test\",\n  \"cover_note\": \"QA test\",\n  \"currency\": \"AED\",\n  \"freight\": 1,\n  \"freight_description\": \"QA test\"\n}",
+              "raw": "{\n  \"lines\": [],\n  \"base_version_id\": \"{{base_version_id}}\",\n  \"order_key\": \"QA test\",\n  \"delivery_time_text\": \"QA test\",\n  \"delivery_place\": \"QA test\",\n  \"incoterm\": \"EXW\",\n  \"payment_terms_text\": \"QA test\",\n  \"note\": \"QA test\",\n  \"buyer_note\": \"QA test\",\n  \"cover_note\": \"QA test\",\n  \"currency\": \"AED\",\n  \"freight\": 1,\n  \"freight_description\": \"QA test\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6685,9 +6685,17 @@
                 "{{deal_id}}",
                 "quotes",
                 "form"
+              ],
+              "query": [
+                {
+                  "key": "final",
+                  "value": "",
+                  "description": "optional",
+                  "disabled": true
+                }
               ]
             },
-            "description": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, and who a waiting quotation waits for.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, and who a waiting quotation waits for. 29 Dec: send `order_key` back with the form. `final=true`: what \"Make final quote\" would say, from the quotation the buyer has.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -6728,7 +6736,7 @@
             "description": "28 Dec: what this manual quotation would say, and whether the manager has to approve it first and why (`needs_manager`, `reason_text`: no catalogue price for this item, or a price below the minimum), so the form tells the salesperson before it is sent. Nothing is saved; the same refusals.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"lines\": [\n    {\n      \"description\": \"QA test\",\n      \"quantity\": 50000,\n      \"unit_price\": 1,\n      \"unit\": \"pcs\",\n      \"product_id\": \"{{product_id}}\",\n      \"pieces_per_unit\": 1\n    }\n  ],\n  \"base_version_id\": \"{{base_version_id}}\",\n  \"delivery_time_text\": \"QA test\",\n  \"delivery_place\": \"QA test\",\n  \"incoterm\": \"EXW\",\n  \"freight\": 1,\n  \"freight_description\": \"QA test\",\n  \"buyer_note\": \"QA test\",\n  \"currency\": \"AED\"\n}",
+              "raw": "{\n  \"lines\": [\n    {\n      \"description\": \"QA test\",\n      \"quantity\": 50000,\n      \"unit_price\": 1,\n      \"unit\": \"pcs\",\n      \"product_id\": \"{{product_id}}\",\n      \"pieces_per_unit\": 1\n    }\n  ],\n  \"base_version_id\": \"{{base_version_id}}\",\n  \"order_key\": \"QA test\",\n  \"delivery_time_text\": \"QA test\",\n  \"delivery_place\": \"QA test\",\n  \"incoterm\": \"EXW\",\n  \"freight\": 1,\n  \"freight_description\": \"QA test\",\n  \"buyer_note\": \"QA test\",\n  \"currency\": \"AED\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

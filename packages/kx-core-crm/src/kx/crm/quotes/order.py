@@ -25,6 +25,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Final, Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import Changed
@@ -33,9 +34,11 @@ from kx.core.identity import sha256_hex
 from kx.core.logging import get_logger
 from kx.core.money import MONEY_PLACES, q
 from kx.crm._shared.settings import BusinessSettings
+from kx.crm.approvals import api as approvals
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import (
+    Approval,
     Deal,
     DealRequirement,
     NegotiationRound,
@@ -246,11 +249,15 @@ async def order_now(
     rows = await tiers_of(session, version.id)
     products = [(ln, snap) for ln, snap in rows if ln.line_type == "product"]
     freight = next((ln for ln, _ in rows if ln.line_type != "product"), None)
+    expired = version.status == "expired" or (
+        version.valid_until is not None and version.valid_until < local_today(now, s)
+    )
     pricing = _Pricing(
         session=session,
         version=version,
         s=s,
         now=now,
+        expired=expired,
         costs=frozenset(ln.id for ln, _ in await costs_of(session, version.id)),
         rounds=tuple(await rounds_of(session, version.id)),
     )
@@ -274,9 +281,22 @@ async def order_now(
         from_buyer=delivery.from_buyer,
         incoterm=version.incoterm,
         freight=freight,
-        expired=version.status == "expired"
-        or (version.valid_until is not None and version.valid_until < local_today(now, s)),
+        expired=expired,
     )
+
+
+async def form_key(session: AsyncSession, deps: CrmDeps, deal: Deal, newest: QuoteVersion | None) -> str:
+    """29 Dec: what a quotation form shows, in one word: the order as it is discussed now, and the approval
+    that waits (every rewrite of a waiting version opens a new one). The form sends it back
+    (`repeats.ensure_same_order`)."""
+    order = await order_now(session, deps, deal, newest)
+    step = None
+    if newest is not None:
+        open_ = select(Approval.id).where(
+            Approval.quote_version_id == newest.id, Approval.status.in_(approvals.OPEN)
+        )
+        step = await session.scalar(open_.limit(1))
+    return sha256_hex(f"{order.key}|{step or ''}".encode())[:32]
 
 
 async def note_first_yes(session: AsyncSession, deps: CrmDeps, deal: Deal, version: QuoteVersion) -> None:
@@ -340,6 +360,7 @@ class _Pricing:
     version: QuoteVersion
     s: BusinessSettings
     now: datetime
+    expired: bool  # none of the quotation's prices counts any more: today's list does (29 Dec)
     costs: frozenset[uuid.UUID]  # v2 cost mode: lines priced from a cost snapshot (no price list)
     rounds: tuple[NegotiationRound, ...]
 
@@ -349,9 +370,9 @@ class _Pricing:
         """A line of the quotation with the quantity discussed now."""
         quantity = _wanted(line, req)
         base, tier, why = await self._base(line, snap, quantity)
-        offers = offer_for(self.rounds, line, quantity) if main else None
+        offers = offer_for(self.rounds, line, quantity) if main and not self.expired else None
         price = base if base is None or offers is None else min(base, offers)
-        approved = approved_for(self.rounds, quantity) if main else None
+        approved = approved_for(self.rounds, quantity) if main and not self.expired else None
         if approved is not None:
             price, why = approved if price is None else min(price, approved), None
         elif price is not None and tier is not None and tier is not snap and price < tier.min_price:
@@ -376,7 +397,8 @@ class _Pricing:
     async def _base(
         self, line: QuoteLine, snap: QuoteLineTier | None, quantity: Decimal
     ) -> tuple[Decimal | None, QuoteLineTier | None, Why | None]:
-        if quantity == line.quantity:
+        listed = self.expired and snap is not None and line.product_id is not None
+        if quantity == line.quantity and not listed:
             return line.unit_price, snap, None
         if line.id in self.costs:
             return (
@@ -394,6 +416,8 @@ class _Pricing:
         if tier is None:
             return None, None, "outside_list"
         base = tier.list_price
+        if self.expired:
+            return base, tier, None
         band = await self.session.get(ProductPriceTier, snap.price_tier_id) if snap.price_tier_id else None
         if quantity > line.quantity or (band is not None and in_band(band, quantity, line.pieces_per_unit)):
             base = min(base, line.unit_price)

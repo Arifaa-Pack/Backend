@@ -38,7 +38,7 @@ from kx.crm.pricing.api import quote_totals
 from kx.crm.quotes.delivery import by_date
 from kx.crm.quotes.issuing import local_today
 from kx.crm.quotes.offers import rounds_of
-from kx.crm.quotes.order import WHY, Order, order_now
+from kx.crm.quotes.order import WHY, Order, form_key, order_now, with_buyer
 from kx.crm.quotes.repeats import WAITING, newest_version, says_the_same
 from kx.crm.quotes.service import DraftLine, ManualLine, by_hand, revision
 
@@ -46,9 +46,11 @@ _EXW: Final = "EXW"
 _DELIVERED: Final = "DAP"  # what a form suggests when the buyer wants it delivered; the salesperson chooses
 
 
-async def form_for(session: AsyncSession, deps: CrmDeps, deal: Deal) -> QuoteFormOut:
-    """What the Revise, the Manual quote and the Special price form of this deal start with."""
-    newest = await newest_version(session, deal.id)
+async def form_for(session: AsyncSession, deps: CrmDeps, deal: Deal, *, final: bool = False) -> QuoteFormOut:
+    """What the Revise, the Manual quote and the Special price form of this deal start with. `final`: what a
+    final quotation made now would say, so it starts from the quotation the buyer has (29 Dec: after a refused
+    revision the form showed the refused prices)."""
+    newest = await with_buyer(session, deal.id) if final else await newest_version(session, deal.id)
     order = await order_now(session, deps, deal, newest)
     talk = await _price_talk(session, deps, deal)
     place = negotiation.place_words(order.city, order.country) or None
@@ -63,6 +65,7 @@ async def form_for(session: AsyncSession, deps: CrmDeps, deal: Deal) -> QuoteFor
     waits = await _waits_for(session, newest)
     return QuoteFormOut(
         version_id=None if newest is None else newest.id,
+        order_key=await form_key(session, deps, deal, newest),
         version_no=None if newest is None else newest.version_no,
         status=None if newest is None else newest.status,
         waits_for=waits.full_name if waits else None,
@@ -76,7 +79,8 @@ async def form_for(session: AsyncSession, deps: CrmDeps, deal: Deal) -> QuoteFor
         incoterm=incoterm,
         freight=None if order.freight is None else order.freight.line_total,
         freight_description=None if order.freight is None else order.freight.description,
-        cover_note=None if newest is None else newest.cover_note,
+        cover_note=None if newest is None else newest.cover_note or None,
+        buyer_note=newest.change_summary if newest is not None and newest.status in WAITING else None,
         delivery_warning=CHECK_DATE if theirs else None,
         delivery=wants,
         place=place,

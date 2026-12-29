@@ -2909,7 +2909,7 @@
           "deals"
         ],
         "summary": "Edit Line",
-        "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line,\nincluding picking its exact catalogue item when the AI only knew the website product (422\n`line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a\nquotation that still waits for approval follows the change (new figures, a fresh approval).",
+        "description": "4 Dec (CRUD; the owner's \"no such product in the catalogue\" at approval): staff correct a line,\nincluding picking its exact catalogue item when the AI only knew the website product (422\n`line_not_matched` on a quote lists the candidates). Only the fields sent change; the description,\nthe use, the country, the city and the date sent as null are taken off the line (29 Dec). #368 (26\nDec): a quotation that still waits for approval follows the change (new figures, a fresh\napproval).",
         "operationId": "edit_line_v1_deals__deal_id__requirements__requirement_id__patch",
         "parameters": [
           {
@@ -3274,7 +3274,7 @@
           "deals"
         ],
         "summary": "Quote Form",
-        "description": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is\ndiscussed now (quantity, our price for it, the date, the place) beside the newest quotation, the\nprice the buyer asked, and who a waiting quotation waits for.",
+        "description": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is\ndiscussed now (quantity, our price for it, the date, the place) beside the newest quotation, the\nprice the buyer asked, and who a waiting quotation waits for. 29 Dec: send `order_key` back with the\nform. `final=true`: what \"Make final quote\" would say, from the quotation the buyer has.",
         "operationId": "quote_form_v1_deals__deal_id__quotes_form_get",
         "parameters": [
           {
@@ -3285,6 +3285,16 @@
               "type": "string",
               "format": "uuid",
               "title": "Deal Id"
+            }
+          },
+          {
+            "name": "final",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Final"
             }
           },
           {
@@ -19482,6 +19492,19 @@
             "title": "Base Version Id",
             "description": "The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec)"
           },
+          "order_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Key",
+            "description": "The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec)"
+          },
           "delivery_time_text": {
             "anyOf": [
               {
@@ -22213,6 +22236,19 @@
             "title": "Base Version Id",
             "description": "The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec)"
           },
+          "order_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Key",
+            "description": "The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec)"
+          },
           "delivery_time_text": {
             "anyOf": [
               {
@@ -22295,7 +22331,8 @@
                 "type": "null"
               }
             ],
-            "title": "Buyer Note"
+            "title": "Buyer Note",
+            "description": "What changed, for the buyer: \"Updated: delivery in 5 working days\". Left out keeps the note of a version that still waits; an empty one takes it away"
           },
           "cover_note": {
             "anyOf": [
@@ -22516,6 +22553,11 @@
             "title": "Version Id",
             "description": "Send it back as `base_version_id`"
           },
+          "order_key": {
+            "type": "string",
+            "title": "Order Key",
+            "description": "Send it back: the order this form shows (29 Dec)"
+          },
           "version_no": {
             "anyOf": [
               {
@@ -22644,6 +22686,18 @@
             ],
             "title": "Cover Note"
           },
+          "buyer_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Note",
+            "description": "The note to the buyer on the version that waits for approval"
+          },
           "delivery_warning": {
             "anyOf": [
               {
@@ -22703,6 +22757,7 @@
         "type": "object",
         "required": [
           "version_id",
+          "order_key",
           "currency",
           "lines",
           "incoterm"

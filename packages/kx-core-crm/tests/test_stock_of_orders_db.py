@@ -55,7 +55,9 @@ async def _timeline(databases: Databases, deal_id: uuid.UUID) -> list[str]:
 async def test_a_product_without_a_stock_row_is_won_all_the_same(databases: Databases, deps: CrmDeps) -> None:
     deal_id, product_id, _ = await _sold(databases, deps)
     async with databases.transaction(CRM) as s:
-        await s.execute(delete(m.StockItem).where(m.StockItem.product_id == product_id))  # an earlier test's
+        row = select(m.StockItem.id).where(m.StockItem.product_id == product_id)  # an earlier test's
+        await s.execute(delete(m.StockMovement).where(m.StockMovement.stock_item_id.in_(row)))
+        await s.execute(delete(m.StockItem).where(m.StockItem.product_id == product_id))
         order = await orders.mark_won(s, deps, deal_id, Actor.user(SARA))
     assert order.status == "in_production" and await _timeline(databases, deal_id) == []
 

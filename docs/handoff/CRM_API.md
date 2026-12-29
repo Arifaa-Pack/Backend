@@ -2090,12 +2090,13 @@ Take the change request (starts work; the SLA keeps running).
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
-| `buyer_note` | string or null | no |  |
+| `buyer_note` | string or null | no | What changed, for the buyer: "Updated: delivery in 5 working days". Left out keeps the note of a version that still waits; an empty one takes it away |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
 | `freight` | number or string or null | no |  |
@@ -2107,6 +2108,7 @@ Take the change request (starts work; the SLA keeps running).
 {
   "lines": [],
   "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "order_key": "<order_key>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -4207,7 +4209,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 
 #### `PATCH /v1/deals/{deal_id}/requirements/{requirement_id}`
 
-4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a quotation that still waits for approval follows the change (new figures, a fresh approval).
+4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line, including picking its exact catalogue item when the AI only knew the website product (422 `line_not_matched` on a quote lists the candidates). Only the fields sent change; the description, the use, the country, the city and the date sent as null are taken off the line (29 Dec). #368 (26 Dec): a quotation that still waits for approval follows the change (new figures, a fresh approval).
 
 **Who:** sales, manager, admin, md
 
@@ -4377,12 +4379,13 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
-| `buyer_note` | string or null | no |  |
+| `buyer_note` | string or null | no | What changed, for the buyer: "Updated: delivery in 5 working days". Left out keeps the note of a version that still waits; an empty one takes it away |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
 | `freight` | number or string or null | no |  |
@@ -4394,6 +4397,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 {
   "lines": [],
   "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "order_key": "<order_key>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -4507,12 +4511,13 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
-| `buyer_note` | string or null | no |  |
+| `buyer_note` | string or null | no | What changed, for the buyer: "Updated: delivery in 5 working days". Left out keeps the note of a version that still waits; an empty one takes it away |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
 | `freight` | number or string or null | no |  |
@@ -4524,6 +4529,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 {
   "lines": [],
   "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "order_key": "<order_key>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -4579,7 +4585,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 
 #### `GET /v1/deals/{deal_id}/quotes/form`
 
-28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, and who a waiting quotation waits for.
+28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, and who a waiting quotation waits for. 29 Dec: send `order_key` back with the form. `final=true`: what "Make final quote" would say, from the quotation the buyer has.
 
 **Who:** sales, manager, admin, md
 
@@ -4588,6 +4594,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 | Name | In | Type | Required | Notes |
 |---|---|---|---|---|
 | `deal_id` | path | string (uuid) | yes |  |
+| `final` | query | boolean | no | default `false` |
 
 **Response 200:** `QuoteFormOut`
 
@@ -4596,6 +4603,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 ```json
 {
   "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "order_key": "<order_key>",
   "version_no": 1,
   "status": "<status>",
   "waits_for": "<waits_for>",
@@ -4625,6 +4633,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "freight": "<freight>",
   "freight_description": "<freight_description>",
   "cover_note": "<cover_note>",
+  "buyer_note": "<buyer_note>",
   "delivery_warning": "<delivery_warning>",
   "delivery": "collect",
   "place": "<place>",
@@ -6855,6 +6864,7 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
 |---|---|---|---|
 | `lines` | list of `ManualLineIn` | yes | min items 1 |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no | Left out: the company's standard term (EXW) |
@@ -6878,6 +6888,7 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
     }
   ],
   "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "order_key": "<order_key>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -6988,6 +6999,7 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
 |---|---|---|---|
 | `lines` | list of `ManualLineIn` | yes | min items 1 |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no | Left out: the company's standard term (EXW) |
@@ -7011,6 +7023,7 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
     }
   ],
   "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "order_key": "<order_key>",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -11614,6 +11627,7 @@ D8: the salesperson prices a custom, printed or unpriced item by hand. 28 Dec (f
 |---|---|---|---|
 | `lines` | list of `ManualLineIn` | yes | min items 1 |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no | Left out: the company's standard term (EXW) |
@@ -12113,12 +12127,13 @@ CRM-owned fields only (D22): the CMS owns the description.
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
 | `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `order_key` | string or null | no | The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the order since (29 Dec) |
 | `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
 | `note` | string or null | no |  |
-| `buyer_note` | string or null | no |  |
+| `buyer_note` | string or null | no | What changed, for the buyer: "Updated: delivery in 5 working days". Left out keeps the note of a version that still waits; an empty one takes it away |
 | `cover_note` | string or null | no |  |
 | `currency` | string or null | no |  |
 | `freight` | number or string or null | no |  |
@@ -12151,6 +12166,7 @@ One product as the quotation forms start with it.
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `version_id` | string (uuid) or null | yes | Send it back as `base_version_id` |
+| `order_key` | string | yes | Send it back: the order this form shows (29 Dec) |
 | `version_no` | integer or null | no |  |
 | `status` | string or null | no |  |
 | `waits_for` | string or null | no | Who the waiting quotation it replaces waits for |
@@ -12164,6 +12180,7 @@ One product as the quotation forms start with it.
 | `freight` | string or null | no |  |
 | `freight_description` | string or null | no |  |
 | `cover_note` | string or null | no |  |
+| `buyer_note` | string or null | no | The note to the buyer on the version that waits for approval |
 | `delivery_warning` | string or null | no | The delivery time is the date the buyer asked for: verify it (#368) |
 | `delivery` | `collect` \| `deliver` or null | no |  |
 | `place` | string or null | no | The place the buyer named: "Murzuk, Qatar" |

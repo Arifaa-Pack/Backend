@@ -584,6 +584,10 @@ _DELIVERY_TIME: Final = "A date or a number of days (28 Dec), else 422 `delivery
 _SEEN: Final = (
     "The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec)"
 )
+_SEEN_ORDER: Final = (
+    "The `order_key` the form was opened with. 409 `old_version` when the buyer or a colleague changed the "
+    "order since (29 Dec)"
+)
 
 
 def _delivery_time(text: str | None) -> str | None:
@@ -604,6 +608,7 @@ class QuoteEditsIn(BaseModel):
 
     lines: list[LineEditIn] = []
     base_version_id: uuid.UUID | None = Field(default=None, description=_SEEN)
+    order_key: str | None = Field(default=None, max_length=64, description=_SEEN_ORDER)
     delivery_time_text: str | None = Field(default=None, max_length=300, description=_DELIVERY_TIME)
     delivery_place: str | None = Field(default=None, max_length=300)
     incoterm: Incoterm | None = None
@@ -613,7 +618,12 @@ class QuoteEditsIn(BaseModel):
         description="Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty",
     )
     note: str | None = Field(default=None, max_length=2000)
-    buyer_note: str | None = Field(default=None, max_length=500)  # e.g. "Updated: delivery in 5 working days"
+    buyer_note: str | None = Field(
+        default=None,
+        max_length=500,
+        description='What changed, for the buyer: "Updated: delivery in 5 working days". Left out keeps the '
+        "note of a version that still waits; an empty one takes it away",
+    )
     cover_note: str | None = Field(default=None, max_length=500)
     currency: str | None = Field(default=None, pattern="^[A-Za-z]{3}$")  # the buyer asked for e.g. USD
     # #322 (16 Dec): the freight as its own line of the quotation, in the quote currency (the salesperson
@@ -634,11 +644,12 @@ class QuoteEditsIn(BaseModel):
         return QuoteEdits(
             lines=tuple(LineEdit(e.line_no, e.unit_price, e.quantity) for e in self.lines),
             seen_version_id=self.base_version_id,
+            seen_order=self.order_key,
             delivery_time_text=_delivery_time(self.delivery_time_text),
             delivery_place=self.delivery_place,
             incoterm=self.incoterm,
             payment_terms_text=None,
-            buyer_note=(self.buyer_note or "").strip() or None,
+            buyer_note=self.buyer_note,
             cover_note=self.cover_note,
             note=self.note,
             answers=answers,
@@ -756,6 +767,7 @@ class ManualQuoteIn(BaseModel):
 
     lines: list[ManualLineIn] = Field(min_length=1)
     base_version_id: uuid.UUID | None = Field(default=None, description=_SEEN)
+    order_key: str | None = Field(default=None, max_length=64, description=_SEEN_ORDER)
     delivery_time_text: str | None = Field(default=None, max_length=300, description=_DELIVERY_TIME)
     delivery_place: str | None = Field(default=None, max_length=300)
     incoterm: Incoterm | None = Field(default=None, description="Left out: the company's standard term (EXW)")
@@ -771,6 +783,7 @@ class ManualQuoteIn(BaseModel):
     def terms(self) -> QuoteEdits:
         return QuoteEdits(
             seen_version_id=self.base_version_id,
+            seen_order=self.order_key,
             currency=self.currency,
             delivery_time_text=_delivery_time(self.delivery_time_text),
             delivery_place=self.delivery_place,
@@ -843,6 +856,7 @@ class QuoteFormOut(BaseModel):
     else, so the Incoterm and the freight have to be looked at."""
 
     version_id: uuid.UUID | None = Field(description="Send it back as `base_version_id`")
+    order_key: str = Field(description="Send it back: the order this form shows (29 Dec)")
     version_no: int | None = None
     status: str | None = None
     waits_for: str | None = Field(default=None, description="Who the waiting quotation it replaces waits for")
@@ -858,6 +872,9 @@ class QuoteFormOut(BaseModel):
     freight: Decimal | None = None
     freight_description: str | None = None
     cover_note: str | None = None
+    buyer_note: str | None = Field(
+        default=None, description="The note to the buyer on the version that waits for approval"
+    )
     delivery_warning: str | None = Field(
         default=None, description="The delivery time is the date the buyer asked for: verify it (#368)"
     )

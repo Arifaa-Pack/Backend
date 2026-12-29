@@ -52,6 +52,8 @@ from kx.crm.change_requests.cards import (
     line_of,
     open_card,
     open_rows,
+    takes_a_quote,
+    takes_an_answer,
     tell,
     title,
     what_asked,
@@ -68,7 +70,6 @@ _MAX_ANSWERS: Final = 5
 _LOOKED_AT: Final = 20
 _ISSUED: Final = ("approved", "sent")
 _WAITING: Final = ("draft", "pending_approval", "overdue", "correction_requested", "rejected")
-_QUOTED_FIELDS: Final = frozenset({"price", "unit_price", "discount", "quantity", "product", "delivery_date"})
 # the names the AI may use for the same thing, and what the CRM can fill from the quotation (§13.2)
 _ALIASES: Final = {"delivery": "delivery_time", "qty": "quantity", "city": "delivery_place"}
 
@@ -439,10 +440,12 @@ async def start(session: AsyncSession, deps: CrmDeps, cr_id: uuid.UUID, p: Princ
 
 def _ensure_quote_answers(cr: ChangeRequest) -> None:
     """#376: the buyer was told our team will answer the question. A new quotation that closed the card would
-    end its reminders with the buyer still waiting, so a question is answered or declined."""
-    if cr.type == "question":
+    end its reminders with the buyer still waiting, so a question is answered or declined. 29 Dec: the same
+    for payment terms and samples, which no quotation of v1 says."""
+    if not takes_a_quote(cr):
+        about = {"payment": "about payment", "samples": "about samples"}.get(cr.type, "the buyer's question")
         raise RuleViolation(
-            "this card is the buyer's question: answer it or decline it; a new quotation does not answer it",
+            f"this card is {about}: answer it or decline it; a new quotation does not answer it",
             reason="question_needs_answer",
         )
 
@@ -450,8 +453,7 @@ def _ensure_quote_answers(cr: ChangeRequest) -> None:
 def _ensure_answer_is_enough(cr: ChangeRequest) -> None:
     """27 Dec: "Answer" on a buyer's price or quantity request closed it, and the buyer waited for a quotation
     nobody was asked to make. Such a request ends with a new quotation or with a "no"."""
-    names = {str(r.get("field") or "") for r in open_rows(cr)}
-    if cr.type in ("quantity", "product") or names & _QUOTED_FIELDS:
+    if not takes_an_answer(cr):
         raise RuleViolation(
             "the buyer asks for another price, quantity, date or product, so they need a new quotation: use "
             "Revise quote, or Decline with the reason. To write to them meanwhile, use the chat on the deal "

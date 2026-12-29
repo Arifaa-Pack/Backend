@@ -84,6 +84,12 @@ class RequirementIn(BaseModel):
         fields = self.model_dump(exclude_unset=True, exclude={"units_per_carton"})
         return RequirementPatch.model_validate(fields)
 
+    @property
+    def emptied(self) -> frozenset[str]:
+        """The details sent as null: the colleague took them off the line."""
+        can = ("product_text", "application", "delivery_country", "delivery_city", "needed_by")
+        return frozenset(f for f in can if f in self.model_fields_set and getattr(self, f) is None)
+
 
 class DealFilters(BaseModel):
     """Query parameters of the §20.3 deals board."""
@@ -490,13 +496,15 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
     ) -> DealDetail:
         """4 Dec (CRUD; the owner's "no such product in the catalogue" at approval): staff correct a line,
         including picking its exact catalogue item when the AI only knew the website product (422
-        `line_not_matched` on a quote lists the candidates). Only the fields sent change. #368 (26 Dec): a
-        quotation that still waits for approval follows the change (new figures, a fresh approval)."""
+        `line_not_matched` on a quote lists the candidates). Only the fields sent change; the description,
+        the use, the country, the city and the date sent as null are taken off the line (29 Dec). #368 (26
+        Dec): a quotation that still waits for approval follows the change (new figures, a fresh
+        approval)."""
         deal = await deal_svc.get_deal(s, deal_id, lock=True)
         await access.check_edit(s, p, deal)
         patch = body.to_patch().model_copy(update={"requirement_id": requirement_id})
         before = await quotes.order_facts(s, deal.id)
-        await deal_svc.patch_requirement(s, deal, patch, Actor.user(p))
+        await deal_svc.patch_requirement(s, deal, patch, Actor.user(p), clear=body.emptied)
         await qualify.order_saved(s, deps, deal, before, Actor.user(p))
         if body.units_per_carton is not None:  # #284: the salesperson's carton plan, confirmed and recounted
             await deal_svc.plan_cartons(
@@ -556,13 +564,14 @@ def router(ctx: ApiContext) -> APIRouter:  # noqa: PLR0915 - one small handler p
         return await quotes.check_revision(s, deps, deal, base, body.to_edits())
 
     @r.get("/{deal_id}/quotes/form", response_model=QuoteFormOut)
-    async def quote_form(deal_id: uuid.UUID, s: Session, p: Staff) -> QuoteFormOut:
+    async def quote_form(deal_id: uuid.UUID, s: Session, p: Staff, final: bool = False) -> QuoteFormOut:
         """28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is
         discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the
-        price the buyer asked, and who a waiting quotation waits for."""
+        price the buyer asked, and who a waiting quotation waits for. 29 Dec: send `order_key` back with the
+        form. `final=true`: what "Make final quote" would say, from the quotation the buyer has."""
         deal = await deal_svc.get_deal(s, deal_id)
         await access.check_edit(s, p, deal)
-        return await quotes.form_for(s, deps, deal)
+        return await quotes.form_for(s, deps, deal, final=final)
 
     @r.post("/{deal_id}/ai", response_model=DealDetail)
     async def toggle_ai(deal_id: uuid.UUID, body: AiToggleIn, s: Session, p: Staff) -> DealDetail:

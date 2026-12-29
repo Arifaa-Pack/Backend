@@ -38,6 +38,7 @@ from kx.crm.change_requests.cards import (
     close,
     detail,
     line_of,
+    on_a_quote,
     open_card,
     open_rows,
     row_words,
@@ -454,14 +455,15 @@ async def in_version(
 
 
 def put_in(cr: ChangeRequest, version: QuoteVersion, *, only_the_order: bool = False) -> None:
-    """The open rows are answered by this version: all of them when the salesperson revised it from the card,
-    else those the order itself holds."""
-    cr.fields = [
-        {**r, "version_id": str(version.id)}
-        if r.get("state", "open") == "open" and (r.get("waits") == "buyer" or not only_the_order)
-        else r
-        for r in cr.fields
-    ]
+    """The open rows are answered by this version: all of them that a quotation can say when the salesperson
+    revised it from the card, else those the order itself holds."""
+
+    def answered(r: dict[str, Any]) -> bool:
+        if r.get("state", "open") != "open":
+            return False
+        return r.get("waits") == "buyer" or (not only_the_order and on_a_quote(r))
+
+    cr.fields = [{**r, "version_id": str(version.id)} if answered(r) else r for r in cr.fields]
     cr.resolved_version_id = version.id
 
 

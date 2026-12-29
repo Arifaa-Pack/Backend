@@ -21,6 +21,8 @@ CHECK_DATE: Final = (
 )
 # 28 Dec (fix.md 34): what the buyer changed, on the approval card and in the approver's alert
 BUYER_CHANGED: Final = "The buyer changed: "
+# 29 Dec: the salesperson's own words for the approver, on the card and in the alert
+NOTE: Final = "Note: "
 # D8: the approval card of a quotation built by hand (fix.md 44: how its box and alerts name it)
 BY_HAND: Final = "Priced by hand by the salesperson"
 
@@ -68,10 +70,10 @@ def says_when(text: str) -> bool:
 
 
 def to_look_at(approver_summary: str | None) -> list[str]:
-    """The lines of the approval card the approver's alert repeats: what the buyer changed, a delivery date to
-    verify."""
+    """The lines of the approval card the approver's alert repeats: the salesperson's note, what the buyer
+    changed, a delivery date to verify."""
     lines = (approver_summary or "").splitlines()
-    return [ln for ln in lines if ln.startswith(BUYER_CHANGED) or CHECK_DATE in ln]
+    return [ln for ln in lines if ln.startswith((NOTE, BUYER_CHANGED)) or CHECK_DATE in ln]
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,3 +104,4 @@ class QuoteEdits:
     freight_description: str | None = None
     # 28 Dec (fix.md 18): the version the form showed; an old copy is refused (None: not checked)
     seen_version_id: uuid.UUID | None = None
+    seen_order: str | None = None  # 29 Dec: and the order it showed (`quotes.order.form_key`)

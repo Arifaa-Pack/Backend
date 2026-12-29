@@ -45,6 +45,11 @@ FIELD_NAMES: Final[dict[str, str]] = {
 }
 
 
+# 29 Dec: a quotation of v1 says nothing about these. A revision linked to "30 days credit?" closed that
+# request when it went out, and the buyer heard nothing
+_NOT_ON_A_QUOTE: Final = frozenset({"question", "payment", "payment_terms", "samples", "sample"})
+
+
 def field_name(field: object) -> str:
     key = str(field or "").strip().lower()
     return FIELD_NAMES.get(key) or key.replace("_", " ") or "change"
@@ -53,6 +58,27 @@ def field_name(field: object) -> str:
 def open_rows(cr: ChangeRequest) -> list[dict[str, Any]]:
     """The rows of the card nobody has settled yet (a row from before 28 Dec has no state: open)."""
     return [r for r in cr.fields if r.get("state", "open") == "open"]
+
+
+def takes_a_quote(cr: ChangeRequest) -> bool:
+    """A new quotation can answer it; else it is answered or declined."""
+    if cr.type in ("question", "payment"):
+        return False
+    return cr.type != "samples" or any(on_a_quote(r) for r in open_rows(cr))
+
+
+def on_a_quote(row: dict[str, Any]) -> bool:
+    return str(row.get("field") or "").strip().lower() not in _NOT_ON_A_QUOTE
+
+
+# what only a new quotation can say (27 Dec: "Answer" closed such a request and nobody made one)
+QUOTED_FIELDS: Final = frozenset({"price", "unit_price", "discount", "quantity", "product", "delivery_date"})
+
+
+def takes_an_answer(cr: ChangeRequest) -> bool:
+    """A few words from our team settle it."""
+    names = {str(r.get("field") or "") for r in open_rows(cr)}
+    return cr.type not in ("quantity", "product") and not names & QUOTED_FIELDS
 
 
 def ask_words(ask: dict[str, Any] | None) -> str:

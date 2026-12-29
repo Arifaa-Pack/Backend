@@ -22,7 +22,7 @@ from kx.core.errors import DomainError
 from kx.crm._shared import access
 from kx.crm._shared.schemas import ChangeRequestOut, RequestAction, RevisionBrief
 from kx.crm.approvals import api as approvals
-from kx.crm.change_requests.cards import OPEN, title
+from kx.crm.change_requests.cards import OPEN, takes_a_quote, takes_an_answer, title
 from kx.crm.deals import api as deal_svc
 from kx.crm.models import Approval, ChangeRequest, Deal, Quote, QuoteVersion, User
 
@@ -139,8 +139,9 @@ def _actions(p: Principal, deal: Deal, cr: ChangeRequest, approval: Approval | N
     else:
         if approval is not None and _allowed(p, deal, approval):
             out.append("approve")
-        out.append("revise" if cr.quote_version_id is not None else "make_quotation")
-        if cr.type not in ("quantity", "product", "delivery"):
+        if takes_a_quote(cr):
+            out.append("revise" if cr.quote_version_id is not None else "make_quotation")
+        if cr.type != "delivery" and takes_an_answer(cr):
             out.append("answer")
     out.append("decline")
     if p.role is Role.SALES and cr.waits_for == "team" and cr.escalated_at is None:

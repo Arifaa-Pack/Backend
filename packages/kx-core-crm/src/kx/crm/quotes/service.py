@@ -34,6 +34,7 @@ from kx.crm._shared.quote_edits import (
     BY_HAND,
     CHECK_DATE,
     MANAGER_WHY,
+    NOTE,
     LineEdit,
     ManagerWhy,
     QuoteEdits,
@@ -97,6 +98,7 @@ from kx.crm.quotes.repeats import (
     WAITING,
     Content,
     ensure_newest,
+    ensure_same_order,
     newest_version,
     says_the_same,
     waiting_already,
@@ -1071,7 +1073,7 @@ async def by_hand(
     typed_in = "" if terms is None else (terms.currency or "").upper()
     currency = _quotable(typed_in) if typed_in else s.quote_currency(country, deal.currency)
     fx, fx_date = await fx_with_date(session, currency, now.date())
-    granted = await granted_on(session, deal.id, currency)
+    granted = await granted_on(session, deal.id, currency, today=local_today(now, s))
     drafts: list[DraftLine] = []
     why: list[ManagerWhy | None] = []
     for ln in lines:
@@ -1151,6 +1153,7 @@ async def manual_quote(
     )
     if same is not None:
         return same
+    await _ensure_same_order(session, deps, deal, newest, terms.seen_order)
     deal.currency = made.currency
     await retire_live(session, quote, now)
     has_versions = bool(await session.scalar(select(func.count()).where(QuoteVersion.quote_id == quote.id)))
@@ -1411,9 +1414,9 @@ async def set_cover_note(session: AsyncSession, deal_id: uuid.UUID, note: str, a
     """Store the AI's cover line on the version waiting for approval (the salesperson sees it there; the
     send grant hashes it with the rest of the message at approval). #246 (16 Dec): written once per version,
     from quote.submitted: a line already there (a redelivered event, a revised version that kept its base's
-    line, a staff edit) is never replaced."""
+    line, a staff edit) is never replaced; 29 Dec: nor one the salesperson emptied ("": our standard line)."""
     version = await latest_version(session, deal_id, ("pending_approval", "overdue"))
-    if version is None or not note.strip() or version.cover_note:
+    if version is None or not note.strip() or version.cover_note is not None:
         return
     version.cover_note = note.strip()[:500]
     await session.flush()
@@ -1436,6 +1439,7 @@ async def _revised_line(
     held: KeptPrice | None,
     buyers_change: bool,
     approved: bool,
+    ended: bool,
     granted: Sequence[Granted],
     currency: str,
     old_fx: Decimal,
@@ -1457,8 +1461,10 @@ async def _revised_line(
     qty = line.quantity if e.quantity is None else e.quantity
     if price <= 0 or qty <= 0:
         raise RuleViolation(f"line {line.line_no}: price and quantity must be positive")
-    if snap is not None and (rebased or qty != line.quantity) and line.product_id is not None:
-        # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12)
+    if snap is not None and (rebased or ended or qty != line.quantity) and line.product_id is not None:
+        # a new quantity may sit in another tier (or outside them: then it is priced by hand, D12). `ended`:
+        # the quotation has expired, so today's list counts (29 Dec: its old price went out below today's
+        # minimum, and nobody was asked)
         snap = await tier_snapshot(session, line.product_id, qty, line.pieces_per_unit, fx=fx, s=s, now=now)
     new_tier, price = _tier_price(old_snap, snap, price, edited=e.unit_price is not None)
     if buyers_change and qty != line.quantity and e.unit_price is None:
@@ -1585,6 +1591,7 @@ class _RevisedLines:
     recounted: dict[int, Decimal]  # the lines with another quantity, by the base version's line number
     repriced: bool
     why: tuple[ManagerWhy | None, ...]  # per line: why the manager approves its price first
+    first_see: tuple[ManagerWhy | None, ...]  # the same for every line, also one that did not change in place
 
 
 async def _revised_lines(
@@ -1607,8 +1614,12 @@ async def _revised_lines(
     recounted: dict[int, Decimal] = {}
     repriced = False
     why: list[ManagerWhy | None] = []
+    first_see: list[ManagerWhy | None] = []
     approved = await _price_approved(session, base)
-    granted = await granted_on(session, deal.id, currency)
+    ended = base.status == "expired" or (
+        base.valid_until is not None and base.valid_until < local_today(now, s)
+    )
+    granted = await granted_on(session, deal.id, currency, today=local_today(now, s))
     for n, (line, old_snap) in enumerate(products):
         draft, first = await _revised_line(
             session,
@@ -1618,6 +1629,7 @@ async def _revised_lines(
             held=_kept_for(plan.keep, n, line.product_id),
             buyers_change=plan.change is not None,
             approved=approved,
+            ended=ended,
             granted=granted,
             currency=currency,
             old_fx=base.fx_rate_to_aed,
@@ -1629,8 +1641,9 @@ async def _revised_lines(
         if draft.priced.quantity != line.quantity:
             recounted[line.line_no] = draft.priced.quantity
         repriced = repriced or draft.priced.unit_price != line.unit_price
+        first_see.append(first)
         why.append(first if plan.into is None or line.line_no in recounted else None)
-    return _RevisedLines(drafts, recounted, repriced, tuple(why))
+    return _RevisedLines(drafts, recounted, repriced, tuple(why), tuple(first_see))
 
 
 async def _price_approved(session: AsyncSession, version: QuoteVersion) -> bool:
@@ -1729,6 +1742,15 @@ async def revision(
     )
 
 
+async def _ensure_same_order(
+    session: AsyncSession, deps: CrmDeps, deal: Deal, newest: QuoteVersion | None, seen: str | None
+) -> None:
+    from kx.crm.quotes.order import form_key  # noqa: PLC0415 - import cycle: the order reads the prices here
+
+    if seen is not None:
+        ensure_same_order(await form_key(session, deps, deal, newest), seen)
+
+
 async def _from_form(session: AsyncSession, deps: CrmDeps, deal: Deal, edits: QuoteEdits) -> Revision | None:
     """The form's revision of the newest version. None: the version that waits says exactly this already. An
     old copy of the form is worked out from the version it showed first: sent twice, it is the one that waits;
@@ -1753,7 +1775,10 @@ async def _from_form(session: AsyncSession, deps: CrmDeps, deal: Deal, edits: Qu
         words={"change_summary": edits.buyer_note, "cover_note": edits.cover_note},
         note=edits.note,
     )
-    return None if waits is not None else new
+    if waits is not None:
+        return None
+    await _ensure_same_order(session, deps, deal, newest, edits.seen_order)
+    return new
 
 
 async def revise_quote(
@@ -1794,16 +1819,23 @@ async def revise_quote(
     if currency != base.currency:
         deal.currency = currency
     contact = await deal_svc.contact_of(session, deal)
-    cover_note = _said_or(edits.cover_note, base.cover_note)
-    await save_on_deal(session, deal, new.products, new.lines.recounted, actor)
+    # "" stays: the salesperson took the line away, so the AI writes no other one (29 Dec)
+    cover_note = base.cover_note if edits.cover_note is None else edits.cover_note.strip()
+    # 29 Dec: every quantity the form shows is the order now, also the one the quotation had before: 60 was
+    # said in the chat, 40 was agreed on the phone, and the enquiry stayed at 60
+    typed = {e.line_no: e.quantity for e in edits.lines if e.quantity is not None}
+    said = new.lines.recounted if plan.change is not None else {**typed, **new.lines.recounted}
+    await save_on_deal(session, deal, new.products, said, actor)
     if plan.into is None:
         await retire_live(session, quote, now)
     why = new.why
     if why is None and open_step is not None and open_step.kind == "special_price":
-        # not approved yet: the manager's step starts again, unless they have just given this price
-        why = None if plan.settled else _reason_of(open_step)
+        # not approved yet: the manager's step starts again. A price they have just given is the first line's
+        # (§12.2): another line that waits for them still does (29 Dec)
+        why = first_why(new.lines.first_see[1:]) if plan.settled else _reason_of(open_step)
     if plan.change is None:
-        summary = edits.note or edits.answers or "Revised by the salesperson"
+        note = " ".join((edits.note or "").split())
+        summary = f"{NOTE}{note}" if note else edits.answers or "Revised by the salesperson"
     elif new.lines.recounted or new.lines.repriced:
         total = quote_totals((d.priced.line_total for d in drafts), new.vat).total
         summary = await _list_summary(session, drafts, currency, total)
@@ -1842,7 +1874,8 @@ async def revise_quote(
         plan=plan,
     )
     if plan.into is None:  # in place, `tell_buyer_what_changed` words it again
-        version.change_summary = edits.buyer_note
+        held = base.change_summary if base.status in WAITING else None
+        version.change_summary = _said_or(edits.buyer_note, held)
         await change_requests.follow_version(session, deal, version, now)
     version.cover_note = cover_note
     await session.flush()
