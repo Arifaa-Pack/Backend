@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import ColumnElement, delete, or_, select
 
+from kx.crm._shared.buyer_channels import contact_hashes, proven_hashes
 from kx.crm.models import Contact, ContactTelegramChat
 
 if TYPE_CHECKING:
@@ -82,11 +83,15 @@ async def move_telegram_chats(session: AsyncSession, stub: Contact, existing: Co
 
 
 async def buyer_hashes(session: AsyncSession, contact: Contact) -> tuple[str, ...]:
-    """Every address hash of the buyer, all their Telegram phones included, so a stop for everything and an
-    erasure reach each of them; never an address they only repeat (`of_the_saved_buyer`)."""
+    """Every address hash of the buyer, all their Telegram phones included, and those of the records joined to
+    them as far as they are proven, so a stop for everything and an erasure reach each of them; never an
+    address they only repeat (`of_the_saved_buyer`)."""
     others = [row.chat_hash for row in await other_telegram_chats(session, contact)]
+    joined = select(Contact).where(Contact.same_as_id == contact.id, Contact.same_as_why == "joined")
+    for record_of_them in (await session.execute(joined)).scalars():
+        others += proven_hashes(record_of_them)
     not_theirs = await of_the_saved_buyer(session, contact)
-    return tuple(h for h in (*(contact.recipient_hashes or ()), *others) if h not in not_theirs)
+    return tuple(h for h in dict.fromkeys((*contact_hashes(contact), *others)) if h not in not_theirs)
 
 
 async def of_the_saved_buyer(session: AsyncSession, contact: Contact) -> frozenset[str]:
@@ -98,4 +103,4 @@ async def of_the_saved_buyer(session: AsyncSession, contact: Contact) -> frozens
     if saved is None:
         return frozenset()
     chats = [row.chat_hash for row in await other_telegram_chats(session, saved)]
-    return frozenset((*(saved.recipient_hashes or ()), *chats))
+    return frozenset((*contact_hashes(saved), *chats))

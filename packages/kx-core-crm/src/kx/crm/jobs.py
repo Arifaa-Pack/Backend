@@ -12,7 +12,6 @@ SKIP LOCKED, handlers are de-duplicated with kx.core.events.inbox_once in the sa
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -61,6 +60,7 @@ from kx.crm.deals import (
     summary,
     takeover,
     visitors,
+    whose_chat,
     winback,
 )
 from kx.crm.deals import service as deal_svc
@@ -221,7 +221,7 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
     if not m.sender_verified or m.junk:  # #145 (16 Dec): a junk email is shown and checked the same way
         await _unverified_message(session, deps, m)
         return
-    deal = await _deal_for_message(session, m, proven=True)
+    deal, writer = await _deal_for_message(session, m, proven=True)
     if deal is None:
         # D-3 (live test 18 Nov): the first message of a new buyer arrives while the agents are still creating
         # the deal (8 ms later in the test), so it was dropped. A fresh message is retried (6, 18, 42 s);
@@ -232,7 +232,7 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
         return
     # §8.1: a stop arrives as its own event (consent.opted_out.v1 -> on_opted_out); here only the timeline
     if m.channel == "whatsapp":  # §8.2: the buyer replied from that number -> Verified (+ profile name)
-        contact = await session.get(Contact, deal.primary_contact_id)
+        contact = writer or await session.get(Contact, deal.primary_contact_id)
         if contact is not None:
             await phone.apply_signal(session, contact, "reply", m.received_at, profile_name=m.profile_name)
     await record(
@@ -245,7 +245,7 @@ async def on_message_received(session: AsyncSession, deps: CrmDeps, event: Event
             "message_in",
             _summary(m),
             deal.id,
-            deal.primary_contact_id,
+            writer.id if writer is not None else deal.primary_contact_id,
             channel=m.channel,
             direction="in",
             ref_type="inbound_message",
@@ -317,14 +317,20 @@ async def on_opted_out(session: AsyncSession, deps: CrmDeps, event: Event) -> No
     p = parse_payload(event, OptedOut)
     if p.origin == "crm":
         return
-    contact = await session.get(Contact, p.contact_ref) if p.contact_ref else None
-    if contact is None and p.address_hashes:
-        contact = await deal_svc.contact_by_recipient_hash(session, p.address_hashes[0])
+    # 29 Dec: whose address it is, before whom our last message there was for: a website visitor may have
+    # typed a saved buyer's number, and her stop was then written on his record
+    contact = (
+        await deal_svc.contact_by_recipient_hash(session, p.address_hashes[0]) if p.address_hashes else None
+    )
+    if contact is None and p.contact_ref:
+        contact = await session.get(Contact, p.contact_ref)
     if contact is None:
         log.info("crm.opted_out.unknown_contact", log_ref=str(p.log_ref))
         return
     deal = await session.get(Deal, p.deal_ref) if p.deal_ref else None
-    deal = deal or await _latest_deal(session, contact.id)
+    if deal is None or deal.primary_contact_id != contact.id:
+        # somebody known only from a website chat stops their own address, never the buyer's enquiry
+        deal = await _latest_deal(session, contact) if visitors.guest_visit(contact) is None else None
     await consent.apply_opt_out(
         session,
         deps,
@@ -474,14 +480,18 @@ async def on_summary_updated(session: AsyncSession, deps: CrmDeps, event: Event)
         await record(session, Actor.system("ai_summary"), "deal.ai_summary_updated", "deal", p.deal_ref)
 
 
-async def _latest_deal(session: AsyncSession, contact_id: uuid.UUID) -> Deal | None:
-    stmt = (
-        select(Deal)
-        .where(Deal.primary_contact_id == contact_id)
-        .order_by(Deal.stage.in_([s.value for s in OPEN_STAGES]).desc(), Deal.created_at.desc())
-        .limit(1)
+async def _latest_deal(session: AsyncSession, contact: Contact) -> Deal | None:
+    """The enquiry a buyer's message goes on with when its chat names none: the newest open one, one with a
+    product first, as the AI takes it (`deals.service.resolve_deal`)."""
+    visit = visitors.guest_visit(contact)
+    whose = Deal.primary_contact_id == contact.id if visit is None else visitors.reachable(visit)
+    order = (
+        Deal.deleted_at.is_(None).desc(),
+        Deal.stage.in_([s.value for s in OPEN_STAGES]).desc(),
+        deal_svc.has_product().desc(),
+        Deal.created_at.desc(),
     )
-    return (await session.execute(stmt)).scalar_one_or_none()
+    return (await session.execute(select(Deal).where(whose).order_by(*order).limit(1))).scalar_one_or_none()
 
 
 async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageReceived) -> None:
@@ -493,7 +503,7 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
     `final_quote_needed` task (a person checks it and makes the final quote; nothing changes on its own)."""
     junk = m.junk and m.sender_verified  # #145: from the Junk folder (a forged one says so first)
     # by the address only: to show it, never to act on it
-    claimed = await _deal_for_message(session, m, proven=False)
+    claimed, _ = await _deal_for_message(session, m, proven=False)
     manager = await staff.manager_user(session)
     owner = await staff.owner_of(session, claimed) if claimed is not None else None
     notify = tuple({u.id: staff.staff_contact(u) for u in (owner, manager) if u is not None}.values())
@@ -550,22 +560,29 @@ async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageRe
         )
 
 
-async def _deal_for_message(session: AsyncSession, m: MessageReceived, *, proven: bool) -> Deal | None:
-    """The deal a message belongs to. `proven`: the sender passed the checks, so the address is theirs: a
-    website visitor who had typed it is this buyer after all (the quotation went to it, and this may be the
-    answer)."""
+async def _deal_for_message(
+    session: AsyncSession, m: MessageReceived, *, proven: bool
+) -> tuple[Deal | None, Contact | None]:
+    """The deal a message belongs to, and the record of whoever wrote it (`deals.whose_chat`). `proven`: the
+    sender passed the checks, so the address is theirs: a website visitor who had typed it is this buyer after
+    all (the quotation went to it, and this may be the answer). Not when they ask us to stop."""
+    actor, joins = Actor.system("inbound"), proven and not m.opted_out
     if m.channel == "telegram":
         await telegram_chats.telegram_wrote(session, m.from_address_hash)
-    if m.deal_ref is not None and (deal := await session.get(Deal, m.deal_ref)) is not None:
-        return deal
-    contact_id = m.contact_ref
-    if contact_id is None and (c := await deal_svc.contact_by_recipient_hash(session, m.from_address_hash)):
-        contact_id = c.id
-        if proven:
-            await visitors.join_who_wrote(session, c, m.from_address_hash, Actor.system("inbound"))
-    if contact_id is None:
-        return None
-    return await _latest_deal(session, contact_id)
+    writer = await deal_svc.contact_by_recipient_hash(session, m.from_address_hash)
+    on_thread = await session.get(Deal, m.deal_ref) if m.deal_ref is not None else None
+    if on_thread is not None and (
+        not proven
+        or await whose_chat.goes_on(session, on_thread, writer, m.from_address_hash, actor, proves=joins)
+    ):
+        return on_thread, writer
+    if writer is None and m.contact_ref is not None:
+        writer = await session.get(Contact, m.contact_ref)
+    if writer is None:
+        return None, None
+    if joins and visitors.guest_visit(writer) is None:
+        await visitors.join_who_wrote(session, writer, m.from_address_hash, actor)
+    return await _latest_deal(session, writer) or on_thread, writer
 
 
 @once("crm.staff_telegram_linked")

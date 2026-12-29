@@ -26,6 +26,7 @@ from kx.automation._shared.settings import TelegramSettings
 from kx.automation.inbound.service import record_telegram
 from kx.automation.models import Thread
 from kx.automation.telegram.channel import parse_update
+from kx.core.identity import recipient_hash
 from kx.core.settings import LogicalDb
 from kx.crm import BuyerReach
 
@@ -48,8 +49,11 @@ class Buyer:
     language: str = "en"
     ref: uuid.UUID = field(default_factory=uuid.uuid4)
 
+    others: tuple[Any, ...] = ()  # their other addresses: a second Telegram phone, say
+
     async def buyer_reach(self, deal_id: uuid.UUID) -> BuyerReach:
-        return BuyerReach(self.ref, "D-2026-00003", self.language, self.addresses, self.stopped)
+        theirs = frozenset(recipient_hash(channel, a) for channel, a in (*self.addresses, *self.others))
+        return BuyerReach(self.ref, "D-2026-00003", self.language, self.addresses, self.stopped, theirs)
 
 
 def book(databases: Any, buyer: Buyer) -> ThreadAddressBook:
@@ -134,7 +138,7 @@ async def test_a_telegram_chat_resolves_to_its_reply_address(databases: Any) -> 
         await record_telegram(s, message, BOT)
         thread_id = (await s.execute(select(Thread.id).where(Thread.external_key == chat))).scalar_one()
         await s.execute(update(Thread).where(Thread.id == thread_id).values(deal_ref=deal))
-    addresses = book(databases, Buyer())
+    addresses = book(databases, Buyer(others=(("telegram", chat),)))  # another of their phones (#365)
     for found in (await addresses.for_thread(thread_id), await addresses.for_deal(deal)):
         assert where(found) == ("telegram", chat)
 
@@ -160,6 +164,15 @@ async def test_the_chat_they_wrote_in_on_this_deal_comes_first(databases: Any) -
     found = await book(databases, Buyer((("email", email), ("telegram", theirs)))).for_deal(deal)
     assert where(found) == ("telegram", theirs)
     assert found is not None and found.subject is None
+
+
+async def test_a_chat_on_this_deal_at_somebody_elses_address_is_not_the_buyers(databases: Any) -> None:
+    """29 Dec: a visitor had typed a saved buyer's number, or two buyers were separated again: her chat still
+    names this enquiry, and our team's answer to him would have gone to her."""
+    deal, hers, his = uuid.uuid4(), chat_id(), mail()
+    await chat(databases, "telegram", hers, deal=deal, hours_ago=1)
+    assert where(await book(databases, Buyer((("email", his),))).for_deal(deal)) == ("email", his)
+    assert await book(databases, Buyer()).for_deal(deal) is None
 
 
 async def test_an_older_enquiry_of_the_same_chat_is_answered_there(databases: Any) -> None:

@@ -26,9 +26,9 @@ from kx.core.event_payloads import RequirementSummary
 from kx.core.identity import phone_kind, sha256_hex
 from kx.crm._shared.buyer_channels import WrittenChannel, address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm._shared.stops import stopped_channels
 from kx.crm.company import api as company_svc
 from kx.crm.contacts import api as phone
-from kx.crm.deals import reach
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Company, Contact, Deal, DealRequirement, Product
@@ -120,7 +120,7 @@ async def send_requirement_summary(
     no address is left: the salesperson is told, unless the buyer reads the order in our Telegram chat or
     still has to open its link."""
     contact = await deal_svc.contact_of(session, deal)
-    stopped = await reach.stopped_channels(session, contact.id)
+    stopped = await stopped_channels(session, contact.id)
     routes = _ROUTES.get(contact.preferred_channel, _NO_CHOICE)
     open_ = ((c, _address(contact, c)) for c in routes if c not in stopped and c != not_on)
     channel, address = next(((c, a) for c, a in open_ if a), (None, None))

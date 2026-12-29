@@ -63,7 +63,8 @@ class Contact(SoftDeleted, Base):
     # crm_0028). It comes only from a message the buyer sent the bot, never from what anyone typed.
     telegram_chat_id: Mapped[str | None] = mapped_column(Text)
     source: Mapped[str] = mapped_column(Text)
-    # 28 Dec: the website visit whose own record this is; it never moves to another buyer (crm_0053)
+    # 28 Dec: the website visit whose own record this is (crm_0053). When another record joins this one, the
+    # visit goes on with a record of its own (29 Dec: `deals.visitors.join`)
     visitor_ref: Mapped[uuid.UUID | None] = mapped_column()
     # 28 Dec (kx.crm.deals.visitors): the saved buyer this visitor may be ("typed": they typed that buyer's
     # phone or email; "asked": the link was opened from that buyer's Telegram account) or is ("joined")
@@ -71,7 +72,10 @@ class Contact(SoftDeleted, Base):
     same_as_why: Mapped[str | None] = mapped_column(Text)
     # #179 (16 Dec): when the buyer last confirmed their details (the double tick); empty again once a
     # confirmed detail changes. `contact_check`: short hashes of the details the check last showed and the
-    # buyer confirmed ({"shown": {...}, "confirmed": {...}}), never the values (crm_0034)
+    # buyer confirmed ({"shown": {...}, "confirmed": {...}}), never the values (crm_0034); the times a detail
+    # was typed, asked or a channel chosen; `refused`: hashes of what they had typed on the website and said
+    # is wrong. On a record joined to a buyer: `theirs`, the address hashes that are the buyer's, and `given`,
+    # what the join filled on the buyer's record (29 Dec, `deals.visitors`)
     confirmed_at: Mapped[datetime | None] = mapped_column(TZ)
     contact_check: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict)
     # #303 (16 Dec): a confirmed deletion request: erased for good then (empty again when restored), and when

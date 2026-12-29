@@ -616,7 +616,7 @@ All questions are answered. The build started on 28 Dec, about 22:10.
 | 7 | Small things 20, 21, 22, 40, 41 and 43 | Yes |
 | 8 | 091 and Sophina in the local data | Separate them after the fix. Sophina gets `developer@ptexports.com` back, and it is removed from Hamu |
 | 9 | SRS | Only the lines that change, marked *(updated 28 Dec)* |
-| 10 | Commits | Yes, on this PC only. No push |
+| 10 | Commits | Yes, on this PC only, while the work goes on. **New, 29 Dec, 22:55: once every task is finished, commit and push to the `Debug_Logs` branch.** Not before |
 | 11 | When the full summary is shown | Before the first quotation (without a price) and before the final one |
 | 12 | The buyer does not answer the first summary | **The quotation goes to the salesperson at once**, marked "not confirmed by the buyer". The AI asks the buyer more than once, but not again and again |
 | 13 | A new price after a change | Shown at once when it comes from the price list, or was already offered or approved. After the yes it goes straight to the final quotation |

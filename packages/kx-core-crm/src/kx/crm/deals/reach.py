@@ -12,13 +12,14 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import BuyerAddress
 from kx.crm._shared.buyer_channels import WrittenChannel, address_on, addresses
+from kx.crm._shared.stops import stopped_channels, stops
+from kx.crm._shared.telegram_chats import buyer_hashes
 from kx.crm.deals.service import contact_of
-from kx.crm.models import Consent, Contact, Deal
+from kx.crm.models import Contact, Deal
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,23 +32,9 @@ class BuyerReach:
     language: str | None
     addresses: tuple[tuple[WrittenChannel, str], ...]  # the one to try first at the front
     stopped: Mapping[str, datetime]  # the channels the buyer stopped, and since when
-
-
-async def stops(session: AsyncSession, contact_id: uuid.UUID) -> dict[str, datetime]:
-    """The channels whose latest consent record is a stop, with the time it was said."""
-    rows = (
-        await session.execute(
-            select(Consent.channel, Consent.status, Consent.at)
-            .where(Consent.contact_id == contact_id)
-            .order_by(Consent.at, Consent.id)
-        )
-    ).all()
-    latest = {channel: (status, at) for channel, status, at in rows}  # the newest of each channel wins
-    return {channel: at for channel, (status, at) in latest.items() if status == "revoked"}
-
-
-async def stopped_channels(session: AsyncSession, contact_id: uuid.UUID) -> set[str]:
-    return set(await stops(session, contact_id))
+    # 29 Dec: `recipient_hash` of every address whose writer is this buyer (their other Telegram phones too):
+    # a chat on this enquiry that is at none of them is somebody else's, whatever its last message was about
+    theirs: frozenset[str] = frozenset()
 
 
 async def reach(session: AsyncSession, contact: Contact) -> WrittenChannel | None:
@@ -72,4 +59,5 @@ async def buyer_reach(session: AsyncSession, deal: Deal) -> BuyerReach:
         language=contact.language,
         addresses=tuple(addresses(contact)),
         stopped=await stops(session, contact.id),
+        theirs=frozenset(await buyer_hashes(session, contact)),
     )

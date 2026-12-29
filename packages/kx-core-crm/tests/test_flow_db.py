@@ -827,6 +827,8 @@ async def test_retention_anonymises_lost_leads(databases: Databases, seed: Seed,
             s, deal, DealStage.LOST, Actor.user(MGR), now=deps.now(), lost_reason="no_response_postponed"
         )
         contact_id = deal.primary_contact_id
+        # the deletion requests of other tests in this database would fall due in these 400 days
+        await s.execute(update(m.Contact).values(erase_after=None))
     future = replace(deps, clock=lambda: datetime.now(UTC) + timedelta(days=400))
     # #73 (1 Dec): nothing is deleted or anonymised for now: the §22 rules are off (0 = never)
     assert await run_retention(CrmRuntime(databases, future, publish=_noop)) == {

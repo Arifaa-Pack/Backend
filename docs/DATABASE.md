@@ -199,3 +199,15 @@ plan", OPEN_QUESTIONS part 3; a row says when it is built).** Built on 15 Dec: `
 | `products.website_warned_at` | crm | when the staff were told that a priced item is not on the website; empty again once it is (#381) | crm_0051 |
 | `threads.deal_ref` of staff chats cleared | automation | a notice to our own staff leaves no deal on their chat (#382); the update only takes the deal off threads that got a staff notice | automation_0012 |
 
+**Added 28–29 Dec (`fix.md`; decisions in its section "Your decisions"):**
+
+| Change | Database | What | Revision |
+| --- | --- | --- | --- |
+| `contacts.same_as_id`, `same_as_why` | crm | the saved buyer a website visitor may be or is: `typed` (they typed that buyer's phone or email: it proves nothing), `asked` (their link was opened from that buyer's Telegram account, the question is open), `joined` (it is that buyer). A phone or email is unique among the records that are not `typed` or `joined` | crm_0053 |
+| `deal_visits` | crm | the enquiries a website visit may see beside those of its own record; `own_link`: the visit came from the link in our own message. Erased with the buyer; grows by one row per enquiry of a joined visit | crm_0053 |
+| `contacts.contact_check` | crm | also the times a detail was typed or asked and a channel chosen, `refused` (typed on the website, the buyer said it is wrong) and, on a joined record, `theirs` (the address hashes that are proven to be the buyer's) and `given` (what the join filled on the buyer's record, so "Not the same buyer" can take it back). Emptied with the buyer | no new column |
+| `change_requests`: type `price`, status `withdrawn`, `waits_for`, `waits_since`, `ask`, `chat_before`, `ai_answer`, `asked_again`, `asked_again_at` | crm | one record for everything the buyer asks, and who acts next (`team`, `buyer`, `approval`); a price below the minimum is a request of the manager's, no task any more | crm_0054 |
+| `deals.order_check` (json) | crm | the order summary the buyer was shown last, how often it was asked and their yes. `deals.pending_change` and `deals.terms_read_back_version_id` are not read any more (dropped one release later) | crm_0054 |
+| `deal_requirements.product_changed_at`, `negotiation_rounds.offered_quantity` and `product_id`, `quote_versions.buyer_confirmed_at`, `notifications.request_id` | crm | when the buyer took another product; the quantity and product an offer was made for; the buyer's yes behind a version; the request a notification opens | crm_0054 |
+| `approvals.reason` | crm | why the manager approves first: `below_minimum` or `no_catalogue_price` | crm_0055 |
+

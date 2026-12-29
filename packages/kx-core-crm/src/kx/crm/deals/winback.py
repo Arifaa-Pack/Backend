@@ -35,8 +35,9 @@ from kx.core.price_guard import check_prices
 from kx.crm._shared import access, staff
 from kx.crm._shared.buyer_channels import WRITTEN_CHANNELS, WrittenChannel, address_on
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
+from kx.crm._shared.stops import stopped_channels
 from kx.crm.company import api as company_svc
-from kx.crm.deals.reach import reach, stopped_channels
+from kx.crm.deals.reach import reach
 from kx.crm.deals.service import contact_of, has_product
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Contact, Deal, Task, User

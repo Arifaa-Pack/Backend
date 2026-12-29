@@ -408,7 +408,7 @@ async def test_a_visitor_who_typed_their_address_deletes_only_what_is_their_own(
 
 async def test_what_was_said_as_a_visitor_was_said_by_the_buyer(databases: Databases, deps: CrmDeps) -> None:
     """fix.md 30: the AI's memory of the chat stays theirs once the visitor turned out to be a saved buyer; the
-    website chat itself is told nothing about other records."""
+    website chat itself is told nothing about other records than its own."""
     gw, chat = CrmGatewayImpl(databases, deps), _chat()
     theirs, _ = await _saved(gw, chat)
     visit, web = await _visit(gw, product="Paper cups")
@@ -417,4 +417,5 @@ async def test_what_was_said_as_a_visitor_was_said_by_the_buyer(databases: Datab
     assert await gw.answer_known(web, "yes", AI)
     buyer = (await gw.deal_context(web)).contact
     assert buyer.contact_id == (await _buyer(databases, theirs)).id and before in buyer.records
-    assert (await gw.for_visit(visit).deal_context(web)).contact.records == ()
+    # it keeps its own memory, and only that
+    assert (await gw.for_visit(visit).deal_context(web)).contact.records == (before,)

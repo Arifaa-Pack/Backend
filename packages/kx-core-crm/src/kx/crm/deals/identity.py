@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import uuid
 from collections.abc import Collection, Mapping
 from datetime import UTC, datetime, timedelta
@@ -28,7 +27,7 @@ from sqlalchemy.orm import aliased
 from kx.core.causes import FIXES
 from kx.core.errors import Conflict
 from kx.core.logging import get_logger
-from kx.crm._shared.contact_details import normalised
+from kx.crm._shared.contact_details import detail_hash, normalised
 from kx.crm._shared.journal import Actor, Timeline, record
 from kx.crm._shared.schemas import SavedBuyerRef
 from kx.crm._shared.telegram_chats import give_up_chat, telegram_of
@@ -51,22 +50,17 @@ _COLUMN: Final[dict[str, str]] = {
     "email": "email",
     "telegram": "telegram_chat_id",
 }
-_HASH_CHARS: Final = 16
 
 
 # ---------------------------------------------------------------- the contact check (#179)
-def detail_hash(kind: str, value: str) -> str:
-    """A short hash of one detail as shown (spaces and case folded): the check remembers what it showed and
-    what the buyer confirmed without a second copy of the value."""
-    folded = " ".join(value.split()).casefold()
-    return hashlib.sha256(f"{kind}:{folded}".encode()).hexdigest()[:_HASH_CHARS]
-
-
-def _details(contact: Contact, country: str | None) -> dict[str, str]:
+def _details(contact: Contact, country: str | None, typed: Mapping[str, str] | None = None) -> dict[str, str]:
+    """`typed`: a phone or email they gave on the website that is not on their record yet
+    (`visitors.offered`)."""
+    offered = typed or {}
     values = {
         "name": contact.full_name,
-        "email": contact.email,
-        "phone": contact.phone_e164 or contact.whatsapp_e164,
+        "email": contact.email or offered.get("email"),
+        "phone": contact.phone_e164 or contact.whatsapp_e164 or offered.get("phone"),
         "country": country,
     }
     return {kind: value.strip() for kind, value in values.items() if value and value.strip()}
@@ -132,20 +126,13 @@ async def email_trusted(session: AsyncSession, contact: Contact) -> bool:
     _, done = _state(contact)
     if contact.confirmed_at is not None and done.get("email") == detail_hash("email", contact.email):
         return True
-    if contact.source == "email":
-        return True
-    wrote = exists().where(
-        TimelineEvent.contact_id == contact.id,
-        TimelineEvent.kind == "message_in",
-        TimelineEvent.channel == "email",
-    )
-    return bool(await session.scalar(select(wrote)))
+    return await visitors.wrote_by_email(session, contact)
 
 
-def ask_email_again(contact: Contact) -> bool:
+async def ask_email_again(session: AsyncSession, contact: Contact) -> bool:
     """#406 (27 Dec): the buyer wants the quotation by email and never confirmed the address: the check may
     show it once more. False when there is none."""
-    if not contact.email:
+    if not contact.email and "email" not in await visitors.offered(session, contact):
         return False
     shown, done = _state(contact)
     shown.pop("email", None)
@@ -159,12 +146,19 @@ def identified(contact: Contact) -> bool:
     return bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email or contact.telegram_chat_id)
 
 
-def to_check(contact: Contact, country: str | None, *, email_wanted: bool = False) -> dict[str, str]:
+def to_check(
+    contact: Contact,
+    country: str | None,
+    *,
+    email_wanted: bool = False,
+    typed: Mapping[str, str] | None = None,
+) -> dict[str, str]:
     """The details to show now: nothing until we know the name, a phone or an email, and the country (#179);
     then each detail not confirmed yet and not already shown with this value (never twice; after a
     correction only the changed detail). `email_wanted` (#148): the buyer asked for the quotation by email,
-    which goes only to a confirmed address, so the check does not wait for the name and the country."""
-    details = _details(contact, country)
+    which goes only to a confirmed address, so the check does not wait for the name and the country.
+    `typed`: see `_details`."""
+    details = _details(contact, country, typed)
     complete = {"name", "country"} <= details.keys() and {"email", "phone"} & details.keys()
     if not complete and not (email_wanted and "email" in details):
         return {}
@@ -195,7 +189,9 @@ async def contact_check(session: AsyncSession, deal: Deal, contact: Contact, act
     """#179: the details to show the buyer in this reply, in the order name, email, phone, country (empty:
     nothing to check now). They count as shown from here, so the same details are never shown twice. `contact`
     is the record the chat may read: on a website chat what was typed there, never a saved buyer's own."""
-    show = to_check(contact, await deal_country(session, deal.id), email_wanted=deal.quote_also_email)
+    typed = await visitors.offered(session, contact)
+    by_email = deal.quote_also_email or ("email" in typed and contact.preferred_channel == "email")
+    show = to_check(contact, await deal_country(session, deal.id), email_wanted=by_email, typed=typed)
     if not show:
         return {}
     shown, done = _state(contact)
@@ -218,13 +214,23 @@ async def confirm_contact(
     now: datetime,
 ) -> bool:
     """The buyer answered the check: every detail shown is confirmed except those they said are wrong (a
-    correction is saved like any detail and shown again on its own). True once the buyer has the ✓✓."""
+    correction is saved like any detail and shown again on its own). A phone or email they had given on the
+    website goes on their record with their yes, and is not offered again after a no (29 Dec). True once the
+    buyer has the ✓✓."""
+    typed = await visitors.offered(session, contact)
     shown, done = _state(contact)
     agreed = {kind: h for kind, h in shown.items() if kind not in wrong and done.get(kind) != h}
     if not agreed and not wrong:
         return is_confirmed(contact)
     done.update(agreed)
     _keep(contact, shown, done)
+    now_theirs = [kind for kind, value in typed.items() if agreed.get(kind) == detail_hash(kind, value)]
+    for kind in now_theirs:
+        _put_on(contact, kind, typed[kind])
+    if refused := [detail_hash(kind, value) for kind, value in typed.items() if kind in wrong]:
+        check = contact.contact_check or {}
+        said_no = sorted({*(check.get(visitors.REFUSED) or ()), *refused})
+        contact.contact_check = {**check, visitors.REFUSED: said_no}
     if wrong:
         _stamp(contact, "asked", wrong, datetime.now(UTC))  # the right one may still be on its way
     own = _details(contact, None)
@@ -237,6 +243,8 @@ async def confirm_contact(
         if ticked and not wrong
         else f"The buyer confirmed their {', '.join(sorted(agreed)) or 'details'}{said_wrong}"
     )
+    if now_theirs:
+        summary += f". The {' and '.join(sorted(now_theirs))} they gave on the website is on their record now"
     await record(
         session,
         actor,

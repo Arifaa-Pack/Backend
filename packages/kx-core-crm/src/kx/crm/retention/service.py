@@ -31,11 +31,11 @@ from sqlalchemy.orm import aliased
 from kx.core import events as ev
 from kx.core.contracts import DealStage
 from kx.core.event_payloads import ContactAnonymised, StaffNotice
-from kx.core.identity import Channel, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.retention import PruneRule
 from kx.core.settings import RetentionSettings
 from kx.crm._shared import staff
+from kx.crm._shared.buyer_channels import contact_hashes
 from kx.crm._shared.journal import Actor, Emit, record
 from kx.crm._shared.settings import BusinessSettings
 from kx.crm._shared.telegram_chats import buyer_hashes, of_the_saved_buyer
@@ -49,6 +49,7 @@ from kx.crm.models import (
     ContactExpiredDetail,
     ContactTelegramChat,
     Deal,
+    DealVisit,
     Payment,
     Quote,
     QuoteVersion,
@@ -106,24 +107,12 @@ IDENTIFYING: Final = (
 )
 
 
-def contact_hashes(c: Contact) -> tuple[str, ...]:
-    """The recipient hash of every address the CRM holds for the person: automation and the agents purge
-    their copies by these, and keep them as the stop (the raw address never leaves the CRM)."""
-    pairs: tuple[tuple[Channel, str | None], ...] = (
-        ("phone", c.phone_e164),
-        ("whatsapp", c.whatsapp_e164),
-        ("email", c.email),
-        ("telegram", c.telegram_chat_id),
-    )
-    return tuple(sorted({recipient_hash(ch, addr) for ch, addr in pairs if addr}))
-
-
 async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str, now: datetime) -> None:
-    """The buyer's personal data goes, with that of the website visits shown under them (28 Dec: they repeat
-    the buyer's phone or email)."""
-    for visit in await deal_svc.shown_with(session, contact):
-        if deal_svc.buyer_id_of(visit) == contact.id:
-            await anonymise_contact(session, visit, reason, now)
+    """The buyer's personal data goes, with that of their website visits (28 Dec: they repeat the buyer's
+    phone or email). Another buyer who once typed that phone or email only lets go of it."""
+    for visit in await deal_svc.goes_with(session, contact):
+        await anonymise_contact(session, visit, reason, now)
+    await deal_svc.let_go_of(session, contact)
     # #365: all phones; never the saved buyer's address that a visitor only typed (28 Dec)
     theirs = {*contact_hashes(contact), *await buyer_hashes(session, contact)}
     hashes = tuple(sorted(theirs - await of_the_saved_buyer(session, contact)))
@@ -131,6 +120,9 @@ async def anonymise_contact(session: AsyncSession, contact: Contact, reason: str
     for attr in IDENTIFYING:
         setattr(contact, attr, None)
     contact.anonymised_at = now
+    # which website visit saw which enquiry (28 Dec) goes with the visit's own id
+    theirs_deals = select(Deal.id).where(Deal.primary_contact_id == contact.id)
+    await session.execute(delete(DealVisit).where(DealVisit.deal_id.in_(theirs_deals)))
     contact.confirmed_at, contact.contact_check = None, {}  # #179: the check's hashes of the details
     # #216 / #297: the buyer's expired phones, emails and Telegram ids (the notes may name the buyer)
     await session.execute(

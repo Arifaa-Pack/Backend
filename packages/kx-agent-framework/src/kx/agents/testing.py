@@ -33,6 +33,7 @@ from kx.core.contracts import (
     ChangeType,
     Channel,
     ChannelLink,
+    ChatDeal,
     CheckKind,
     ContactCheckView,
     ContactOutcome,
@@ -402,6 +403,8 @@ class FakeCrmGateway:
         self.link_outcome: LinkOutcome = "linked"  # 19 Dec: what link_whatsapp and link_telegram answer
         self.ask_known = False  # 28 Dec: the Telegram account belongs to a saved buyer: the bot asks
         self.visits: list[uuid.UUID] = []  # 28 Dec: the website chats the AI asked the CRM for
+        self.chats: list[tuple[str, str, uuid.UUID | None]] = []  # 29 Dec: whose message it is was asked
+        self.chat_visit: uuid.UUID | None = None  # the writer is known only from this website visit
         self.unproven = False  # 28 Dec: this website chat need not be the buyer's: no stop, no deletion
         self.email_copy: QuoteEmailCopy = "on_approval"  # #148: what quote_by_email_too answers
         self.enquiries = BuyerEnquiries()  # #365: the list a Telegram link shows
@@ -434,6 +437,15 @@ class FakeCrmGateway:
         if current is not None and current in self.others:  # the conversation stays on the deal it moved to
             return current
         return self.deal.deal_id
+
+    async def deal_of_chat(
+        self, channel: Channel, address: str, *, on_thread: uuid.UUID | None, current: uuid.UUID | None = None
+    ) -> ChatDeal:
+        """The enquiry the thread names, else the buyer's; `chat_visit`: only typed in a website chat."""
+        self.chats.append((channel, address, on_thread))
+        deal_id = on_thread or await self.resolve_deal(channel, address, None, current)
+        contact = (await self.deal_context(deal_id)).contact.contact_id
+        return ChatDeal(deal_id=deal_id, contact_id=contact, visit=self.chat_visit)
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:
         return self.others.get(deal_id, self.deal)

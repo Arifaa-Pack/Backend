@@ -10,10 +10,11 @@ the closed list of amounts the AI may say (issued quote lines + totals + issued 
 from __future__ import annotations
 
 import uuid
+from collections.abc import Collection
 from contextlib import AbstractAsyncContextManager
 from datetime import datetime
 from decimal import Decimal
-from typing import Final, Literal, TypeGuard
+from typing import Final, Literal, TypeGuard, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +30,7 @@ from kx.core.contracts import (
     ChangeType,
     Channel,
     ChannelLink,
+    ChatDeal,
     CheckKind,
     ContactCheckView,
     ContactOutcome,
@@ -62,6 +64,7 @@ from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb
 from kx.crm._shared import english as message_english
 from kx.crm._shared import staff
+from kx.crm._shared.buyer_channels import WRITTEN_CHANNELS
 from kx.crm._shared.journal import Actor
 from kx.crm.approvals import service as approvals
 from kx.crm.assignment import service as assignment
@@ -79,6 +82,7 @@ from kx.crm.deals import (
     reminders,
     takeover,
     visitors,
+    whose_chat,
     winback,
 )
 from kx.crm.deals import service as deal_svc
@@ -113,8 +117,10 @@ from kx.crm.rules import pause_reason
 
 
 # ---------------------------------------------------------------- buyer-safe views (pure)
-def contact_view(c: Contact, company: Company | None) -> ContactView:
-    """The deal's buyer as the AI reads them; `guest_view` for a website chat that is not on their record."""
+def contact_view(c: Contact, company: Company | None, offered: Collection[str] = ()) -> ContactView:
+    """The deal's buyer as the AI reads them; `guest_view` for a website chat that is not on their record.
+    `offered`: a phone or email they gave on the website and still have to confirm (`visitors.offered`): not
+    asked for again."""
     return ContactView(
         contact_id=c.id,
         name=c.full_name,
@@ -122,8 +128,8 @@ def contact_view(c: Contact, company: Company | None) -> ContactView:
         language=c.language,
         timezone=c.timezone,
         preferred_channel=c.preferred_channel,
-        has_phone=bool(c.phone_e164 or c.whatsapp_e164),
-        has_email=bool(c.email),
+        has_phone=bool(c.phone_e164 or c.whatsapp_e164) or "phone" in offered,
+        has_email=bool(c.email) or "email" in offered,
         phone_verified=c.phone_verified_at is not None,
         phone_status=c.phone_status,
         phone_kind=phone_kind(number) if (number := c.whatsapp_e164 or c.phone_e164) else None,
@@ -146,10 +152,13 @@ def guest_view(c: Contact, own: Contact | None, *, our_link: bool) -> ContactVie
             "name": (typed.name if typed is not None else None) or (c.full_name if our_link else None),
             "preferred_channel": (typed.preferred_channel if typed is not None else None)
             or saved.preferred_channel,
+            "has_phone": saved.has_phone or (typed is not None and typed.has_phone),
+            "has_email": saved.has_email or (typed is not None and typed.has_email),
             "email_ref": typed.email_ref if typed is not None else None,
             "phone_ref": typed.phone_ref if typed is not None else None,
             "whatsapp_ref": typed.whatsapp_ref if typed is not None else None,
             "confirmed": typed.confirmed if typed is not None else False,
+            "records": (own.id,) if own is not None else (),  # what was said here before the join is theirs
             "guest": True,
         }
     )
@@ -309,11 +318,27 @@ class CrmGatewayImpl:
             deal = await deal_svc.resolve_deal(
                 s, channel, address, visitor_ref, Actor.system(f"inbound:{channel}"), current=current
             )
-            if deal.owner_user_id is None:  # 27 Dec: every chat has its salesperson from the first message
-                deal = await deal_svc.get_deal(s, deal.id, lock=True)
-                await assignment.assign_quietly(s, self._deps, deal, _ASSIGNMENT)
-            await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
+            await self._with_salesperson(s, deal)
             return deal.id
+
+    async def _with_salesperson(self, s: AsyncSession, deal: Deal) -> None:
+        """27 Dec: every chat has its salesperson from the first message."""
+        if deal.owner_user_id is None:
+            deal = await deal_svc.get_deal(s, deal.id, lock=True)
+            await assignment.assign_quietly(s, self._deps, deal, _ASSIGNMENT)
+        await assignment.alert_when_known(s, self._deps, deal, _ASSIGNMENT)
+
+    async def deal_of_chat(
+        self, channel: Channel, address: str, *, on_thread: uuid.UUID | None, current: uuid.UUID | None = None
+    ) -> ChatDeal:
+        actor = Actor.system(f"inbound:{channel}")
+        async with self._tx() as s:
+            chat = await whose_chat.deal_of_chat(
+                s, channel, address, on_thread=on_thread, current=current, actor=actor
+            )
+            if chat.deal.id != on_thread:
+                await self._with_salesperson(s, chat.deal)
+            return ChatDeal(deal_id=chat.deal.id, contact_id=chat.writer_id, visit=chat.visit)
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext:
         async with self._tx() as s:
@@ -733,11 +758,16 @@ class CrmGatewayImpl:
         shows its own confirmation, step 3). False: see `consent.check_with_buyer`."""
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=True)
+            said_by = None
             if await self._need_not_be_the_buyer(s, deal):
-                await consent.check_with_buyer(
-                    s, deal, words=exact_words, deletion_request=deletion_request, actor=Actor.ai(actor)
-                )
-                return False
+                own = await visitors.record_of(s, self._visit) if self._visit is not None else None
+                if deletion_request or own is None or channel not in WRITTEN_CHANNELS:
+                    await consent.check_with_buyer(
+                        s, deal, words=exact_words, deletion_request=deletion_request, actor=Actor.ai(actor)
+                    )
+                    return False
+                # they wrote from an address typed in that website chat: no more messages there (29 Dec)
+                said_by, scope = own, cast("OptOutScope", channel)
             await consent.record_opt_out(
                 s,
                 self._deps,
@@ -750,6 +780,7 @@ class CrmGatewayImpl:
                 actor=Actor.ai(actor),
                 deletion_request=deletion_request,
                 channel=channel,
+                said_by=said_by,
             )
             return True
 
@@ -779,7 +810,8 @@ async def _seen_contact(s: AsyncSession, deal: Deal, visit: uuid.UUID | None) ->
         return guest_view(contact, own, our_link=await visitors.came_by_our_link(s, visit, deal.id))
     company = await s.get(Company, contact.company_id) if contact.company_id else None
     joined = await visitors.records_of(s, contact)
-    return contact_view(contact, company).model_copy(update={"records": joined})
+    typed = await visitors.offered(s, contact)
+    return contact_view(contact, company, typed).model_copy(update={"records": joined})
 
 
 async def build_context(

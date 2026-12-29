@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Final, Literal, get_args
 
+from kx.core.identity import Channel, recipient_hash
 from kx.crm.models import Contact
 
 WrittenChannel = Literal["whatsapp", "email", "telegram"]
@@ -39,3 +40,29 @@ def addresses(contact: Contact) -> list[tuple[WrittenChannel, str]]:
     the AI writes by itself all use this one order."""
     order = sorted(_ORDER, key=lambda channel: channel != contact.preferred_channel)  # stable: the rest as is
     return [(channel, address) for channel in order if (address := address_on(contact, channel))]
+
+
+def contact_hashes(contact: Contact) -> tuple[str, ...]:
+    """The recipient hash of every address on this record. Automation and the agents know a person only by
+    these (the raw address never leaves the CRM)."""
+    pairs: tuple[tuple[Channel, str | None], ...] = (
+        ("phone", contact.phone_e164),
+        ("whatsapp", contact.whatsapp_e164),
+        ("email", contact.email),
+        ("telegram", contact.telegram_chat_id),
+    )
+    return tuple(sorted({recipient_hash(channel, address) for channel, address in pairs if address}))
+
+
+# ---------------------------------------------------------------- a record joined to a saved buyer (28 Dec)
+THEIRS: Final = "theirs"  # in `contacts.contact_check`: the hashes of a joined record that are the buyer's
+
+
+def proven_hashes(joined: Contact) -> tuple[str, ...]:
+    """The addresses of a record joined to a saved buyer that are that buyer's for sure. Of a website visit
+    only those written down at the join (`visitors.join`): the website chat may have been started by somebody
+    else, and what they typed there makes nobody the buyer."""
+    if joined.visitor_ref is None:  # a chat of their own
+        return contact_hashes(joined)
+    sure = set((joined.contact_check or {}).get(THEIRS) or ())
+    return tuple(h for h in contact_hashes(joined) if h in sure)

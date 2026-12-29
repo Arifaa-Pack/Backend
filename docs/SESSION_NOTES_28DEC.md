@@ -5,7 +5,13 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 
 ## State
 
-- Branch `Debug_Logs` (backend) and `Hamthan_Fix` (`frontend/CRM`). Local commits only, **no push**.
+- Branch `Debug_Logs` (backend) and `Hamthan_Fix` (`frontend/CRM`). Local commits while the work goes on.
+- **LAST TASK (the user, 29 Dec, 22:55, before going home until 10 AM or later): once ALL tasks are finished and the
+  tests pass, commit and push to `Debug_Logs`.** Never a force push. A trial push worked without a password; nobody
+  else had pushed (10 commits ahead, 0 behind). The frontend repositories: committed, **not** pushed (the user named
+  only `Debug_Logs`; they can write "push the screens too").
+- "Take as much time as you want and test as much as you want" (the user, 29 Dec): the full way, live chats repeated.
+- An automatic message continues the work at 3:50 AM (30 Dec), another one every day at about 1 PM.
 - Committed: the 27 Dec CRM screens (`6d17cf8`), the reference ID in the quotation message (`e9dcbc9`), `fix.md`
   with the decisions (`98464b0`).
 - Not mine, left as they are: `.github/workflows/image.yml` in `frontend/CRM` and `frontend/CMS`.
@@ -15,14 +21,15 @@ The list and every decision: `fix.md` ("Your decisions (28 Dec, evening)").
 
 | Step | Problems | State |
 | --- | --- | --- |
-| A Telegram link and identity | 1, 2, 3, 26, 25, 27, 30, 47 | **built, all tests pass** (28 Dec, night); the two buttons on the CRM's buyers page are still to do |
-| B Requests, Inbox, alerts | 4, 5, 6, 7, 32, 34, 8, 9, 10, 11, 12 | **backend built, all tests pass** (29 Dec, night); the screens are still to do |
+| A Telegram link and identity | 1, 2, 3, 26, 25, 27, 30, 47 | **built, all tests pass**, with the two buttons on the buyers page |
+| B Requests, Inbox, alerts | 4, 5, 6, 7, 32, 34, 8, 9, 10, 11, 12 | **built, all tests pass**, with the screens |
 | C AI chat | 13, 14, 15, 16, 29, 35, 37, 42 | **built, all tests pass** (29 Dec, night) |
 | C AI chat | 31, 45, 46 | **built, all tests pass** (29 Dec) |
-| D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | **backend built, all tests pass** (29 Dec); the screens are still to do |
-| E Small things | 21, 22, 40, 41, 43 | **built, all tests pass** (29 Dec); 20 is a screen text, done with the CRM screens |
+| D Quotation forms | 33, 36, 38, 39, 44, 17, 18, 19 | **built, all tests pass**, with the screens (`frontend/CRM` 4d7e418) |
+| E Small things | 20, 21, 22, 40, 41, 43 | **built, all tests pass** (29 Dec) |
 | F Order summary flow | 28 | **backend built, all tests pass** (29 Dec, night) |
-| Check | review by a few agents, full tests, real AI on a throwaway copy ($5 at most) | open |
+| Check 1 | five reviews by helper agents (read only), every finding checked in the code before it is fixed | 3 of 5 read. "Whose chat it is" (10): fixed 29 Dec. "Requests and prices" (10): all real, being fixed. "Updating existing data" (10): open. "Quotation forms" and "the AI's turn": still to run |
+| Check 2 | real AI on the throwaway copy `kxcheck29` ($0.104 of $5 spent) | first three chats done (cda830d); repeat them, then the 11 points of fix.md |
 | End | kxlocal backed up and updated, 091 separated from Sophina, SRS lines, docs | open |
 
 ## Part A as built (the rules, for the review and the live test)

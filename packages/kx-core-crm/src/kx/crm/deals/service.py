@@ -36,7 +36,7 @@ from kx.core.followups import as_reason
 from kx.core.identity import new_id, phone_region, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.timewindow import DEFAULT_ZONE, zone_for_country
-from kx.crm._shared.buyer_channels import WrittenChannel, address_on, addresses
+from kx.crm._shared.buyer_channels import WrittenChannel, address_on, addresses, proven_hashes
 from kx.crm._shared.contact_details import normalised
 from kx.crm._shared.journal import Actor, Emit, Timeline, record
 from kx.crm._shared.telegram_chats import telegram_of, use_telegram_chat
@@ -161,7 +161,7 @@ def parse_identity(channel: Channel, address: str) -> tuple[IdentityKind, str]:
 
 async def contact_by_recipient_hash(session: AsyncSession, address_hash: str) -> Contact | None:
     """Automation only shares hashes; match them against phone, WhatsApp, email and Telegram chat of live
-    contacts. The buyer whose address it is comes before a visitor who only typed it (28 Dec)."""
+    contacts. Whose it is when several records have it: `_whose`."""
     hash_of = visitors.hash_of
     stmt = (
         select(Contact)
@@ -174,11 +174,11 @@ async def contact_by_recipient_hash(session: AsyncSession, address_hash: str) ->
                 hash_of("telegram", Contact.telegram_chat_id) == address_hash,
             ),
         )
-        .order_by(visitors.only_repeats(), Contact.created_at)
-        .limit(1)
+        .order_by(Contact.created_at)
     )
-    if (contact := (await session.execute(stmt)).scalar_one_or_none()) is not None:
-        return await _who_joined(session, contact)
+    records = (await session.execute(stmt)).scalars().all()
+    if (found := await _whose(session, records, address_hash)) is not None:
+        return found
     other_phone = (  # #365: another phone of the same buyer
         select(Contact)
         .join(ContactTelegramChat, ContactTelegramChat.contact_id == Contact.id)
@@ -187,14 +187,21 @@ async def contact_by_recipient_hash(session: AsyncSession, address_hash: str) ->
     return (await session.execute(other_phone)).scalar_one_or_none()
 
 
-async def _who_joined(session: AsyncSession, contact: Contact) -> Contact:
-    """A visit that joined a saved buyer keeps the address typed on the website: it reaches that buyer."""
-    return await visitors.saved_buyer(session, contact) if contact.same_as_why == "joined" else contact
+async def _whose(session: AsyncSession, found: Sequence[Contact], address_hash: str) -> Contact | None:
+    """Of the records with this address: the buyer whose own it is; else the saved buyer a visitor was joined
+    to, when it is proven to be theirs; else the record it was typed on (28-29 Dec: a website chat that was
+    joined to a buyer proves nothing for the addresses typed in it)."""
+    for one in found:
+        if one.same_as_why not in visitors.SHOWN_UNDER:
+            return one
+    for one in found:
+        if one.same_as_why == "joined" and address_hash in proven_hashes(one):
+            return await visitors.saved_buyer(session, one)
+    return found[0] if found else None
 
 
 async def find_contact(session: AsyncSession, kind: IdentityKind | None, value: str | None) -> Contact | None:
-    """The buyer this address belongs to; a visitor who only typed it comes after the buyer whose it is, and
-    one who joined that buyer is that buyer (28 Dec)."""
+    """The buyer this address belongs to (`_whose`)."""
     if not value or kind is None:
         return None
     if kind == "phone":
@@ -206,11 +213,10 @@ async def find_contact(session: AsyncSession, kind: IdentityKind | None, value: 
     stmt = (
         select(Contact)
         .where(cond, Contact.anonymised_at.is_(None), Contact.deleted_at.is_(None))  # 4 Dec: soft delete
-        .order_by(visitors.only_repeats(), Contact.created_at)
-        .limit(1)
+        .order_by(Contact.created_at)
     )
-    found = (await session.execute(stmt)).scalar_one_or_none()
-    return await _who_joined(session, found) if found is not None else None
+    found = (await session.execute(stmt)).scalars().all()
+    return await _whose(session, found, recipient_hash(kind, value))
 
 
 async def _insert_contact(
@@ -275,6 +281,8 @@ async def resolve_deal(
     contact = await find_contact(session, kind, value)
     if contact is None:
         contact = await _insert_contact(session, channel, kind, value, visitor_ref)
+    elif (visit := visitors.guest_visit(contact)) is not None:  # only typed in a website chat (29 Dec)
+        return await _resolve_visit(session, channel, visit, actor, current)
     if kind == "telegram":
         await use_telegram_chat(session, contact, value)
     else:
@@ -1466,11 +1474,12 @@ async def patch_contact(
     they gave stays on record.
 
     `visit`: the website chat it was typed in. On an enquiry of a buyer we know from elsewhere it is written
-    on the visit's own record; of the buyer's record only an empty field is filled."""
+    on the visit's own record; the buyer's record and our team hear of it (`_tell_the_buyers_record`)."""
     buyer = await contact_of(session, deal)
-    contact = buyer
+    contact, by_our_link = buyer, False
     if visit is not None and visitors.is_guest(buyer, visit):
         contact = await visitors.own_record(session, visit, buyer)
+        by_our_link = await visitors.came_by_our_link(session, visit, deal.id)
     typed = _Typed.of(patch)
     known_only = False  # joined with a saved buyer: fill blanks, never overwrite
     if taken := await _held_by_others(session, buyer, contact, typed):
@@ -1479,8 +1488,9 @@ async def patch_contact(
             await _note_possible_match(session, deal, stub=contact, existing=target, taken=taken, actor=actor)
             typed = typed.without(taken)  # never copied onto a second contact
         elif actor.type == "user" or (contact.same_as_why, contact.same_as_id) == ("asked", target.id):
-            buyer = contact = await visitors.join(session, contact, target, actor, deal=deal)
-            known_only = True
+            buyer = await visitors.join(session, contact, target, actor, deal=deal)
+            if visit is None:  # their own chat, or a colleague: it is about the buyer's record from here
+                contact, known_only = buyer, True
         elif await visitors.mark(session, contact, target, "typed"):
             await _note_typed_buyer(session, deal, contact, saved=target, taken=taken, actor=actor)
     if contact is not buyer and typed.any and contact.same_as_id is None:
@@ -1503,7 +1513,7 @@ async def patch_contact(
         if (value := getattr(patch, attr)) is not None:
             setattr(contact, attr, value)
     if contact is not buyer:
-        await _tell_the_buyers_record(session, deal, buyer, typed, patch=patch, actor=actor)
+        await _tell_the_buyers_record(session, deal, buyer, typed, patch=patch, actor=actor, fill=by_our_link)
     if patch.company and not (known_only and contact.company_id) and contact is buyer:
         await _set_company(session, deal, contact, patch.company)
     elif known_only:
@@ -1511,7 +1521,8 @@ async def patch_contact(
     if await visitors.settle(session, contact):
         log.info("contact.stands_alone", deal_ref=str(deal.id))
     await session.flush()
-    _record_opt_ins(session, buyer, patch)
+    # a yes in a website chat that need not be the buyer's own is about the address typed there, not theirs
+    _record_opt_ins(session, buyer if by_our_link else contact, patch)
     after = _contact_facts(contact)
     if after == before and not (patch.whatsapp_opt_in or patch.email_opt_in or patch.company):
         # WP-H2 (15 Dec): the AI saves every detail together each time; nothing new is no state change, and
@@ -1568,7 +1579,7 @@ async def _held_by_others(
     session: AsyncSession, buyer: Contact, contact: Contact, typed: _Typed
 ) -> dict[str, Contact]:
     """Which typed details belong to another saved buyer: neither the deal's buyer, nor the one that buyer's
-    record is already shown under."""
+    record is already shown under. A visitor who typed the same detail is no such buyer: it is not theirs."""
     ours = {buyer.id, contact.id, visitors.buyer_id_of(buyer)}
     details: tuple[tuple[str, IdentityKind, str | None], ...] = (
         ("phone", "phone", typed.phone),
@@ -1577,10 +1588,9 @@ async def _held_by_others(
     )
     taken: dict[str, Contact] = {}
     for label, kind, value in details:
-        if value and (found := await find_contact(session, kind, value)) is not None:
-            other = await visitors.saved_buyer(session, found)
-            if other.id not in ours:
-                taken[label] = other
+        found = await find_contact(session, kind, value) if value else None
+        if found is not None and found.id not in ours and found.same_as_why not in visitors.SHOWN_UNDER:
+            taken[label] = found
     return taken
 
 
@@ -1619,21 +1629,61 @@ async def _save_addresses(
 
 
 async def _tell_the_buyers_record(
-    session: AsyncSession, deal: Deal, buyer: Contact, typed: _Typed, *, patch: ContactPatch, actor: Actor
+    session: AsyncSession,
+    deal: Deal,
+    buyer: Contact,
+    typed: _Typed,
+    *,
+    patch: ContactPatch,
+    actor: Actor,
+    fill: bool,
 ) -> None:
-    """A website chat on the enquiry of a buyer we know from elsewhere: their record gets only what it lacks,
-    and the channel they ask for; anything else is a note."""
+    """A website chat on the enquiry of a buyer we know from elsewhere: their record gets the channel asked
+    for when it has an address there, and a name or company it lacks. A phone or email typed there is a note
+    for our team (29 Dec: it became where the buyer's quotations go, whoever had typed it). `fill`: the chat
+    came from the link in our own message to them, so it fills what their record lacks."""
     wanted = patch.preferred_channel
     if visitors.may_choose(buyer, wanted):  # before a blank is filled with what was typed
         why = _whose_word(patch, actor)
         await contact_via.choose_channel(session, buyer, wanted, actor, at=datetime.now(UTC), why=why)
-    await _save_addresses(session, deal, buyer, typed, actor, blanks_only=True)
+    if fill:
+        await _save_addresses(session, deal, buyer, typed, actor, blanks_only=True)
+    else:
+        await _note_typed_there(session, deal, buyer, typed, actor)
     if patch.name and buyer.full_name is None:
         buyer.full_name = patch.name
     elif patch.name:
         await _note_typed_name(session, deal, buyer, patch.name, actor)
     if patch.company and buyer.company_id is None:
         await _set_company(session, deal, buyer, patch.company)
+
+
+async def _note_typed_there(
+    session: AsyncSession, deal: Deal, buyer: Contact, typed: _Typed, actor: Actor
+) -> None:
+    for field, column, name in _ON_RECORD:
+        value = getattr(typed, field)
+        on_file = (buyer.email,) if field == "email" else (buyer.phone_e164, buyer.whatsapp_e164)
+        if not value or value in on_file:
+            continue
+        held = getattr(buyer, column) or next((v for v in on_file if v), None)
+        if held:
+            await _note_other_detail(session, deal, buyer, name, typed=value, held=held, actor=actor)
+            continue
+        summary = (
+            f"The website chat gave the {name} {value}. It is not on the buyer's record: nothing is sent "
+            "there until the buyer confirms it in their own chat, or you enter it on their page."
+        )
+        await _note_once(
+            session,
+            deal,
+            buyer,
+            kind="contact",
+            summary=summary,
+            action="contact.typed_detail",
+            after={"kind": name},
+            actor=actor,
+        )
 
 
 def _whose_word(patch: ContactPatch, actor: Actor) -> str:
@@ -1748,18 +1798,21 @@ async def contact_outcome(
         return ContactOutcome()
     buyer = await contact_of(session, deal)
     others = await _held_by_others(session, buyer, contact, typed)
-    p_state = _state_of(typed.phone, {buyer.phone_e164, buyer.whatsapp_e164}, "phone" in others)
-    e_state = _state_of(typed.email, {buyer.email}, "email" in others)
+    # what the buyer's record lacks is on file as it was typed (29 Dec: on the website chat's own record)
+    phones = {buyer.phone_e164, buyer.whatsapp_e164} - {None} or {contact.phone_e164, contact.whatsapp_e164}
+    p_state = _state_of(typed.phone, phones, "phone" in others)
+    e_state = _state_of(typed.email, {buyer.email or contact.email}, "email" in others)
     # #181: the detail that is not registered is the main channel
     other: tuple[str, str] | None = None
-    if p_state == "registered" and e_state == "saved" and buyer.preferred_channel in (None, *_PHONE_CHANNELS):
+    chosen = contact.preferred_channel
+    if p_state == "registered" and e_state == "saved" and chosen in (None, *_PHONE_CHANNELS):
         other = ("email", "phone number")
-    elif e_state == "registered" and p_state == "saved" and buyer.preferred_channel in (None, "email"):
+    elif e_state == "registered" and p_state == "saved" and chosen in (None, "email"):
         other = ("whatsapp", "email")
     if other is not None:
         why = f"The {other[1]} they gave belongs to another buyer"
         system = Actor.system("contact_details")
-        await contact_via.choose_channel(session, buyer, other[0], system, at=datetime.now(UTC), why=why)
+        await contact_via.choose_channel(session, contact, other[0], system, at=datetime.now(UTC), why=why)
     if p_state == e_state == "registered":  # #297 / #300
         owner = await session.get(User, deal.owner_user_id) if deal.owner_user_id else None
         return ContactOutcome(
@@ -1959,28 +2012,30 @@ async def qualification_facts(session: AsyncSession, deal: Deal) -> Qualificatio
     # a website chat on a saved buyer's enquiry is never asked who they are or where to write (28 Dec,
     # fix.md 3): the buyer's record answers, as long as we can reach them
     never_asked = bool(addresses(contact)) and await visitors.has_website_chat(session, deal)
+    typed = await visitors.offered(session, contact)  # 29 Dec: the buyer is asked about it in their own chat
     return QualificationFacts(
         has_product=any(r.product_id is not None or bool(r.product_text) for r in reqs),
         lines_matched=bool(reqs) and all(r.product_id is not None for r in reqs),
         has_quantity=bool(reqs) and all(r.quantity is not None for r in reqs),
         has_contact_name=bool(contact.full_name and contact.full_name.strip()) or never_asked,
-        has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email),
+        has_phone_or_email=bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email or typed),
         channel_verified=verified,
         has_needed_by=any(r.needed_by is not None for r in reqs),
         has_place=any(bool(r.delivery_city) or r.delivery_terms == "collect" for r in reqs),
-        channel_gap=None if never_asked else channel_gap(contact),
+        channel_gap=None if never_asked else channel_gap(contact, typed),
         for_a_person=await for_a_person(session, deal),
     )
 
 
-def channel_gap(contact: Contact) -> ChannelGap | None:
+def channel_gap(contact: Contact, typed: Collection[str] = ()) -> ChannelGap | None:
     """fix.md 45 (28 Dec): WhatsApp needs their number and email their address; Telegram only the choice (the
-    link they open there brings the chat)."""
+    link they open there brings the chat). `typed`: what they gave on the website and still have to confirm
+    (`visitors.offered`): not asked for a second time."""
     match contact.preferred_channel:
         case "whatsapp":
-            return None if address_on(contact, "whatsapp") else "whatsapp_number"
+            return None if address_on(contact, "whatsapp") or "phone" in typed else "whatsapp_number"
         case "email":
-            return None if contact.email else "email_address"
+            return None if contact.email or "email" in typed else "email_address"
         case "telegram":
             return None
         case _:
@@ -2074,6 +2129,8 @@ async def create_manual_deal(
     if contact is None:
         contact = await _insert_contact(session, channel, kind, value, None)
     else:  # what we learn about them here may be all that their other deals waited for (`qualify`)
+        if contact.same_as_why == "joined":  # typed on the website; a colleague knows whose it is
+            contact = await visitors.saved_buyer(session, contact)
         await lock_waiting(session, contact.id)
     deal = await create_deal(session, contact, source=MANUAL, actor=actor)
     await patch_contact(

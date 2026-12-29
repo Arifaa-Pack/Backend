@@ -455,6 +455,16 @@ LinkOutcome = Literal["linked", "link_used"]
 KnownAnswer = Literal["yes", "no"]
 
 
+class ChatDeal(_Frozen):
+    """29 Dec (fix.md 1-3): whose message it is and the enquiry it goes on with (`CrmGateway.deal_of_chat`).
+    `visit`: set when the address was only typed in a website chat: nothing proves they are the enquiry's
+    buyer, so they see and change what that website visit may (`CrmGateway.for_visit`), nothing else."""
+
+    deal_id: uuid.UUID
+    contact_id: uuid.UUID  # the record of whoever wrote
+    visit: uuid.UUID | None = None
+
+
 class ChannelLink(_Frozen):
     """What opening a website t.me / wa.me link did.
 
@@ -669,6 +679,14 @@ class CrmGateway(Protocol):
         another of the buyer's deals, #115); kept while it is still an open deal of the same buyer, else the
         newest open deal (4 Dec: the website chat always fell back to the newest deal, so a buyer talking
         about their first product after a switch had it saved on the second product's deal)."""
+        ...
+
+    async def deal_of_chat(
+        self, channel: Channel, address: str, *, on_thread: uuid.UUID | None, current: uuid.UUID | None = None
+    ) -> ChatDeal:
+        """29 Dec (fix.md 1-3): the enquiry a message on a written channel goes on with, by who wrote it.
+        `on_thread`: the one the chat thread names (what our last message there was about); kept only while it
+        is theirs. `current`: as for `resolve_deal`."""
         ...
 
     async def deal_context(self, deal_id: uuid.UUID) -> DealContext: ...

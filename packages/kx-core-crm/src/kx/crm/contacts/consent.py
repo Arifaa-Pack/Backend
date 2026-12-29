@@ -187,14 +187,16 @@ async def record_opt_out(
     actor: Actor,
     deletion_request: bool = False,
     channel: str = "crm",
+    said_by: Contact | None = None,
 ) -> None:
     """A stop decided in the CRM (the AI read the meaning, step 6; or a salesperson after a conversation the
     buyer started, step 4): apply it here and hand it to automation with every address of the person.
     #124 (2 Dec): a request to delete their data stops every channel and alerts the manager, who deletes it
-    ("Delete this buyer's data")."""
+    ("Delete this buyer's data"). `said_by` (29 Dec): somebody who writes from an address that was only typed
+    in the website chat of this enquiry: their own addresses are stopped, never the buyer's."""
     if deletion_request:
         scope = "all"
-    contact = await session.get(Contact, deal.primary_contact_id)
+    contact = said_by or await session.get(Contact, deal.primary_contact_id)
     assert contact is not None  # FK
     await apply_opt_out(
         session,
@@ -327,15 +329,17 @@ async def _hide_for_deletion(
 ) -> datetime:
     """#303 (16 Dec, Hamthan): the buyer's data is hidden at once (the buyer and their deals, a soft delete
     the manager can restore for 30 days) and erased for good after 30 days by the nightly job, which reminds
-    the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays. The website
-    visits shown under the buyer hold their phone or email too, so they go with them (28 Dec)."""
+    the manager the day before (`kx.crm.retention.requested_erasures`). The opt-out record stays. Their
+    website visits hold their phone or email too, so they go with them (28 Dec: `goes_with`)."""
     now = deps.now()
     erase_at = now + timedelta(days=ERASE_DAYS)
-    theirs = select(Deal).where(deals.deals_of(contact.id), Deal.deleted_at.is_(None))
+    records = (contact, *await deals.goes_with(session, contact))
+    theirs = select(Deal).where(
+        Deal.primary_contact_id.in_([c.id for c in records]), Deal.deleted_at.is_(None)
+    )
     for deal in (await session.execute(theirs)).scalars().all():
         await trash.soft_delete(session, "deal", deal, actor=actor, reason=trash.DELETION_REASON, now=now)
-    visits = [c for c in await deals.shown_with(session, contact) if deals.buyer_id_of(c) == contact.id]
-    for record_of_them in (contact, *visits):
+    for record_of_them in records:
         if record_of_them.deleted_at is None:
             await trash.soft_delete(
                 session, "contact", record_of_them, actor=actor, reason=trash.DELETION_REASON, now=now

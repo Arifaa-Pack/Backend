@@ -21,7 +21,7 @@ from kx.core.causes import with_why
 from kx.core.db import Databases
 from kx.core.errors import Unavailable
 from kx.core.fallback import FallbackChain
-from kx.core.identity import normalise_address
+from kx.core.identity import normalise_address, recipient_hash
 from kx.core.logging import get_logger
 from kx.core.settings import LogicalDb, RateLimit
 from kx.core.texts import TEXTS
@@ -54,6 +54,13 @@ class BuyerRecord(Protocol):
     async def buyer_reach(self, deal_id: uuid.UUID) -> BuyerReach: ...
 
 
+def _is_theirs(buyer: BuyerReach, channel: _Written, key: str) -> bool:
+    try:
+        return recipient_hash(channel, key) in buyer.theirs
+    except ValueError:  # a thread whose key is no address of this channel is nobody's
+        return False
+
+
 class ThreadAddressBook:
     """kx.agents ReplyAddressBook: agents never see raw addresses, the app resolves them here when a message
     is about to be queued: a reply goes back on the thread it came from (automation), and what the AI starts
@@ -84,7 +91,9 @@ class ThreadAddressBook:
         a buyer known only from the website had no thread at all, and one with two enquiries in a chat was
         reached on the newer one only. The CRM says who the buyer is:
 
-        1. a chat the buyer wrote in that can take a message now: the one on this deal first, then the newest;
+        1. a chat the buyer wrote in that can take a message now: the one on this deal first, then the newest.
+           29 Dec: only at an address whose writer is this buyer: the last message of a chat may have been
+           about the enquiry of somebody who only typed that address;
         2. else an address on their record, not WhatsApp: it takes our own words only within 24 hours of
            theirs;
         3. else their WhatsApp number: the sender refuses it, and the salesperson hears that nobody was told.
@@ -92,14 +101,13 @@ class ThreadAddressBook:
         A channel the buyer stopped counts again only when they wrote there after that (§8.1 step 7). None:
         nowhere is left, and the AI says it when the buyer writes again."""
         buyer = await self._buyers.buyer_reach(deal_ref)
-        own = {(channel, normalise_address(channel, address)) for channel, address in buyer.addresses}
+        own = {normalise_address(channel, address) for channel, address in buyer.addresses}
         async with self._db.transaction(LogicalDb.AUTOMATION) as s:
-            args = {"deal": deal_ref, "keys": sorted({key for _, key in own})}
-            chats = (await s.execute(_BUYER_CHATS_SQL, args)).all()
+            chats = (await s.execute(_BUYER_CHATS_SQL, {"deal": deal_ref, "keys": sorted(own)})).all()
         now = self._now()
-        for channel, key, on_deal, heard_at in chats:
-            if not on_deal and (channel, key) not in own:
-                continue  # the same characters on another channel are another person's
+        for channel, key, _, heard_at in chats:
+            if not _is_theirs(buyer, channel, key):
+                continue  # somebody else's, or the same characters on another channel
             stopped = buyer.stopped.get(channel)
             if stopped is not None and heard_at <= stopped:
                 continue

@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any, Final, Protocol, runtime_checkable
 
@@ -35,6 +35,7 @@ from kx.core.contracts import (
     BuyerChannel,
     BuyerEnquiries,
     ChannelLink,
+    ChatDeal,
     DealContext,
     MessageSender,
     OutboundKind,
@@ -295,14 +296,18 @@ class AgentHandlers:
             return (SAID_NO,)
         return await self._enquiry_list(addr, deal_ref, event, thread_key, said_yes=True)
 
-    async def _current_deal(self, thread_key: str, addr: ReplyAddress) -> uuid.UUID:
-        """The buyer's deal when automation's thread has none yet: the one this conversation is on (#115:
-        the AI may have moved it, 4 Dec), else the newest open deal."""
+    async def _whose(self, m: MessageReceived, addr: ReplyAddress) -> ChatDeal:
+        """29 Dec (fix.md 1-3): whose message it is and the enquiry it goes on with. The thread names the one
+        our last message was about (`m.deal_ref`), which may be the enquiry of a website visitor who had typed
+        this buyer's number; else the one this conversation is on (#115: the AI may have moved it, 4 Dec),
+        else their newest open one."""
         current = None
         if self.databases is not None:  # unit tests wire the handlers without a database
             async with self.databases.transaction(LogicalDb.AGENTS) as s:
-                current = await TurnStore.deal_of_thread(s, thread_key)
-        return await self.service.gateway.resolve_deal(addr.channel, addr.address, None, current=current)
+                current = await TurnStore.deal_of_thread(s, f"{m.channel}:{m.thread_ref}")
+        return await self.service.gateway.deal_of_chat(
+            addr.channel, addr.address, on_thread=m.deal_ref, current=current
+        )
 
     async def _message(self, event: Event) -> None:
         m = parse_payload(event, MessageReceived)
@@ -312,15 +317,21 @@ class AgentHandlers:
         if m.junk:  # #145 (16 Dec): filed as junk by the spam filter: staff check it, the AI never answers
             log.info("agents.junk_email_no_reply", message_ref=str(m.message_ref))
             return
+        if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
+            log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
+            return
         addr = await self.addresses.for_thread(m.thread_ref)
-        deal_ref = m.deal_ref
+        deal_ref, service = m.deal_ref, self.service
         link = None
         if m.start_payload and addr is not None:
             link = await self._linked_deal(m.start_payload, addr)
         if link is not None and link.outcome == "linked" and link.deal_id is not None:
             deal_ref = link.deal_id  # 4 Dec: the website buyer tapped the t.me link
-        if deal_ref is None and addr is not None:
-            deal_ref = await self._current_deal(f"{m.channel}:{m.thread_ref}", addr)
+        elif addr is not None:
+            chat = await self._whose(m, addr)
+            deal_ref, addr = chat.deal_id, replace(addr, contact_ref=chat.contact_id)
+            if chat.visit is not None:  # known only from a website chat: they see what it may see
+                service = self.service.for_visit(chat.visit)
         if deal_ref is None or not m.text.strip():
             reason = "no_deal" if deal_ref is None else "empty_text"
             log.info("agents.message_skipped", message_ref=str(m.message_ref), reason=reason)
@@ -328,11 +339,8 @@ class AgentHandlers:
         if addr is not None:  # 19 Dec: the link opened a separate chat: say so first
             await self._link_notice(link, addr, deal_ref, event, m.text)
         bind_ids(deal_ref=deal_ref)  # WP-G4b: the deal this turn runs on (resolved or linked just now)
-        if m.opted_out:  # §8.1 steps 2-3: the stop already happened; the one confirmation is all that leaves
-            log.info("agents.opted_out_no_reply", message_ref=str(m.message_ref))
-            return
         # 28 Dec (fix.md 30): this buyer's own memory of the chat (a colleague may use the same account)
-        thread_key = await self.service.memory_key(f"{m.channel}:{m.thread_ref}", deal_ref)
+        thread_key = await service.memory_key(f"{m.channel}:{m.thread_ref}", deal_ref)
         notes: tuple[str, ...] = ()
         opened = link is not None and link.outcome == "linked"
         if addr is not None and opened and addr.channel == "telegram":
@@ -358,7 +366,7 @@ class AgentHandlers:
         deliver = self._deliver(addr, deal_ref, key) if addr else None
         if deliver is None:  # the AI still answers (timeline), but nothing can be sent
             log.warning("agents.no_reply_address", thread=str(m.thread_ref))
-        await self.service.handle_turn(
+        await service.handle_turn(
             InboundTurn(
                 channel=m.channel,
                 text=text,
@@ -388,9 +396,16 @@ class AgentHandlers:
         if m.opted_out or not m.sender_verified or m.junk or not m.text.strip():
             return
         addr = await self.addresses.for_thread(m.thread_ref)
-        deal_ref = m.deal_ref
-        if deal_ref is None and addr is not None:
-            deal_ref = await self.service.gateway.resolve_deal(addr.channel, addr.address, None)
+        deal_ref, chat = m.deal_ref, None
+        if addr is not None:
+            try:
+                chat = await self._whose(m, addr)
+            except Exception:  # finding their enquiry may be what failed: the one the thread names, then
+                if deal_ref is None:
+                    raise
+                log.warning("agents.last_resort_thread_deal", deal_ref=str(deal_ref), exc_info=True)
+            else:
+                deal_ref = chat.deal_id
         if deal_ref is None:
             return
         language = reply_language(m.text, None)
@@ -398,8 +413,10 @@ class AgentHandlers:
             deliver = self._deliver(addr, deal_ref, f"agent-reply:{event.event_id}")
             line = self.service.prompts.phrase(Phrase.SAFE_REPLY, language)
             try:  # WP-H3 (15 Dec): never the safe line alone; the deal may be what failed, so it is optional
-                deal = await self.service.gateway.deal_context(deal_ref)
-                line = with_next_question(line, deal, addr.channel, self.service.prompts, language)
+                if chat is not None:  # whose enquiry it is, is known: only then a question about it
+                    service = self.service if chat.visit is None else self.service.for_visit(chat.visit)
+                    deal = await service.gateway.deal_context(deal_ref)
+                    line = with_next_question(line, deal, addr.channel, self.service.prompts, language)
             except Exception:
                 log.warning("agents.last_resort_no_question", deal_ref=str(deal_ref), exc_info=True)
             await deliver(line, language)

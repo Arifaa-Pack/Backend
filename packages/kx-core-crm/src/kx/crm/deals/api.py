@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from kx.crm._shared.surface import resolve
 
 if TYPE_CHECKING:
+    from kx.crm._shared.stops import stopped_channels
     from kx.crm.deals.contact_via import choose_channel
     from kx.crm.deals.followups import on_quote_sent, pause, restart_if_waiting, stop_followups
     from kx.crm.deals.identity import (
@@ -26,7 +27,6 @@ if TYPE_CHECKING:
         saved_buyer_ref,
     )
     from kx.crm.deals.qualify import after_save, order_saved
-    from kx.crm.deals.reach import stopped_channels
     from kx.crm.deals.reminder_task import reminder_by_hand
     from kx.crm.deals.service import (
         add_note,
@@ -56,6 +56,8 @@ if TYPE_CHECKING:
         buyer_id_of,
         buyer_of_deal,
         deals_of,
+        goes_with,
+        let_go_of,
         not_the_same,
         only_repeats,
         same_buyer,
@@ -89,8 +91,10 @@ _EXPORTS: dict[str, str] = {
     "email_trusted": "kx.crm.deals.identity",
     "expired_details": "kx.crm.deals.identity",
     "get_deal": "kx.crm.deals.service",
+    "goes_with": "kx.crm.deals.visitors",
     "hand_over": "kx.crm.deals.service",
     "is_confirmed": "kx.crm.deals.identity",
+    "let_go_of": "kx.crm.deals.visitors",
     "move_stage": "kx.crm.deals.service",
     "not_the_same": "kx.crm.deals.visitors",
     "only_a_visit": "kx.crm.deals.service",
@@ -109,7 +113,7 @@ _EXPORTS: dict[str, str] = {
     "shown_with": "kx.crm.deals.visitors",
     "take_quoted_quantity": "kx.crm.deals.service",
     "stop_followups": "kx.crm.deals.followups",
-    "stopped_channels": "kx.crm.deals.reach",
+    "stopped_channels": "kx.crm._shared.stops",
     "take_over": "kx.crm.deals.takeover",
     "taken_over": "kx.crm.deals.takeover",
     "typed_detail_of": "kx.crm.deals.visitors",
@@ -136,8 +140,10 @@ __all__ = [
     "email_trusted",
     "expired_details",
     "get_deal",
+    "goes_with",
     "hand_over",
     "is_confirmed",
+    "let_go_of",
     "lock_waiting",
     "move_stage",
     "not_the_same",

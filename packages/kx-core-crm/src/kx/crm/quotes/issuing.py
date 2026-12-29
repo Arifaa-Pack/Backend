@@ -462,7 +462,7 @@ async def quote_by_email_too(
     if not await deal_svc.email_trusted(session, contact):
         if guest:
             return "team_checks"
-        return "unconfirmed" if deal_svc.ask_email_again(contact) else "no_email"
+        return "unconfirmed" if await deal_svc.ask_email_again(session, contact) else "no_email"
     return await _copy_issued(session, deps, deal, contact, actor)
 
 

@@ -126,6 +126,7 @@ async def test_waiting_for_me_counts_what_the_inbox_shows(
     auth.as_(Role.SALES, SALES_ID)
     inbox = (await client.get("/v1/inbox")).json()
     board = (await client.get("/v1/dashboards/salesperson")).json()
-    to_act = [i for i in inbox if i["kind"] not in ("buyer_message", "unverified_email")]  # not counted
+    # not counted: messages, and a price only the manager answers (28 Dec: the salesperson follows it)
+    to_act = [i for i in inbox if i["kind"] not in ("buyer_message", "unverified_email", "price_request")]
     assert board["waiting_for_me"] == len(to_act)
     assert "pricing_needed" in [i["kind"] for i in inbox]

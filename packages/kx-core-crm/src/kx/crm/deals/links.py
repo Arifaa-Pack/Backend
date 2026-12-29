@@ -60,18 +60,19 @@ async def link_telegram(session: AsyncSession, deal: Deal, chat_id: str, actor: 
     the buyer's newest open one). See the module text for whose chat it may be."""
     chat = normalise_telegram(chat_id)
     contact = await deal_svc.contact_of(session, deal)
-    other = await _holder(session, chat, but=contact)
-    how: Opened = "nobody" if other is None else await _who_opened(session, contact, other)
+    holder = await _holder(session, chat, but=contact)  # the record the chat is on now
+    other = await _whose_account(session, holder)  # the buyer whose account it is
+    comes_back = other is not None and other.id == contact.id
+    how: Opened = "same" if comes_back else "nobody"
+    if other is not None and not comes_back:
+        how = await _who_opened(session, contact, other)
     theirs = how == "same" or await _is_theirs(session, contact, chat)
     if not theirs and await visitors.shared_with_a_visit(session, deal):
         return await _refuse(session, deal, "telegram_link_used", "Telegram account", actor)
-    if other is not None and how == "same":  # one of the two typed the other's detail, and this proves it
-        if other.same_as_id == contact.id:
-            await visitors.join(session, other, contact, actor, deal=deal)
-        else:
-            contact = await visitors.join(session, contact, other, actor, deal=deal)
-    elif other is not None:
-        await _chat_follows_link(session, deal, contact, other, chat=chat, how=how, actor=actor)
+    if other is not None and not comes_back:
+        contact = await _take_in(session, deal, contact, other, how=how, actor=actor)
+    if holder is not None and holder.id != contact.id and await _is_theirs(session, holder, chat):
+        await _chat_leaves(session, holder, chat, deal, actor)  # it goes on with the link opened last
     if await use_telegram_chat(session, contact, chat):
         await record(
             session,
@@ -97,6 +98,15 @@ async def _holder(session: AsyncSession, chat: str, *, but: Contact) -> Contact 
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+async def _whose_account(session: AsyncSession, holder: Contact | None) -> Contact | None:
+    """While "have you ordered with us before?" is open, the chat is on the visitor's enquiry and the account
+    is still the saved buyer's: a second link opened from it is about that buyer, not about the first visitor
+    (29 Dec)."""
+    if holder is None or holder.same_as_why != "asked":
+        return holder
+    return await visitors.live(session, holder.same_as_id) or holder
+
+
 async def _is_theirs(session: AsyncSession, contact: Contact, chat: str) -> bool:
     return contact.telegram_chat_id == chat or any(
         row.chat_id == chat for row in await other_telegram_chats(session, contact)
@@ -104,18 +114,21 @@ async def _is_theirs(session: AsyncSession, contact: Contact, chat: str) -> bool
 
 
 async def _who_opened(session: AsyncSession, contact: Contact, other: Contact) -> Opened:
-    """`other` holds the Telegram account that opened `contact`'s link: are they one buyer?"""
-    if other.deleted_at is not None or other.anonymised_at is not None or await _empty(session, other):
+    """The Telegram account of `other` opened `contact`'s link: are they one buyer?"""
+    if _gone(other) or await _empty(session, other):
         return "nobody"
-    typed = visitors.SHOWN_UNDER
-    if (contact.same_as_id == other.id and contact.same_as_why in typed) or (
-        other.same_as_id == contact.id and other.same_as_why in typed
+    if await visitors.typed_theirs(session, contact, other) or await visitors.typed_theirs(
+        session, other, contact
     ):
         return "same"
-    if not visitors.is_web_only(contact) or contact.same_as_why in typed:
-        return "separate"  # a buyer with a channel of their own, or one who typed somebody else's detail
+    if contact.same_as_why in visitors.SHOWN_UNDER or not await visitors.only_typed(session, contact):
+        return "separate"  # one who typed somebody else's detail, or a buyer with a channel of their own
     gave_a_detail = bool(contact.phone_e164 or contact.whatsapp_e164 or contact.email)
     return "separate" if gave_a_detail and _another_name(contact, other) else "ask"
+
+
+def _gone(contact: Contact) -> bool:
+    return contact.deleted_at is not None or contact.anonymised_at is not None
 
 
 def _another_name(contact: Contact, other: Contact) -> bool:
@@ -132,31 +145,36 @@ async def _empty(session: AsyncSession, contact: Contact) -> bool:
     return await session.scalar(asked.limit(1)) is None
 
 
-async def _chat_follows_link(
-    session: AsyncSession,
-    deal: Deal,
-    contact: Contact,
-    other: Contact,
-    *,
-    chat: str,
-    how: Opened,
-    actor: Actor,
-) -> None:
-    """The chat goes on with the enquiry whose link was opened last; each buyer keeps their own enquiries."""
-    gone = other.deleted_at is not None or other.anonymised_at is not None
-    if how == "nobody" and not gone:
-        why = "This buyer already wrote to the Telegram bot: one record now"
-        await visitors.join(session, other, contact, actor, deal=deal, why=why)
-        return
-    await give_up_chat(session, other, chat)
-    if gone:
-        return
-    stmt = select(Deal).where(Deal.primary_contact_id == other.id, Deal.deleted_at.is_(None))
-    newest = await session.scalar(stmt.order_by(Deal.created_at.desc()).limit(1))
+async def _take_in(
+    session: AsyncSession, deal: Deal, contact: Contact, other: Contact, *, how: Opened, actor: Actor
+) -> Contact:
+    """What the link says about the two records. Returns the one the enquiry is on afterwards."""
+    if how == "same":  # one of the two typed the other's detail, and the account proves it
+        if other.same_as_id == contact.id:
+            await visitors.join(session, other, contact, actor, deal=deal)
+            return contact
+        return await visitors.join(session, contact, other, actor, deal=deal)
+    if how == "nobody":
+        if not _gone(other):
+            why = "This buyer already wrote to the Telegram bot: one record now"
+            await visitors.join(session, other, contact, actor, deal=deal, why=why, apart=False)
+        return contact
+    newest = await _newest_deal(session, other)
     note = _CHAT_ASKED_NOTE if how == "ask" else _CHAT_MOVED_NOTE
     number = newest.number if newest is not None else "-"
     await deal_svc.add_note(session, deal, "channel", note.format(number=number), actor)
-    if newest is not None:
+    return contact
+
+
+async def _newest_deal(session: AsyncSession, contact: Contact) -> Deal | None:
+    stmt = select(Deal).where(Deal.primary_contact_id == contact.id, Deal.deleted_at.is_(None))
+    return (await session.execute(stmt.order_by(Deal.created_at.desc()).limit(1))).scalar_one_or_none()
+
+
+async def _chat_leaves(session: AsyncSession, holder: Contact, chat: str, deal: Deal, actor: Actor) -> None:
+    """The chat goes on with the enquiry whose link was opened last; each buyer keeps their own enquiries."""
+    await give_up_chat(session, holder, chat)
+    if not _gone(holder) and (newest := await _newest_deal(session, holder)) is not None:
         left = _CHAT_LEFT_NOTE.format(number=deal.number)
         await deal_svc.add_note(session, newest, "channel", left, actor)
 
@@ -192,24 +210,30 @@ async def link_whatsapp(session: AsyncSession, deal: Deal, phone: str, actor: Ac
 
     19 Dec (Hamthan: "one phone, one chat"): a website buyer who already has another WhatsApp number keeps it.
     The link was opened from a second number (forwarded, or another person on the same website chat), so that
-    number goes on as its own buyer, and the deal gets a note for staff (`link_used`)."""
+    number goes on as its own buyer, and the deal gets a note for staff (`link_used`). 29 Dec: the same for an
+    enquiry that already belongs to a buyer with a channel of their own: a link never makes two saved buyers
+    one."""
     number = normalise_phone(phone)
     contact = await deal_svc.contact_of(session, deal)
-    found = await deal_svc.find_contact(session, "phone", number)
-    other = await visitors.saved_buyer(session, found) if found is not None else None
-    other = None if other is not None and other.id == contact.id else other
+    other = await deal_svc.find_contact(session, "phone", number)
+    if other is not None and (other.id == contact.id or visitors.guest_visit(other) is not None):
+        other = None  # this buyer; or only typed in a website chat, which makes nobody the buyer
     if contact.whatsapp_e164 is not None and contact.whatsapp_e164 != number:
         return await _refuse(session, deal, "whatsapp_link_used", "WhatsApp number", actor)
-    if other is None and number not in (contact.whatsapp_e164, contact.phone_e164):
-        if await visitors.shared_with_a_visit(session, deal):
+    shared = await visitors.shared_with_a_visit(session, deal)
+    if other is None and number not in (contact.whatsapp_e164, contact.phone_e164) and shared:
+        return await _refuse(session, deal, "whatsapp_link_used", "WhatsApp number", actor)
+    if other is not None:
+        typed_it = await visitors.typed_theirs(session, contact, other)
+        another = bool(contact.phone_e164 or contact.email) and _another_name(contact, other)
+        of_a_buyer = shared or not await visitors.only_typed(session, contact)
+        if not typed_it and (another or of_a_buyer):
             return await _refuse(session, deal, "whatsapp_link_used", "WhatsApp number", actor)
-    elif other is not None:
-        typed_it = contact.same_as_id == other.id and contact.same_as_why in visitors.SHOWN_UNDER
-        gave_a_detail = bool(contact.phone_e164 or contact.email)
-        if not typed_it and gave_a_detail and _another_name(contact, other):
-            return await _refuse(session, deal, "whatsapp_link_used", "WhatsApp number", actor)
-        contact = await visitors.join(session, contact, other, actor, deal=deal)
-    contact.whatsapp_e164 = number
+        if await visitors.only_typed(session, other):  # they had typed this number; here it is proven
+            await visitors.join(session, other, contact, actor, deal=deal)
+        else:
+            contact = await visitors.join(session, contact, other, actor, deal=deal)
+    contact.whatsapp_e164 = contact.whatsapp_e164 or number
     contact.phone_e164 = contact.phone_e164 or number
     contact.phone_status = "verified"  # §8.2: the buyer wrote from it
     await session.flush()
