@@ -78,12 +78,14 @@ on queue `kx` and `worker-ai` on queue `kx.ai` in threads, plus api, beat and mi
 ```
 buyer message ─► webhook (Meta / website API) ─► automation.inbound_messages + outbox
    ─► relay ─► EventBus ─► scheduled_jobs ─► worker: AgentService.run
-        ├─ website only: the visitor's email / phone / name read by rules first (WP-H7, §5a)
+        ├─ whose message it is: the enquiry this account may go on with (28 Dec, `CrmGateway.deal_of_chat`)
+        ├─ website only: the visitor's email / phone read by rules first, the name by the AI (WP-H7, #423, §5a)
         ├─ knowledge search: TEI embedding (2 s) + full-text, RRF; same-model chunks only
         ├─ LLM: the first vendor (KX_PLATFORM__LLM_PRIMARY; production: Claude, Sonnet for money turns,
         │       Haiku otherwise) [→ the other vendor as standby] [→ safe reply + the next question]
         ├─ price guard (fails closed) on the reply, whichever model answered
-        ├─ a reply that asks nothing gets the next question from the deal (WP-H3, runtime/next_step.py)
+        ├─ the order summary, written by the backend, when it is due (28 Dec, runtime/order_summary.py)
+        ├─ the next question only when the order still needs something (28 Dec, #421, runtime/next_step.py)
         └─ reply ─► OutboundService (consent, quiet hours, opt-out, rate limit, send grant for priced kinds)
                   ─► channel: WhatsApp (Meta) | email (Stalwart → SES) ─► status webhooks / mail poll
 ```
@@ -97,6 +99,22 @@ one confirm question before the stop (#302); the guards on the AI's own replies 
 moves on a product number (#305, #379); the voice pause words (#307); the Telegram link check (#310); reading contact details. A money turn
 makes one strong-model call to read the buyer's intent and numbers, the backend's ladder sets the price and the
 fast model writes the reply (#326, target under 10 s); a website turn stops waiting after 25 s (#243).
+
+**Built 28-29 Dec (`fix.md`, #409-#424): one order, one summary, one yes.**
+
+- **The order as it is discussed now** is worked out in one place (`kx.crm.quotes.order`): the enquiry's lines say
+  what the buyer wants, the quotation's lines what was quoted. The AI, the summary, the negotiation, the forms and the
+  final quotation all read it. A change the buyer says is saved on the enquiry at once (`negotiation/enquiry.py`).
+- **The summary** (`negotiation/summary.py`) is text of the backend, never of the model: every line, price, total, date
+  and place. It keeps a key of what was shown last; a yes counts only for that key. The yes to the first summary marks
+  the quotation "confirmed by the buyer"; the yes to a later one makes the final quotation (`negotiation/service.py`).
+- **Stages:** every save looks at the whole list of §8 and moves the deal to QUALIFIED itself (`deals/qualify.py`).
+- **Requests:** one card per deal for all changes (`change_requests/changes.py`), one price request for the manager
+  (`change_requests/prices.py`), questions with the AI's own suggestion. Each says who acts next: team, buyer or approval.
+  What the team decides goes back to the buyer through the AI (`kx.agents.runtime.team_news`).
+- **Who a visitor is** (`deals/visitors.py`): a website visit has a record of its own. A typed phone or email only marks
+  the likely buyer for our staff; what the chat may see and change stays that of the visit until the buyer is proven
+  (`deals/whose_chat.py`). Row locks go deal first, then card, approval and version, then contact.
 
 ## 5. Website voice call
 
@@ -142,12 +160,12 @@ Every action is checked against the site map the CMS builds (`GET /v1/content/ma
 id). The live test of 20 Nov ran the current website against this flow with the real model
 (`live-test/TEST_REPORT.md` §16).
 
-**Built 15 Dec (WP-H1 … H7, after Hamthan's live website test):** the visitor's email, phone and name are read
-from their own words by rules before the AI answers (`kx.core.contact_text`, `kx.agents.website.contact_reader`):
+**Built 15 Dec (WP-H1 … H7, after Hamthan's live website test):** the visitor's email and phone are read
+from their own words by rules (the name by the stronger model since 28 Dec, #423) before the AI answers (`kx.core.contact_text`, `kx.agents.website.contact_reader`):
 what is sure is saved, a doubt goes to the SMART model, and a doubt that remains is asked once ("Just to confirm,
 is … your email?", kept in `agents.visitors.pending_contact`, agents_0010). Nothing is qualified, requested or
-promised before the visitor chose WhatsApp, email or Telegram, in their own words (WP-H2); every reply ends with
-one follow-up question (WP-H3); an empty site map counts as none and the instant layer also moves on "navigate",
+promised before the visitor chose WhatsApp, email or Telegram, in their own words (WP-H2); a reply asks
+only for something the order still needs (28 Dec, #421; before: a question under every reply, WP-H3); an empty site map counts as none and the instant layer also moves on "navigate",
 "go", "redirect", "page" and plurals (WP-H4). On 16 Dec the website test passed against the authentic local stack
 (#315): 76 model calls, all Gemini 3.8 Flash, pages moved, Arabic answered, no price in a reply.
 

@@ -68,6 +68,18 @@ schedule table), `models.py` (ORM), `repo.py` (queries), `retention.py`, `__init
 **Package level:** `handlers.py` (event reactions), `orm.py` (ORM), `retention.py`, `testing.py` (test doubles
 shipped with the package), `__init__.py` (public surface).
 
+## The files of `kx.agents` added on 28-29 Dec (`fix.md`)
+
+| File | What it is for |
+| --- | --- |
+| `graphs/reading.py` | what a buyer's message asks (price, quantity, date, place, yes, change), read by the stronger model and checked by rules |
+| `runtime/order_summary.py` | the order summary in one fixed layout, from the CRM's own figures |
+| `runtime/team_news.py` | what our team decided, told to the buyer by the AI |
+| `tools/saved.py` | what a save did (moved to Qualified, quotation prepared, what is missing), told to the AI |
+| `tools/channel.py` | only the buyer's own words change their channel |
+| `website/names.py` | the visitor's name and company, read by the stronger model |
+| `memory/notes.py` | the AI's notes of a long chat never win over the saved deal |
+
 ## The import rules (import-linter, `pyproject.toml`)
 
 A slice imports only slices below it. Slices on the same line never import each other.
