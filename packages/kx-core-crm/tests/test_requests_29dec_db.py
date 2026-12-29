@@ -196,6 +196,39 @@ async def test_the_quotation_made_by_hand_answers_a_quantity_without_a_price(
     assert (await _quoted(databases, deal_id))[1] == [(D(5), D("170.00"))]
 
 
+async def test_a_request_from_before_the_update_takes_a_new_change(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """D-2026-00093 on the live data: "delivery to Qatar" was saved without the row's state, and the buyer's
+    next change ("make it 20 units") failed on it."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent(databases, deps)
+    now = datetime.now(UTC)
+    async with databases.transaction(CRM) as s:
+        old = m.ChangeRequest(
+            id=new_id(),
+            alert_ref=new_id(),
+            deal_id=deal_id,
+            type="delivery",
+            buyer_text="send to Qatar",
+            fields=[{"field": "delivery_place", "current": None, "requested": "send to Qatar"}],
+            status="in_progress",
+            assigned_to=SALES_ID,
+            sla_due_at=now,
+            waits_since=now,
+        )
+        s.add(old)
+    done = await gw.change_order(deal_id, OrderChange(quantity=D(120)), "make it 120 units", CLOSER)
+    assert done.kind == "noted" and done.order is not None
+    assert done.order.waiting == ("delivery place: send to Qatar",)  # that one still waits for our team
+    (card,) = await _cards(databases, deal_id)
+    assert [(r["field"], r["state"]) for r in card.fields] == [
+        ("delivery_place", "open"),
+        ("quantity", "open"),
+    ]
+    assert card.waits_for == "team"
+
+
 # ---------------------------------------------------------------- a refused or stopped version
 async def test_after_a_refused_special_price_our_quotation_can_be_agreed_to(
     databases: Databases, deps: CrmDeps

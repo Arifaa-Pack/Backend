@@ -693,8 +693,30 @@ kxs deploy app ghcr.io/arifaa-pack/app:<tag>@sha256:<digest>
 kxs deploy web crm-web ghcr.io/arifaa-pack/crm:<tag>@sha256:<digest>
 tail ~/secrets/deploy-history.log          # every deploy, old -> new
 ```
-- **Rollback:** `kxs deploy app <the previous reference from deploy-history.log>`. Migrations are expand / contract, so the old code still runs on the new schema.
-- **Downtime:** the api is down for a few seconds, so deploy outside sales hours.
+- **Before an update that brings database changes** (the release notes say so; the one of 29 Dec does: `crm_0053` to `crm_0055`), make a copy of the databases while nothing writes to them. It takes a minute or two:
+  ```bash
+  kxs dc app stop api worker worker-ai beat                     # nothing writes any more
+  mkdir -p ~/before-update && chmod 700 ~/before-update
+  for db in crm automation agents cms; do
+    kxs dc data exec -T postgres pg_dump -Fc -d "pack_$db" > ~/before-update/pack_$db.dump
+  done
+  ls -lh ~/before-update                                        # four files, none of them empty
+  kxs deploy app ghcr.io/arifaa-pack/app:<tag>@sha256:<digest>  # migrates, then starts everything again
+  ```
+- **The way back** (`~/secrets/deploy-history.log` has the previous reference):
+  - *The update brought no database change:* `kxs deploy app <the previous reference>`.
+  - *It did:* the older version cannot read everything the newer one has saved (a price request, for example, is a new kind of record), so its copy goes back in as well. **What was saved after the update is lost**, so decide this early:
+    ```bash
+    kxs dc app stop api worker worker-ai beat
+    kxs dc data stop pgbouncer                                  # it holds connections; a database in use is not replaced
+    for db in crm automation agents cms; do
+      kxs dc data exec -T postgres pg_restore --clean --if-exists --create -d postgres < ~/before-update/pack_$db.dump
+    done
+    kxs dc data start pgbouncer
+    kxs deploy app <the previous reference>
+    ```
+  - Up to 29 Dec this page said the older version always runs on the newer database. It did not even start: its `migrate` step stopped with "Can't locate revision". From this version on, `migrate` leaves a newer database alone and says so in the log (`migrate.database_newer`).
+- **Downtime:** the api is down for a few seconds (with the copy: a minute or two), so deploy outside sales hours.
 - **Changes to `infra/`** (compose files, overrides, scripts) are never pulled by a deploy, on purpose: GitHub's key cannot change what runs. Before deploying a release that changed them, run `cd ~/kairox && git pull`, then `kxs up`.
 
 ## Part 8. Backups and monitoring

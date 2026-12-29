@@ -8,6 +8,7 @@ path from a 0001 database that already holds data, idempotency, and the new cons
 from __future__ import annotations
 
 import importlib.util
+import json
 import pathlib
 import uuid
 from collections.abc import Iterator
@@ -417,3 +418,184 @@ def test_the_managers_earlier_steps_get_their_reason(upgraded: dict[str, str]) -
         ).fetchall()
         assert dict(rows) == {by_hand: "no_catalogue_price", too_low: "below_minimum", sales: None}
         c.rollback()
+
+
+# ---------------------------------------------------------------- the update of real data (29 Dec)
+def _before_0054(c: Any) -> Any:
+    """The database as it was before crm_0054; returns that revision."""
+    crm = {m.revision: m for m in _revisions("crm")}
+    for name in sorted((r for r in crm if r > "crm_0054"), reverse=True):
+        c.execute(crm[name].DOWN.encode())
+    c.execute(crm["crm_0054"].DOWN.encode())
+    c.execute("SET search_path = crm")
+    return crm["crm_0054"]
+
+
+class _Quoted:
+    """A deal with one enquiry line and one sent quotation line, on the old database."""
+
+    def __init__(
+        self, c: Any, number: str, *, asked: str, quoted: str, unit: str = "kg", per: int = 1
+    ) -> None:
+        self.c, self.deal, self.line, self.quote = c, uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+        c.execute(
+            "INSERT INTO deals (id, number, primary_contact_id, stage, source, currency) VALUES "
+            "(%s, %s, '00000000-0000-7000-8000-000000000002', 'NEGOTIATION', 'whatsapp', 'AED')",
+            (self.deal, number),
+        )
+        c.execute(
+            "INSERT INTO deal_requirements (id, deal_id, product_text, quantity, unit, captured_by) "
+            "VALUES (%s, %s, 'Foil 45 cm', %s, %s, 'ai')",
+            (self.line, self.deal, asked, unit),
+        )
+        c.execute("INSERT INTO quotes (id, deal_id) VALUES (%s, %s)", (self.quote, self.deal))
+        self.version = self.quotation(1, quoted, unit=unit, per=per)
+
+    def quotation(self, no: int, quantity: str, *, unit: str = "kg", per: int = 1) -> uuid.UUID:
+        ref = uuid.uuid4()
+        self.c.execute(
+            "INSERT INTO quote_versions (id, quote_id, version_no, kind, status, currency, subtotal, total, "
+            "total_aed, validity_days, created_by_type, created_by, created_at) VALUES "
+            "(%s, %s, %s, %s, 'draft', 'AED', 100, 105, 105, 7, 'user', 'x', clock_timestamp())",
+            (ref, self.quote, no, "initial" if no == 1 else "revision"),
+        )
+        self.c.execute(
+            "INSERT INTO quote_lines (quote_version_id, line_no, description, quantity, unit, unit_price, "
+            "line_total, pieces_per_unit) VALUES (%s, 1, 'Foil 45 cm', %s, %s, 364, 100, %s)",
+            (ref, quantity, unit, per),
+        )
+        for status in ("pending_approval", "approved", "sent"):
+            self.c.execute("UPDATE quote_versions SET status = %s WHERE id = %s", (status, ref))
+        return ref
+
+    def request(self, type: str, requested: str) -> uuid.UUID:
+        ref = uuid.uuid4()
+        fields = json.dumps([{"field": type, "current": None, "requested": requested}])
+        self.c.execute(
+            "INSERT INTO change_requests (id, alert_ref, deal_id, type, buyer_text, fields, status, "
+            "sla_due_at, created_at) VALUES (%s, %s, %s, %s, %s, %s, 'open', now(), clock_timestamp())",
+            (ref, ref, self.deal, type, requested, fields),
+        )
+        return ref
+
+    def enquiry(self) -> tuple[Any, ...]:
+        row = self.c.execute(
+            "SELECT trim_scale(quantity)::text, pieces_per_unit, needed_by::text FROM deal_requirements "
+            "WHERE id = %s",
+            (self.line,),
+        ).fetchone()
+        return tuple(row)
+
+
+def test_the_enquiry_says_what_the_quotation_says_after_the_update(upgraded: dict[str, str]) -> None:
+    """The new version reads the order from the enquiry. A quantity only the quotation knew would have been
+    taken for a wish of the buyer: "2 kg instead of 3 kg", and nobody could say yes to it."""
+    with psycopg.connect(upgraded["crm"]) as c:
+        script = _before_0054(c)
+        by_hand = _Quoted(c, "D-MIG-1", asked="2", quoted="3")
+        in_units = _Quoted(c, "D-MIG-2", asked="50000", quoted="120", unit="pcs", per=500)
+        traded = _Quoted(c, "D-MIG-3", asked="40", quoted="40")
+        c.execute(
+            "INSERT INTO negotiation_rounds (deal_id, quote_version_id, round_no, channel, buyer_ask_quantity, "
+            "verdict, traded_for) VALUES (%s, %s, 1, 'telegram', 60, 'concession', 'quantity_increase')",
+            (traded.deal, traded.version),
+        )
+        wished = _Quoted(c, "D-MIG-4", asked="60", quoted="40")
+        wished.request("quantity", "60 kg")  # still open: the enquiry is what the buyer wants
+        other = _Quoted(c, "D-MIG-5", asked="4", quoted="100")
+        c.execute("UPDATE deal_requirements SET unit = 'rolls' WHERE id = %s", (other.line,))
+        for _ in range(2):  # a second run changes nothing
+            c.execute(script.SQL.encode())
+        assert by_hand.enquiry() == ("3", 1, None)
+        assert in_units.enquiry() == ("120", 500, None)
+        assert traded.enquiry() == ("60", 1, None)
+        assert wished.enquiry() == ("60", 1, None)
+        assert other.enquiry() == ("4", 1, None)  # rolls are no kg
+        c.rollback()
+
+
+def test_a_change_that_waited_for_a_yes_is_not_lost(upgraded: dict[str, str]) -> None:
+    with psycopg.connect(upgraded["crm"]) as c:
+        script = _before_0054(c)
+        deal, voided = (_Quoted(c, f"D-MIG-{n}", asked="40", quoted="40") for n in (6, 7))
+        for one, version in ((deal, deal.version), (voided, uuid.uuid4())):  # the second: replaced since
+            change = {"version_id": str(version), "quantities": {"1": "60"}, "text": "60 kg"}
+            c.execute(
+                "UPDATE deals SET pending_change = %s WHERE id = %s",
+                (json.dumps({**change, "needed_by": "2099-01-09"}), one.deal),
+            )
+        c.execute(script.SQL.encode())
+        assert deal.enquiry() == ("60", 1, "2099-01-09")
+        assert voided.enquiry()[0] == "40"
+        assert c.execute("SELECT count(*) FROM deals WHERE pending_change IS NOT NULL").fetchone() == (0,)
+        c.rollback()
+
+
+def test_a_request_a_later_quotation_answered_is_closed(upgraded: dict[str, str]) -> None:
+    """Before 28 Dec only a request the salesperson had linked was closed. An old one that stayed open would
+    hold back the buyer's yes for ever."""
+    with psycopg.connect(upgraded["crm"]) as c:
+        script = _before_0054(c)
+        deal = _Quoted(c, "D-MIG-8", asked="60", quoted="40")
+        answered, printing = deal.request("quantity", "60 kg"), deal.request("printing", "our logo")
+        second = deal.quotation(2, "60")
+        still = deal.request("delivery", "send to Qatar")
+        c.execute(script.SQL.encode())
+        rows = c.execute(
+            "SELECT id, status, resolved_version_id FROM change_requests WHERE deal_id = %s", (deal.deal,)
+        ).fetchall()
+        assert {r[0]: r[1:] for r in rows} == {
+            answered: ("resolved", second),
+            printing: ("open", None),  # a later quotation says nothing about the printing
+            still: ("open", None),
+        }
+        c.rollback()
+
+
+@pytest.mark.parametrize(
+    ("asked", "quantity"), [("60 kg", "60"), ("1,200 kg please", "1200"), ("4 rolls", None)]
+)
+def test_a_price_request_takes_the_quantity_and_the_product_along(
+    upgraded: dict[str, str], asked: str, quantity: str | None
+) -> None:
+    """The manager accepts "AED 300 for 60 kg", not 300 for the 40 kg of the old quotation."""
+    with psycopg.connect(upgraded["crm"]) as c:
+        script = _before_0054(c)
+        deal, task = _Quoted(c, "D-MIG-9", asked="40", quoted="40"), uuid.uuid4()
+        deal.request("quantity", asked)
+        c.execute(
+            "INSERT INTO tasks (id, deal_id, kind, status, due_at, payload) VALUES "
+            """(%s, %s, 'below_range_review', 'open', now(), '{"ask_unit_price": "300"}')""",
+            (task, deal.deal),
+        )
+        c.execute(script.SQL.encode())
+        ask = c.execute("SELECT ask FROM change_requests WHERE id = %s", (task,)).fetchone()
+        assert ask is not None
+        assert ask[0] == {
+            "unit_price": "300",
+            "currency": "AED",
+            "unit": "kg",
+            "pieces_per_unit": 1,
+            "product": "Foil 45 cm",
+            "quoted_price": "364",
+            "quoted_quantity": "40",
+            **({"quantity": quantity} if quantity else {}),
+        }
+        c.rollback()
+
+
+def test_an_older_version_starts_on_a_newer_database(upgraded: dict[str, str]) -> None:
+    """The way back after an update: the older image's `migrate` stopped with "Can't locate revision", so
+    nothing started. It leaves the newer database alone now."""
+    crm = upgraded["crm"]
+    with psycopg.connect(crm, autocommit=True) as c:
+        held = c.execute("SELECT version_num FROM public.alembic_version").fetchone()
+        assert held is not None
+        c.execute("UPDATE public.alembic_version SET version_num = 'crm_9999'")
+        try:
+            migrate({"crm": crm})
+            now = c.execute("SELECT version_num FROM public.alembic_version").fetchone()
+            assert now == ("crm_9999",)
+        finally:
+            c.execute("UPDATE public.alembic_version SET version_num = %s", held)
+    migrate({"crm": crm})

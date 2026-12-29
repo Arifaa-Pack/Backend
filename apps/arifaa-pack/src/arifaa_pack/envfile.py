@@ -41,6 +41,8 @@ def _value(value: str) -> str:
         if end > 0:
             inner = value[1:end]
             return inner.replace("\\n", "\n") if quote == '"' else inner
+    if value.startswith("#"):  # `KEY=  # what it is for`: an empty value (29 Dec: the comment became it)
+        return ""
     return value.split(" #", 1)[0].rstrip()
 
 

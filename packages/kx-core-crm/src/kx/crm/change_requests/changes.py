@@ -98,7 +98,7 @@ class _Said:
 def _merged(
     rows: Sequence[dict[str, Any]], changes: Sequence[Change], *, said: _Said, now: datetime
 ) -> list[dict[str, Any]]:
-    out = [dict(r) for r in rows]
+    out = [{"state": "open", **r} for r in rows]  # a row from before 28 Dec has no state: open
     for c in changes:
         old = next(
             (

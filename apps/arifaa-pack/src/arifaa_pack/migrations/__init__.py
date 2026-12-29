@@ -20,8 +20,10 @@ import psycopg
 from alembic import command, op
 from alembic.config import Config
 
+from kx.core.logging import get_logger
 from kx.core.settings import CoreSettings, LogicalDb, get_settings
 
+log = get_logger(__name__)
 HERE = pathlib.Path(__file__).resolve().parent
 DDL_FILES = {
     LogicalDb.CRM: "01_crm.sql",
@@ -62,7 +64,30 @@ def upgrade(
     dsns: dict[LogicalDb, str] | None = None,
 ) -> None:
     for db in dbs:
-        command.upgrade(config(db, (dsns or {}).get(db)), revision)
+        dsn = (dsns or {}).get(db)
+        if revision == "head" and (newer := _newer(db, dsn)) is not None:
+            log.warning(
+                "migrate.database_newer",
+                database=db.value,
+                revision=newer,
+                cause="older_code",
+                fix="this version is older than the database (a rollback): nothing is migrated. What the "
+                "newer version saved stays; docs/DEDICATED_SERVER_SETUP.md Part 7 says when to restore the "
+                "copy made before the update",
+            )
+            continue
+        command.upgrade(config(db, dsn), revision)
+
+
+def _newer(db: LogicalDb, dsn: str | None = None) -> str | None:
+    """The revision in the database when this code does not know it (29 Dec): the previous version is started
+    again after an update. Alembic stopped there ("Can't locate revision"), so the documented way back never
+    came up."""
+    from alembic.script import ScriptDirectory  # noqa: PLC0415
+
+    held, _ = status(db, dsn)
+    known = {r.revision for r in ScriptDirectory.from_config(config(db, dsn)).walk_revisions()}
+    return held if held is not None and held not in known else None
 
 
 def setup_checkpointer(dsn: str | None = None) -> None:

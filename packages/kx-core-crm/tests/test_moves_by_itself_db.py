@@ -19,7 +19,7 @@ from typing import Any
 import httpx
 import pytest
 from conftest import LIST_SKU, MGR_ID, SALES_ID, assign, complete, new_phone
-from sqlalchemy import select
+from sqlalchemy import select, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 from test_e2e_fixes_3dec_db import open_tasks, qualified_event, versions
@@ -138,6 +138,27 @@ async def test_a_complete_order_is_drafted_once(databases: Databases, deps: CrmD
     await qualified_event(databases, deps, deal_id)  # a replay
     assert [v.status for v in await versions(databases, deal_id)] == ["pending_approval"]
     assert await open_tasks(databases, deal_id, "pricing_needed") == []
+
+
+async def test_a_complete_deal_without_a_quotation_does_not_stand_still(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """29 Dec: the first draft of a deal failed (or it was QUALIFIED before the update): nothing made one until
+    somebody pressed "Request quote". The next save does; not while a person is pricing it."""
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _complete_but_the_name(gw)
+    await gw.set_contact(deal_id, ContactPatch(name="Omar"), AI)
+    assert await _stage(gw, deal_id) is DealStage.QUALIFIED and await versions(databases, deal_id) == []
+
+    async with databases.transaction(CRM) as s:
+        task = m.Task(deal_id=deal_id, kind="pricing_needed", payload={"why": "a special size"})
+        s.add(task)
+    await gw.set_contact(deal_id, ContactPatch(email=_email()), AI)
+    assert await versions(databases, deal_id) == []  # our salesperson is on it
+    async with databases.transaction(CRM) as s:
+        await s.execute(update(m.Task).where(m.Task.id == task.id).values(status="done"))
+    await gw.set_contact(deal_id, ContactPatch(company="ABC Foods"), AI)
+    assert len(await versions(databases, deal_id)) == 1
 
 
 async def test_after_a_stop_nothing_starts_by_itself(databases: Databases, deps: CrmDeps) -> None:

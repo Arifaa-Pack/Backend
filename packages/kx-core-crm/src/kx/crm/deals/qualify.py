@@ -20,7 +20,7 @@ from __future__ import annotations
 import uuid
 from typing import Final
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core.contracts import DealStage, QualifyResult
@@ -29,7 +29,7 @@ from kx.crm._shared.journal import Actor
 from kx.crm.assignment import api as assignment
 from kx.crm.deals import service as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Deal
+from kx.crm.models import ChangeRequest, Deal
 from kx.crm.quotes import api as quotes
 from kx.crm.rules import in_words, missing_fields, missing_for_a_person
 
@@ -47,9 +47,21 @@ async def after_save(session: AsyncSession, deps: CrmDeps, deal: Deal, *, reorde
     stage = DealStage(deal.stage)
     if stage is DealStage.NEW:
         return await _move(session, deps, deal)
-    if stage is DealStage.QUALIFIED and (reordered or deal.qualification == "basic"):
+    if stage is DealStage.QUALIFIED and (
+        reordered or deal.qualification == "basic" or not await _with_a_person(session, deal)
+    ):
         return await _first_quotation(session, deps, deal)
     return False
+
+
+async def _with_a_person(session: AsyncSession, deal: Deal) -> bool:
+    """Our team prices it: the "Pricing needed" task, or an open request (no price for the quantity). A
+    complete deal with neither and no quotation is one whose draft failed or never started: it stood still
+    until somebody pressed "Request quote" (29 Dec)."""
+    if await deal_svc.for_a_person(session, deal):
+        return True
+    still_open = ChangeRequest.status.in_(("open", "in_progress"))
+    return bool(await session.scalar(select(exists().where(ChangeRequest.deal_id == deal.id, still_open))))
 
 
 async def order_saved(

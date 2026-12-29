@@ -18,8 +18,9 @@
 #   stacks.conf    which stacks and services run (KX_STACKS, KX_APP_SERVICES, KX_WEB_SERVICES, KX_AI_SERVICES)
 #   compose.env    the values the compose files fill in (passwords, image references, paths)
 #   mail.env       the mail stack only (KX_STALWART_RECOVERY_ADMIN, first set-up only)
-# Every deploy is written to ~/secrets/deploy-history.log (old -> new image), so a rollback is
-# `kxs deploy app <the previous reference>`. Migrations are expand / contract: the old code runs on the new schema.
+# Every deploy is written to ~/secrets/deploy-history.log (old -> new image). The way back is
+# `kxs deploy app <the previous reference>`, but not after every update: when it brought database changes, first
+# read "The way back" in docs/DEDICATED_SERVER_SETUP.md Part 7 (a copy of the databases made BEFORE the update).
 set -euo pipefail
 
 REPO="${KX_REPO:-$HOME/kairox}"
@@ -184,7 +185,7 @@ deploy() {
   if wait_http "$url" 300; then
     echo "deployed ${pinned} (${tag:-no tag}): ${url} answers"
   else
-    die "deployed ${pinned}, but ${url} does not answer after 5 minutes; roll back with the previous reference in $SEC/deploy-history.log"
+    die "deployed ${pinned}, but ${url} does not answer after 5 minutes; the way back: docs/DEDICATED_SERVER_SETUP.md Part 7 (the previous reference is in $SEC/deploy-history.log)"
   fi
 }
 

@@ -70,7 +70,8 @@ WITH took AS (
   INSERT INTO deal_visits (visitor_ref, deal_id)
   SELECT DISTINCT ON (took.id) took.visitor_ref, d.id
     FROM took JOIN deals d ON d.primary_contact_id = took.id AND d.source IN ('web_chat', 'web_voice', 'web_form')
-   ORDER BY took.id, d.created_at DESC
+                          AND d.deleted_at IS NULL
+   ORDER BY took.id, (d.stage IN ('WON', 'LOST')), d.created_at DESC
   ON CONFLICT DO NOTHING
 )
 UPDATE contacts SET visitor_ref = NULL WHERE id IN (SELECT id FROM took);

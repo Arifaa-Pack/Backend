@@ -19,6 +19,7 @@ export KX_PLATFORM_PLAN=free
 KX_QUOTED="a # not a comment"
 KX_SINGLE='x y'
 KX_EMPTY=
+KX_NOT_SET=  # only a comment: no value
 NOT A LINE
 """
 
@@ -30,6 +31,7 @@ def test_the_compose_format_is_read() -> None:
     assert values["KX_PLATFORM_PLAN"] == "free"
     assert values["KX_QUOTED"] == "a # not a comment" and values["KX_SINGLE"] == "x y"
     assert values["KX_EMPTY"] == "" and "NOT A LINE" not in values
+    assert values["KX_NOT_SET"] == ""
 
 
 def test_a_variable_already_set_wins_and_a_missing_file_is_no_error(tmp_path: Path) -> None:
