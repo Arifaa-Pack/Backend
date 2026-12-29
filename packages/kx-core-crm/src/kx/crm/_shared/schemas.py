@@ -515,6 +515,9 @@ class QuoteVersionOut(_Out):
     approval: ApprovalBrief | None = None
     sent_at: datetime | None = None
     sent_channels: list[str] = []
+    buyer_confirmed_at: datetime | None = Field(
+        default=None, description="28 Dec: the buyer's clear yes in the chat to exactly this order"
+    )
     # 28 Dec (fix.md 44): every approval step, the oldest first, and the manager's part (null: none, or done)
     steps: list[ApprovalBrief] = []
     manager_step: ManagerStepOut | None = None
@@ -596,8 +599,8 @@ def _delivery_time(text: str | None) -> str | None:
 
 
 class QuoteEditsIn(BaseModel):
-    """§11.3 "Edit then approve" / §13.3 "Revise quote": only the fields that change. 28 Dec: a form sends the
-    quantity and the price of every line it shows, and `base_version_id`."""
+    """§11.3 "Edit then approve" / §13.3 "Revise quote": only the fields that change. 28 Dec: a form sends
+    everything it shows and `base_version_id`; a delivery place or a cover note sent empty is taken away."""
 
     lines: list[LineEditIn] = []
     base_version_id: uuid.UUID | None = Field(default=None, description=_SEEN)
@@ -635,7 +638,7 @@ class QuoteEditsIn(BaseModel):
             delivery_place=self.delivery_place,
             incoterm=self.incoterm,
             payment_terms_text=None,
-            buyer_note=self.buyer_note,
+            buyer_note=(self.buyer_note or "").strip() or None,
             cover_note=self.cover_note,
             note=self.note,
             answers=answers,
@@ -745,7 +748,8 @@ class ManualLineIn(BaseModel):
 class ManualQuoteIn(BaseModel):
     """D8: the salesperson prices a custom, printed or unpriced item by hand. 28 Dec (fix.md 39): with its
     delivery terms, place and freight. Send each line's `product_id`: a price at or above the item's minimum
-    then needs no manager (#209)."""
+    then needs no manager (#209). Send the `currency` the prices are typed in too: the buyer may have asked
+    for dollars while the form still showed dirhams."""
 
     lines: list[ManualLineIn] = Field(min_length=1)
     base_version_id: uuid.UUID | None = Field(default=None, description=_SEEN)
@@ -755,16 +759,22 @@ class ManualQuoteIn(BaseModel):
     freight: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     freight_description: str | None = Field(default=None, min_length=1, max_length=300)
     buyer_note: str | None = Field(default=None, max_length=500)
+    currency: str | None = Field(
+        default=None,
+        pattern="^[A-Za-z]{3}$",
+        description="AED or USD: what the prices are typed in. Left out: the deal's currency",
+    )
 
     def terms(self) -> QuoteEdits:
         return QuoteEdits(
             seen_version_id=self.base_version_id,
+            currency=self.currency,
             delivery_time_text=_delivery_time(self.delivery_time_text),
             delivery_place=self.delivery_place,
             incoterm=self.incoterm,
             freight=self.freight,
             freight_description=self.freight_description,
-            buyer_note=self.buyer_note,
+            buyer_note=(self.buyer_note or "").strip() or None,
         )
 
 
@@ -816,6 +826,11 @@ class QuoteFormLine(BaseModel):
     quoted_price: Decimal | None = None
     asked_price: Decimal | None = Field(default=None, description='"Buyer asked: AED 300"')
     why: str | None = Field(default=None, description="Why our system has no price for it")
+    replaces: str | None = Field(
+        default=None,
+        description="The product this line has on the quotation, when the buyer took this one instead: a "
+        "revision keeps that product, the Manual quote form quotes this one",
+    )
 
 
 class QuoteFormOut(BaseModel):
@@ -829,13 +844,20 @@ class QuoteFormOut(BaseModel):
     status: str | None = None
     waits_for: str | None = Field(default=None, description="Who the waiting quotation it replaces waits for")
     waits_for_role: str | None = None
-    currency: str
+    currency: str = Field(description="What the prices below are in; a Manual quote sends it back")
+    asked_currency: str | None = Field(
+        default=None, description="The currency the buyer asked for since, when it is not the quotation's"
+    )
     lines: list[QuoteFormLine]
     delivery_time_text: str | None = None
     delivery_place: str | None = None
     incoterm: str
     freight: Decimal | None = None
     freight_description: str | None = None
+    cover_note: str | None = None
+    delivery_warning: str | None = Field(
+        default=None, description="The delivery time is the date the buyer asked for: verify it (#368)"
+    )
     delivery: Literal["collect", "deliver"] | None = None
     place: str | None = Field(default=None, description='The place the buyer named: "Murzuk, Qatar"')
     check_delivery: bool = False

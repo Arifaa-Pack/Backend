@@ -238,6 +238,9 @@ async def test_a_change_is_saved_at_once_and_the_buyers_yes_makes_the_final_quot
     assert (line.quantity, line.unit_price) == (D(120), D("125.00"))
     assert (v.delivery_time_text, v.delivery_from_buyer) == ("By 20 February 2099", True)
     assert v.buyer_confirmed_at is not None and v.approver_summary is not None
+    assert (
+        QuoteVersionOut.model_validate(v).buyer_confirmed_at == v.buyer_confirmed_at
+    )  # the deal page says so
     assert f"quantity {now} instead of {was}" in v.approver_summary
     (card,) = await _cards(databases, deal_id)
     assert (card.waits_for, card.resolved_version_id) == ("approval", v.id)

@@ -80,7 +80,7 @@ async def says_the_same(
     rows = await session.scalars(
         select(QuoteLine).where(QuoteLine.quote_version_id == version.id).order_by(QuoteLine.line_no)
     )
-    said = {name: text.strip() for name, text in (words or {}).items() if text and text.strip()}
+    said = {name: text.strip() for name, text in (words or {}).items() if text is not None}
     return says == content_of(version, list(rows)) and all(
         text == (getattr(version, name) or "").strip() for name, text in said.items()
     )
@@ -96,8 +96,8 @@ async def waiting_already(
     note: str | None = None,
 ) -> QuoteVersion | None:
     """The waiting version when it says exactly this already (rule 1: the caller makes nothing), else None for
-    a new version. `words`: what the form wrote for the buyer, by the version's own column; one left empty
-    changes nothing. `note`: for our team; with one, what was sent back may be sent again as it is."""
+    a new version. `words`: what the form wrote for the buyer, by the version's own column (None: nothing
+    said about it). `note`: for our team; with one, what was sent back may be sent again as it is."""
     if (
         newest is not None
         and newest.status in (*WAITING, *_ANSWERED)

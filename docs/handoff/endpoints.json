@@ -636,6 +636,42 @@
       "package": "CRM"
     },
     {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Check revision",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/quotes/revise/check",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "28 Dec: what this revision would say, by the same code that makes it: a line with another quantity and no price gets the price our list has for it, so the form shows the price that will be saved; and whether the manager ",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Quote form",
+      "method": "GET",
+      "path": "/v1/deals/{deal_id}/quotes/form",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, ",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
       "folder": "03 Contacts, companies and deals",
       "name": "Switch the AI on / off for a deal",
       "method": "POST",
@@ -787,7 +823,7 @@
       ],
       "mfa_required": true,
       "auth": "staff",
-      "purpose": "§12 below-minimum alert, manager (MFA): set an approved special price (may be below the range, D3); it becomes a price the AI may state, and `resume_ai` hands the chat back to the AI.",
+      "purpose": "§12, manager or MD (MFA): set an approved special price (may be below the range, D3), for `quantity` when it is not the one discussed; the AI tells the buyer at once (`resume_ai`).",
       "expected_status": 204,
       "package": "CRM"
     },
@@ -1050,6 +1086,24 @@
     },
     {
       "folder": "05 Quotes, approvals and change requests",
+      "name": "Check manual quote",
+      "method": "POST",
+      "path": "/v1/deals/{deal_id}/quotes/manual/check",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "28 Dec: what this manual quotation would say, and whether the manager has to approve it first and why (`needs_manager`, `reason_text`: no catalogue price for this item, or a price below the minimum), so the form tells th",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
       "name": "Get one quote version",
       "method": "GET",
       "path": "/v1/quote-versions/{version_id}",
@@ -1287,6 +1341,56 @@
       "mfa_required": false,
       "auth": "staff",
       "purpose": "#376: answer the buyer's question (a card of type `question`, or any request that needs no new quotation).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Confirm",
+      "method": "POST",
+      "path": "/v1/change-requests/{cr_id}/confirm",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "28 Dec: \"The answer is right\": the AI answered the buyer's question at once from the product details (`ai_answer`) and the salesperson or the manager confirms it.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Answer price",
+      "method": "POST",
+      "path": "/v1/change-requests/{cr_id}/price",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "28 Dec: the manager or the MD (two-step sign-in) answers a price request: \"Accept\" (`accept` true, with the figures on the screen; 409 `ask_changed` when the buyer asked for another price meanwhile) or another price, for",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "05 Quotes, approvals and change requests",
+      "name": "Decline price",
+      "method": "POST",
+      "path": "/v1/change-requests/{cr_id}/price/decline",
+      "who": "manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)",
+      "roles": [
+        "manager",
+        "md"
+      ],
+      "mfa_required": true,
+      "auth": "staff",
+      "purpose": "28 Dec: the manager or the MD (two-step sign-in) declines a price request.",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -2059,7 +2163,7 @@
       ],
       "mfa_required": false,
       "auth": "staff",
-      "purpose": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179) and the expired details (#216 / #297).",
+      "purpose": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179), the expired details (#216 / #297) and (28 Dec) the saved buyer this record points to (`same_as`) or the records tha",
       "expected_status": 200,
       "package": "CRM"
     },
@@ -2094,6 +2198,42 @@
       "mfa_required": true,
       "auth": "staff",
       "purpose": "Soft delete a contact (manager / MD, MFA).",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Same buyer",
+      "method": "POST",
+      "path": "/v1/contacts/{contact_id}/same-buyer",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "28 Dec (Hamthan): a person joins two records by hand; the system never does it on a guess.",
+      "expected_status": 200,
+      "package": "CRM"
+    },
+    {
+      "folder": "03 Contacts, companies and deals",
+      "name": "Not same buyer",
+      "method": "POST",
+      "path": "/v1/contacts/{contact_id}/not-same-buyer",
+      "who": "sales, manager, md, admin",
+      "roles": [
+        "sales",
+        "manager",
+        "admin",
+        "md"
+      ],
+      "mfa_required": false,
+      "auth": "staff",
+      "purpose": "28 Dec (Hamthan): this visitor is not the saved buyer the record points to: a buyer of their own again, with their enquiries.",
       "expected_status": 200,
       "package": "CRM"
     },

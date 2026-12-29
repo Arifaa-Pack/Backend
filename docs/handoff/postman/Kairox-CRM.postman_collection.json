@@ -2451,7 +2451,7 @@
                 }
               ]
             },
-            "description": "#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once they confirmed their details, #179) holding their deals, one per product (#115), each with its stage. A website visitor not identified yet has `identified` false (\"Website visitor (not identified)\"); once identified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts cards, newest activity first. A salesperson sees only the buyers of their own deals (§3).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once they confirmed their details, #179) holding their deals, one per product (#115), each with its stage. A website visitor not identified yet has `identified` false (\"Website visitor (not identified)\"); once identified, the deal moves under the buyer's card. 28 Dec: so does the enquiry of a visitor who typed a saved buyer's phone or email, with `same_as` on it. The same filters as the deals board; `limit` counts cards, newest activity first. A salesperson sees only the buyers of their own deals (§3).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -2960,7 +2960,7 @@
                 "decline"
               ]
             },
-            "description": "#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a task to tell the buyer with this reason; the AI keeps the buyer engaged and never says \"declined\".\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 204\n\n**Also accepted:** 422 `no_request`: only after the AI asked for a special price on this deal (a buyer below the price).",
+            "description": "#101 (2 Dec): only the manager or the MD declines a special price (MFA). 28 Dec: the AI tells the buyer at once, politely, with our last valid offer. 422 `price_in_reason`: the reason may not name a price. The same as `POST /change-requests/{id}/price/decline`.\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 204\n\n**Also accepted:** 422 `no_request`: only after the AI asked for a special price on this deal (a buyer below the price).",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"note\": \"QA test\"\n}",
@@ -3454,7 +3454,7 @@
                 }
               ]
             },
-            "description": "Search by name, email or phone digits. A salesperson sees the contacts of their own deals.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "Search by name, email or phone digits. A salesperson sees the contacts of their own deals. 28 Dec: a visitor who typed a saved buyer's phone or email is on that buyer's page (`visitors`), not in this list.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -3488,7 +3488,7 @@
                 "{{contact_id}}"
               ]
             },
-            "description": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179) and the expired details (#216 / #297).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179), the expired details (#216 / #297) and (28 Dec) the saved buyer this record points to (`same_as`) or the records that point to this buyer (`visitors`).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -3577,6 +3577,82 @@
                 }
               }
             }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same buyer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/contacts/{{contact_id}}/same-buyer",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "contacts",
+                "{{contact_id}}",
+                "same-buyer"
+              ]
+            },
+            "description": "28 Dec (Hamthan): a person joins two records by hand; the system never does it on a guess. This record's enquiries go to the buyer `buyer_id` (empty: the one it points to), and what that buyer's record lacks is taken over; nothing saved is replaced. A website chat goes on with its own enquiries only. A salesperson joins records of their own deals. 409 when it is joined to another buyer already. Answers the buyer.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"buyer_id\": \"{{buyer_id}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Not same buyer",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/contacts/{{contact_id}}/not-same-buyer",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "contacts",
+                "{{contact_id}}",
+                "not-same-buyer"
+              ]
+            },
+            "description": "28 Dec (Hamthan): this visitor is not the saved buyer the record points to: a buyer of their own again, with their enquiries. A phone or email that is the saved buyer's is taken off this record. A record that points to nobody comes back unchanged.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -6131,7 +6207,7 @@
                 "revise"
               ]
             },
-            "description": "§11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
+            "description": "§11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3). 28 Dec: send `base_version_id` (the version the form shows) and every line's quantity and price as shown. `manager_step` in the answer says when the manager approves it first, and why. `unchanged`: the quotation that waits says exactly this already, nothing new was made. 409 `old_version`: another version was made since. 422 `no_changes`: nothing is different from what the buyer has, or from what was sent back (a `note` sends that again). 422 `delivery_time_no_date`.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"lines\": [\n    {\n      \"line_no\": 1,\n      \"quantity\": \"60000\"\n    }\n  ],\n  \"currency\": \"SAR\",\n  \"delivery_time_text\": \"15 working days after artwork approval\",\n  \"incoterm\": \"EXW\",\n  \"cover_note\": \"Revised for 60,000 pcs as discussed.\"\n}",
@@ -6350,7 +6426,7 @@
                 "offer"
               ]
             },
-            "description": "§12 below-minimum alert, manager (MFA): set an approved special price (may be below the range, D3); it becomes a price the AI may state, and `resume_ai` hands the chat back to the AI.\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 204",
+            "description": "§12, manager or MD (MFA): set an approved special price (may be below the range, D3), for `quantity` when it is not the one discussed; the AI tells the buyer at once (`resume_ai`). It answers an open price request, like `POST /change-requests/{id}/price`.\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 204",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"unit_price\": \"0.40\",\n  \"resume_ai\": true\n}",
@@ -6471,7 +6547,7 @@
                 "manual"
               ]
             },
-            "description": "D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved as usual.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
+            "description": "D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved as usual. 28 Dec: with its delivery terms, place and freight; `manager_step` in the answer says when the manager approves it first, and why. `unchanged`: the quotation that waits says exactly this already, nothing new was made. 409 `old_version`: another version was made since `base_version_id`. 422 `no_changes`: the buyer has exactly this quotation, or it was sent back like this. 422 `delivery_time_no_date`.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"lines\": [\n    {\n      \"description\": \"Printed aluminium container 750 ml, 2-colour logo on lid\",\n      \"quantity\": \"20000\",\n      \"unit_price\": \"0.65\",\n      \"unit\": \"pcs\"\n    }\n  ],\n  \"delivery_time_text\": \"20 working days after artwork approval\",\n  \"buyer_note\": \"Price includes printing plates.\"\n}",
@@ -6509,6 +6585,132 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status is 201\", function () { pm.response.to.have.status(201); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check revision",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/quotes/revise/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "quotes",
+                "revise",
+                "check"
+              ]
+            },
+            "description": "28 Dec: what this revision would say, by the same code that makes it: a line with another quantity and no price gets the price our list has for it, so the form shows the price that will be saved; and whether the manager has to approve it first, and why. Nothing is saved; the same refusals.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [],\n  \"base_version_id\": \"{{base_version_id}}\",\n  \"delivery_time_text\": \"QA test\",\n  \"delivery_place\": \"QA test\",\n  \"incoterm\": \"EXW\",\n  \"payment_terms_text\": \"QA test\",\n  \"note\": \"QA test\",\n  \"buyer_note\": \"QA test\",\n  \"cover_note\": \"QA test\",\n  \"currency\": \"AED\",\n  \"freight\": 1,\n  \"freight_description\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quote form",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/quotes/form",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "quotes",
+                "form"
+              ]
+            },
+            "description": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, and who a waiting quotation waits for.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Check manual quote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/deals/{{deal_id}}/quotes/manual/check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "deals",
+                "{{deal_id}}",
+                "quotes",
+                "manual",
+                "check"
+              ]
+            },
+            "description": "28 Dec: what this manual quotation would say, and whether the manager has to approve it first and why (`needs_manager`, `reason_text`: no catalogue price for this item, or a price below the minimum), so the form tells the salesperson before it is sent. Nothing is saved; the same refusals.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"lines\": [\n    {\n      \"description\": \"QA test\",\n      \"quantity\": 50000,\n      \"unit_price\": 1,\n      \"unit\": \"pcs\",\n      \"product_id\": \"{{product_id}}\",\n      \"pieces_per_unit\": 1\n    }\n  ],\n  \"base_version_id\": \"{{base_version_id}}\",\n  \"delivery_time_text\": \"QA test\",\n  \"delivery_place\": \"QA test\",\n  \"incoterm\": \"EXW\",\n  \"freight\": 1,\n  \"freight_description\": \"QA test\",\n  \"buyer_note\": \"QA test\",\n  \"currency\": \"AED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
                 ]
               }
             }
@@ -6604,10 +6806,16 @@
                   "value": "{{buyer_phone}}",
                   "description": "optional",
                   "disabled": true
+                },
+                {
+                  "key": "waits_for",
+                  "value": "team",
+                  "description": "one of: team, buyer, approval; optional",
+                  "disabled": true
                 }
               ]
             },
-            "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
+            "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. 28 Dec: a price below the minimum (`type` `price`) is here too; `waits_for` says who acts next (`team`, the buyer, or the approval of `revision`) and `actions` which buttons the signed-in person has. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not), `waits_for` and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200"
           },
           "event": [
             {
@@ -6672,6 +6880,12 @@
                   "key": "q",
                   "value": "{{buyer_phone}}",
                   "description": "optional",
+                  "disabled": true
+                },
+                {
+                  "key": "waits_for",
+                  "value": "team",
+                  "description": "one of: team, buyer, approval; optional",
                   "disabled": true
                 }
               ]
@@ -6797,7 +7011,7 @@
                 "revise"
               ]
             },
-            "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (§13.3-4). 422 `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
+            "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (§13.3-4). 422 `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376). 28 Dec: the same answers and refusals as `POST /deals/{id}/quotes/revise`.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 201",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"lines\": [],\n  \"delivery_time_text\": \"10 working days (express, as the buyer asked)\"\n}",
@@ -6935,6 +7149,142 @@
           ]
         },
         {
+          "name": "Confirm",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/change-requests/{{cr_id}}/confirm",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "change-requests",
+                "{{cr_id}}",
+                "confirm"
+              ]
+            },
+            "description": "28 Dec: \"The answer is right\": the AI answered the buyer's question at once from the product details (`ai_answer`) and the salesperson or the manager confirms it. The AI tells the buyer shortly that our team confirmed it, unless `tell_buyer` is false. 422 `no_ai_answer`: there is nothing to confirm, use `/answer`.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tell_buyer\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Answer price",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/change-requests/{{cr_id}}/price",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "change-requests",
+                "{{cr_id}}",
+                "price"
+              ]
+            },
+            "description": "28 Dec: the manager or the MD (two-step sign-in) answers a price request: \"Accept\" (`accept` true, with the figures on the screen; 409 `ask_changed` when the buyer asked for another price meanwhile) or another price, for `quantity` when it is not the one discussed. The AI tells the buyer at once. 422 `above_offer`: a special price is never above our current offer.\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"unit_price\": 1,\n  \"quantity\": 50000,\n  \"accept\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Decline price",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/v1/change-requests/{{cr_id}}/price/decline",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "v1",
+                "change-requests",
+                "{{cr_id}}",
+                "price",
+                "decline"
+              ]
+            },
+            "description": "28 Dec: the manager or the MD (two-step sign-in) declines a price request. The AI tells the buyer at once, politely, and repeats our last valid offer. 422 `price_in_reason`: the reason may not name a price (use \"Set another price\").\n\n**Who may call it:** manager, md + the two-step sign-in (mfa=true: the authenticator app or the email code, #333)\n\n**Expected on success:** HTTP 200",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"QA test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Ask manager",
           "request": {
             "method": "POST",
@@ -7001,7 +7351,7 @@
                 "decline"
               ]
             },
-            "description": "Decline the change request with a reason the buyer is told.\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
+            "description": "Decline the change request with a reason the buyer is told. 28 Dec: the enquiry says again what it said before the change, and a quotation prepared with it (`revision`) is stopped. 422 `price_request`: a price request has its own answer (`/price/decline`).\n\n**Who may call it:** sales, manager, md, admin\n\n**Expected on success:** HTTP 200",
             "body": {
               "mode": "raw",
               "raw": "{\n  \"reason\": \"Express production is not possible this month.\"\n}",

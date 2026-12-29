@@ -12,25 +12,27 @@ The §23 product of `test_price_list_db` (units of 500 pcs; 10-19 units AED 160.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal as D
 from typing import Any
 
 import httpx
 import pytest
-from conftest import LIST_PRODUCT_ID, MGR_ID, SALES_ID
-from sqlalchemy import func, select
+from conftest import LIST_CATEGORY, LIST_PRODUCT_ID, MGR_ID, SALES_ID, assign
+from sqlalchemy import func, select, update
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
 from test_approvals_db import sara_deal
 from test_buyer_changes_db import CLOSER
 from test_flow_db import MGR, SARA, approve_and_send, decide, open_approval, outbox
-from test_price_list_db import CRM, units_of_500  # noqa: F401 - the units fixture
+from test_price_list_db import CRM, list_deal, units_of_500  # noqa: F401 - the units fixture
 
 from kx.core import events as ev
 from kx.core.auth import Role
 from kx.core.contracts import OrderChange
 from kx.core.db import Databases
 from kx.crm import models as m
+from kx.crm._shared.quote_edits import CHECK_DATE
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
 
@@ -215,6 +217,137 @@ async def test_nothing_different_from_what_the_buyer_has_is_refused(
     assert _refusal(await client.post(url, json=lower)) == (422, "no_changes")  # sent back like this
     answered = await client.post(url, json={**lower, "note": "It is in the delivery time"})
     assert (answered.status_code, answered.json()["version_no"]) == (201, 3)
+
+
+async def _revise(client: httpx.AsyncClient, deal_id: uuid.UUID, **said: Any) -> dict[str, Any]:
+    """Send the Revise form as the screen does: everything it shows, with what the salesperson changed."""
+    form = await _form(client, deal_id)
+    body = {
+        "base_version_id": form["version_id"],
+        "lines": [
+            {k: line[k] for k in ("line_no", "quantity", "unit_price")}
+            for line in form["lines"]
+            if line["line_no"] is not None and line["replaces"] is None
+        ],
+        **{k: form[k] or "" for k in ("delivery_time_text", "delivery_place", "cover_note")},
+        "incoterm": form["incoterm"],
+        **said,
+    }
+    r = await client.post(f"/v1/deals/{deal_id}/quotes/revise", json=body)
+    assert r.status_code == 201, r.text
+    return dict(r.json())
+
+
+async def test_an_emptied_place_or_cover_note_is_gone(api: Api, databases: Databases, deps: CrmDeps) -> None:
+    """The form showed an empty delivery place, and the old one was still printed."""
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    deal_id = await _sent(databases, deps)
+    v2 = await _revise(client, deal_id, delivery_place="Dubai", incoterm="DAP", cover_note="Open to discuss.")
+    assert (v2["delivery_place"], v2["cover_note"]) == ("Dubai", "Open to discuss.")
+    form = await _form(client, deal_id)
+    assert (form["delivery_place"], form["cover_note"]) == ("Dubai", "Open to discuss.")
+    assert (await _revise(client, deal_id))["unchanged"] is True
+    v3 = await _revise(client, deal_id, cover_note="")
+    assert (v3["version_no"], v3["delivery_place"], v3["cover_note"]) == (3, "Dubai", None)
+    v4 = await _revise(client, deal_id, delivery_place="", incoterm="EXW")
+    assert (v4["version_no"], v4["delivery_place"], v4["incoterm"]) == (4, None, "EXW")
+
+
+async def test_the_date_on_the_form_is_the_one_saved(api: Api, databases: Databases, deps: CrmDeps) -> None:
+    """The buyer wants it earlier. Left as it is, their date keeps the warning to verify it; the earlier one
+    typed back is what the salesperson can do, and it is not filled in again."""
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent(databases, deps)
+    assert (await _form(client, deal_id))["delivery_warning"] is None  # a salesperson approved that date
+    await gw.change_order(
+        deal_id, OrderChange(needed_by=date(2099, 1, 20)), "we need it by 20 January", CLOSER
+    )
+    form = await _form(client, deal_id)
+    assert (form["delivery_time_text"], form["delivery_warning"]) == ("By 20 January 2099", CHECK_DATE)
+    theirs = await _revise(client, deal_id)
+    assert (theirs["delivery_time_text"], theirs["delivery_from_buyer"]) == ("By 20 January 2099", True)
+    ours = await _revise(client, deal_id, delivery_time_text="By 31 January 2099")
+    assert (ours["delivery_time_text"], ours["delivery_from_buyer"]) == ("By 31 January 2099", False)
+    after = await _form(client, deal_id)
+    assert (after["delivery_time_text"], after["delivery_warning"]) == ("By 31 January 2099", None)
+
+
+async def test_the_place_the_buyer_named_since_stands_in_the_form(
+    api: Api, databases: Databases, deps: CrmDeps
+) -> None:
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent(databases, deps)
+    exact = "Dubai, Jebel Ali gate 4"  # the salesperson's own words for it
+    await _revise(client, deal_id, delivery_place=exact, incoterm="DAP")
+    await approve_and_send(databases, deps, deal_id, SARA)
+    await gw.change_order(deal_id, OrderChange(city="Dubai", country="AE", collect=False), "to Dubai", CLOSER)
+    there = OrderChange(city="Murzuk", country="QA", collect=False)
+    await gw.change_order(deal_id, there, "send it to Murzuk in Qatar", CLOSER)
+    form = await _form(client, deal_id)
+    assert (form["delivery_place"], form["check_delivery"]) == ("Murzuk, Qatar", True)
+    v3 = await _revise(client, deal_id, delivery_place="Murzuk, Qatar: warehouse 2")
+    assert v3["delivery_place"] == "Murzuk, Qatar: warehouse 2"
+    form = await _form(client, deal_id)  # the quotation that waits has it already, in better words
+    assert (form["delivery_place"], form["check_delivery"]) == ("Murzuk, Qatar: warehouse 2", False)
+
+
+async def test_a_product_the_buyer_took_instead_is_not_shown_as_the_quoted_one(
+    api: Api, databases: Databases, deps: CrmDeps
+) -> None:
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    gw = CrmGatewayImpl(databases, deps)
+    deal_id = await _sent(databases, deps)
+    async with databases.transaction(CRM) as s:
+        s.add(m.Product(sku="FOIL-30", name="Aluminium foil 30 cm", category_code=LIST_CATEGORY))
+    await gw.change_order(deal_id, OrderChange(product_sku="FOIL-30"), "no, the foil 30 cm instead", CLOSER)
+    (line,) = (await _form(client, deal_id))["lines"]
+    assert (line["description"], line["line_no"]) == ("Aluminium foil 30 cm", 1)
+    assert line["replaces"] is not None and "750 ml" in line["replaces"]
+    assert line["unit_price"] is None and line["why"]
+
+
+async def test_the_first_manual_form_shows_what_the_quotation_will_print(
+    api: Api, databases: Databases, deps: CrmDeps
+) -> None:
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    deal_id = await list_deal(CrmGatewayImpl(databases, deps))  # they need it by 31 January 2099
+    await assign(databases, deal_id, SALES_ID)
+    form = await _form(client, deal_id)
+    assert (form["version_id"], form["delivery_time_text"]) == (None, "By 31 January 2099")
+    assert form["delivery_warning"] == CHECK_DATE
+    url = f"/v1/deals/{deal_id}/quotes/manual"
+    body = {"lines": [SPOON], "delivery_time_text": form["delivery_time_text"], "incoterm": "EXW"}
+    made = (await client.post(url, json=body)).json()
+    assert (made["delivery_time_text"], made["delivery_warning"]) == ("By 31 January 2099", CHECK_DATE)
+
+
+async def test_a_manual_quotation_is_in_the_currency_its_prices_were_typed_in(
+    api: Api, databases: Databases, deps: CrmDeps
+) -> None:
+    """The buyer asks for dollars while the first quotation waits: AED 12.50 never becomes USD 12.50."""
+    client, auth = api
+    auth.as_(Role.SALES, SALES_ID)
+    deal_id = await sara_deal(databases, deps)
+    assert (await _form(client, deal_id))["asked_currency"] is None
+    async with databases.transaction(CRM) as s:
+        await s.execute(update(m.Deal).where(m.Deal.id == deal_id).values(currency="USD"))
+    form = await _form(client, deal_id)
+    assert (form["currency"], form["asked_currency"]) == ("AED", "USD")
+    url = f"/v1/deals/{deal_id}/quotes/manual"
+    for typed_in in ("AED", "USD"):
+        checked = await client.post(f"{url}/check", json={"lines": [SPOON], "currency": typed_in})
+        assert checked.json()["currency"] == typed_in
+    made = (await client.post(url, json={"lines": [SPOON], "currency": form["currency"]})).json()
+    assert (made["currency"], D(made["lines"][0]["unit_price"])) == ("AED", D("12.50"))
+    bad = await client.post(url, json={"lines": [SPOON], "currency": "EUR"})
+    assert _refusal(bad) == (422, "currency")
 
 
 # ---------------------------------------------------------------- a manual quotation (38, 39)

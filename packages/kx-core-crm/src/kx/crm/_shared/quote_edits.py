@@ -83,7 +83,8 @@ class LineEdit:
 
 @dataclass(frozen=True, slots=True)
 class QuoteEdits:
-    """What the salesperson changed on the approval screen or the change-request card (§11.3, §13.3)."""
+    """What the salesperson changed on the approval screen or the change-request card (§11.3, §13.3). None
+    keeps what the quotation says; an empty delivery place or cover note takes it away (28 Dec)."""
 
     lines: tuple[LineEdit, ...] = ()
     delivery_time_text: str | None = None

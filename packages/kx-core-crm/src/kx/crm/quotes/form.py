@@ -11,14 +11,16 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from kx.core.currencies import QUOTE_CURRENCIES
 from kx.crm._shared import staff
-from kx.crm._shared.quote_edits import ManagerWhy, QuoteEdits, first_why
+from kx.crm._shared.quote_edits import CHECK_DATE, ManagerWhy, QuoteEdits, first_why
 from kx.crm._shared.schemas import (
     CheckedLine,
     PriceAskOut,
@@ -33,6 +35,8 @@ from kx.crm.deps import CrmDeps
 from kx.crm.models import Approval, Deal, QuoteVersion, User
 from kx.crm.negotiation import api as negotiation
 from kx.crm.pricing.api import quote_totals
+from kx.crm.quotes.delivery import by_date
+from kx.crm.quotes.issuing import local_today
 from kx.crm.quotes.offers import rounds_of
 from kx.crm.quotes.order import WHY, Order, order_now
 from kx.crm.quotes.repeats import WAITING, newest_version, says_the_same
@@ -53,6 +57,9 @@ async def form_for(session: AsyncSession, deps: CrmDeps, deal: Deal) -> QuoteFor
     incoterm = s.default_incoterm if newest is None else newest.incoterm
     if newest is None and wants == "deliver":
         incoterm = _DELIVERED
+    when, theirs = order.delivery_time, order.from_buyer
+    if newest is None and order.needed_by is not None and order.needed_by >= local_today(deps.now(), s):
+        when, theirs = by_date(order.needed_by), True  # what the first quotation prints when none is typed
     waits = await _waits_for(session, newest)
     return QuoteFormOut(
         version_id=None if newest is None else newest.id,
@@ -60,19 +67,43 @@ async def form_for(session: AsyncSession, deps: CrmDeps, deal: Deal) -> QuoteFor
         status=None if newest is None else newest.status,
         waits_for=waits.full_name if waits else None,
         waits_for_role=waits.role if waits else None,
-        currency=order.currency,
+        # The first quotation: the currency it will be written in, by the buyer's wish and the country
+        currency=s.quote_currency(order.country, deal.currency) if newest is None else order.currency,
+        asked_currency=None if newest is None else _asked_currency(deal, newest),
         lines=_lines(order, talk),
-        delivery_time_text=order.delivery_time,
-        delivery_place=(None if newest is None else newest.delivery_place)
-        or (place if wants == "deliver" else None),
+        delivery_time_text=when,
+        delivery_place=await _where(session, deal, newest, place if wants == "deliver" else None),
         incoterm=incoterm,
         freight=None if order.freight is None else order.freight.line_total,
         freight_description=None if order.freight is None else order.freight.description,
+        cover_note=None if newest is None else newest.cover_note,
+        delivery_warning=CHECK_DATE if theirs else None,
         delivery=wants,
         place=place,
         check_delivery=newest is not None and _other_delivery(newest, wants, place),
         price_talk=talk,
     )
+
+
+def _asked_currency(deal: Deal, version: QuoteVersion) -> str | None:
+    """Dollars or dirhams, when the buyer asked for the other one while their first quotation waited."""
+    return deal.currency if deal.currency in QUOTE_CURRENCIES and deal.currency != version.currency else None
+
+
+async def _where(
+    session: AsyncSession, deal: Deal, version: QuoteVersion | None, place: str | None
+) -> str | None:
+    """The delivery place a form starts with: the quotation's own words for it, which the salesperson may
+    have written more exactly, or the `place` the buyer named since."""
+    said = None if version is None else version.delivery_place
+    if version is None or place is None or not said:
+        return said or place
+    since = [
+        r["at"]
+        for r in await change_requests.open_changes(session, deal.id)
+        if r.get("field") == "delivery_place" and r.get("at")
+    ]
+    return place if any(datetime.fromisoformat(at) > version.created_at for at in since) else said
 
 
 def _other_delivery(version: QuoteVersion, wants: str | None, place: str | None) -> bool:
@@ -106,6 +137,7 @@ def _lines(order: Order, talk: PriceAskOut | None) -> list[QuoteFormLine]:
                 quoted_price=None if old is None else old.unit_price,
                 asked_price=talk.unit_price if n == 0 and talk is not None else None,
                 why=None if ln.why is None else WHY[ln.why],
+                replaces=old.description if old is not None and ln.replaced else None,
             )
         )
     return out

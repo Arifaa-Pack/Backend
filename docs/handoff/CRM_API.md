@@ -1790,7 +1790,7 @@ The public key that verifies staff access tokens (RS256, D26).
 
 #### `GET /v1/change-requests`
 
-Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.
+Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. 28 Dec: a price below the minimum (`type` `price`) is here too; `waits_for` says who acts next (`team`, the buyer, or the approval of `revision`) and `actions` which buttons the signed-in person has. BE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not), `waits_for` and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the totals. The answer stays a list.
 
 **Who:** sales, manager, admin, md
 
@@ -1806,6 +1806,7 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
 | `assigned_to` | query | string (uuid) or null | no |  |
 | `escalated` | query | boolean or null | no |  |
 | `q` | query | string or null | no |  |
+| `waits_for` | query | `team` \| `buyer` \| `approval` or null | no |  |
 
 **Response 200:** list of `ChangeRequestOut`
 
@@ -1835,7 +1836,37 @@ Open cards with SLA timers, oldest due first. A salesperson sees the cards of th
     "buyer_name": "<buyer_name>",
     "buyer_identified": false,
     "buyer_confirmed": false,
-    "company_name": "<company_name>"
+    "company_name": "<company_name>",
+    "title": "",
+    "deal_number": "<deal_number>",
+    "waits_for": "team",
+    "waits_since": "2026-12-15T09:00:00+04:00",
+    "ask": {
+      "currency": "AED",
+      "product": null,
+      "unit": "pcs",
+      "pieces_per_unit": 1,
+      "unit_price": null,
+      "quantity": null,
+      "quoted_price": null,
+      "quoted_quantity": null,
+      "offer_price": null,
+      "offer_quantity": null
+    },
+    "chat_before": "<chat_before>",
+    "ai_answer": "<ai_answer>",
+    "asked_again": 0,
+    "asked_again_at": "2026-12-15T09:00:00+04:00",
+    "revision": {
+      "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "version_no": 1,
+      "quote_number": "<quote_number>",
+      "kind": "<kind>",
+      "status": "<status>",
+      "approval_id": null,
+      "approval_kind": null
+    },
+    "actions": []
   }
 ]
 ```
@@ -1861,6 +1892,7 @@ BE-21 (19 Dec): how many open and closed cards the list has with these filters (
 | `assigned_to` | query | string (uuid) or null | no |  |
 | `escalated` | query | boolean or null | no |  |
 | `q` | query | string or null | no |  |
+| `waits_for` | query | `team` \| `buyer` \| `approval` or null | no |  |
 
 **Response 200:** `RequestCounts`
 
@@ -1918,7 +1950,37 @@ BE-21 (19 Dec): how many open and closed cards the list has with these filters (
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
   "buyer_confirmed": false,
-  "company_name": "<company_name>"
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
 }
 ```
 
@@ -1967,7 +2029,37 @@ Take the change request (starts work; the SLA keeps running).
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
   "buyer_confirmed": false,
-  "company_name": "<company_name>"
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
 }
 ```
 
@@ -1979,7 +2071,7 @@ Take the change request (starts work; the SLA keeps running).
 
 #### `POST /v1/change-requests/{cr_id}/revise`
 
-"Revise quote": a new version with the edits; approving it resolves the card (§13.3-4). 422 `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376).
+"Revise quote": a new version with the edits; approving it resolves the card (§13.3-4). 422 `question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376). 28 Dec: the same answers and refusals as `POST /deals/{id}/quotes/revise`.
 
 **Who:** sales, manager, admin, md
 
@@ -1994,7 +2086,8 @@ Take the change request (starts work; the SLA keeps running).
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
-| `delivery_time_text` | string or null | no |  |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
@@ -2010,6 +2103,7 @@ Take the change request (starts work; the SLA keeps running).
 ```json
 {
   "lines": [],
+  "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -2062,8 +2156,15 @@ Take the change request (starts work; the SLA keeps running).
   "created_at": "2026-12-15T09:00:00+04:00",
   "lines": [],
   "approval": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "kind": "<kind>",
     "status": "<status>",
+    "reason": "below_minimum",
+    "required_role": "<required_role>",
+    "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "assigned_user_name": "<assigned_user_name>",
+    "submitted_at": "2026-12-15T09:00:00+04:00",
+    "deadline_at": "2026-12-15T09:00:00+04:00",
     "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decided_by_name": "<decided_by_name>",
     "decided_at": "2026-12-15T09:00:00+04:00",
@@ -2071,6 +2172,23 @@ Take the change request (starts work; the SLA keeps running).
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
   "sent_channels": [],
+  "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+  "steps": [],
+  "manager_step": {
+    "state": "waiting",
+    "made": "manual",
+    "reason": "below_minimum",
+    "reason_text": "<reason_text>",
+    "manager_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "manager_name": "<manager_name>",
+    "manager_role": "<manager_role>",
+    "asked_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "asked_by_name": "<asked_by_name>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "due_at": "2026-12-15T09:00:00+04:00",
+    "note": "<note>"
+  },
+  "unchanged": false,
   "delivery_warning": "<delivery_warning>"
 }
 ```
@@ -2136,7 +2254,37 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
   "buyer_confirmed": false,
-  "company_name": "<company_name>"
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
 }
 ```
 
@@ -2203,7 +2351,326 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
   "buyer_confirmed": false,
-  "company_name": "<company_name>"
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/change-requests/{cr_id}/confirm`
+
+28 Dec: "The answer is right": the AI answered the buyer's question at once from the product details (`ai_answer`) and the salesperson or the manager confirms it. The AI tells the buyer shortly that our team confirmed it, unless `tell_buyer` is false. 422 `no_ai_answer`: there is nothing to confirm, use `/answer`.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `cr_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `ConfirmAnswerIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `tell_buyer` | boolean | no | default `true` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "tell_buyer": true
+}
+```
+
+</details>
+
+**Response 200:** `ChangeRequestOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "type": "<type>",
+  "buyer_text": "<buyer_text>",
+  "buyer_text_en": "<buyer_text_en>",
+  "fields": [
+    {}
+  ],
+  "ai_notes": "<ai_notes>",
+  "status": "<status>",
+  "assigned_to": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "sla_due_at": "2026-12-15T09:00:00+04:00",
+  "escalated_at": "2026-12-15T09:00:00+04:00",
+  "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/change-requests/{cr_id}/price`
+
+28 Dec: the manager or the MD (two-step sign-in) answers a price request: "Accept" (`accept` true, with the figures on the screen; 409 `ask_changed` when the buyer asked for another price meanwhile) or another price, for `quantity` when it is not the one discussed. The AI tells the buyer at once. 422 `above_offer`: a special price is never above our current offer.
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `cr_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `PriceAnswerIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `unit_price` | number or string | yes |  |
+| `quantity` | number or string or null | no |  |
+| `accept` | boolean | no | default `false` |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "unit_price": 1,
+  "quantity": 50000,
+  "accept": false
+}
+```
+
+</details>
+
+**Response 200:** `ChangeRequestOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "type": "<type>",
+  "buyer_text": "<buyer_text>",
+  "buyer_text_en": "<buyer_text_en>",
+  "fields": [
+    {}
+  ],
+  "ai_notes": "<ai_notes>",
+  "status": "<status>",
+  "assigned_to": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "sla_due_at": "2026-12-15T09:00:00+04:00",
+  "escalated_at": "2026-12-15T09:00:00+04:00",
+  "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/change-requests/{cr_id}/price/decline`
+
+28 Dec: the manager or the MD (two-step sign-in) declines a price request. The AI tells the buyer at once, politely, and repeats our last valid offer. 422 `price_in_reason`: the reason may not name a price (use "Set another price").
+
+**Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `cr_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `DeclineIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `reason` | string | yes | min length 1; max length 1000 |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "reason": "<reason>"
+}
+```
+
+</details>
+
+**Response 200:** `ChangeRequestOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "type": "<type>",
+  "buyer_text": "<buyer_text>",
+  "buyer_text_en": "<buyer_text_en>",
+  "fields": [
+    {}
+  ],
+  "ai_notes": "<ai_notes>",
+  "status": "<status>",
+  "assigned_to": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "sla_due_at": "2026-12-15T09:00:00+04:00",
+  "escalated_at": "2026-12-15T09:00:00+04:00",
+  "resolved_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "decline_reason": "<decline_reason>",
+  "answer": "<answer>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "buyer_name": "<buyer_name>",
+  "buyer_identified": false,
+  "buyer_confirmed": false,
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
 }
 ```
 
@@ -2268,7 +2735,37 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
   "buyer_confirmed": false,
-  "company_name": "<company_name>"
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
 }
 ```
 
@@ -2280,7 +2777,7 @@ Close the change request as done: §13.4 "Resolved (new version sent)", so `vers
 
 #### `POST /v1/change-requests/{cr_id}/decline`
 
-Decline the change request with a reason the buyer is told.
+Decline the change request with a reason the buyer is told. 28 Dec: the enquiry says again what it said before the change, and a quotation prepared with it (`revision`) is stopped. 422 `price_request`: a price request has its own answer (`/price/decline`).
 
 **Who:** sales, manager, admin, md
 
@@ -2333,7 +2830,37 @@ Decline the change request with a reason the buyer is told.
   "buyer_name": "<buyer_name>",
   "buyer_identified": false,
   "buyer_confirmed": false,
-  "company_name": "<company_name>"
+  "company_name": "<company_name>",
+  "title": "",
+  "deal_number": "<deal_number>",
+  "waits_for": "team",
+  "waits_since": "2026-12-15T09:00:00+04:00",
+  "ask": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  },
+  "chat_before": "<chat_before>",
+  "ai_answer": "<ai_answer>",
+  "asked_again": 0,
+  "asked_again_at": "2026-12-15T09:00:00+04:00",
+  "revision": {
+    "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "version_no": 1,
+    "quote_number": "<quote_number>",
+    "kind": "<kind>",
+    "status": "<status>",
+    "approval_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "approval_kind": "<approval_kind>"
+  },
+  "actions": []
 }
 ```
 
@@ -2740,10 +3267,12 @@ Remove the logo from quotes.
       "updated_at": "2026-12-15T09:00:00+04:00",
       "created_at": "2026-12-15T09:00:00+04:00",
       "quotation_in_progress": false,
+      "manager_approval": "waiting",
       "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "buyer_name": "<buyer_name>",
       "buyer_confirmed": false,
       "buyer_identified": false,
+      "same_as": null,
       "products": [
         "<products>"
       ],
@@ -2826,10 +3355,16 @@ Remove the logo from quotes.
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -2858,7 +3393,12 @@ Remove the logo from quotes.
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -2901,7 +3441,7 @@ Remove the logo from quotes.
 
 #### `GET /v1/deals/buyers`
 
-#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once they confirmed their details, #179) holding their deals, one per product (#115), each with its stage. A website visitor not identified yet has `identified` false ("Website visitor (not identified)"); once identified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts cards, newest activity first. A salesperson sees only the buyers of their own deals (§3).
+#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the ✓✓ once they confirmed their details, #179) holding their deals, one per product (#115), each with its stage. A website visitor not identified yet has `identified` false ("Website visitor (not identified)"); once identified, the deal moves under the buyer's card. 28 Dec: so does the enquiry of a visitor who typed a saved buyer's phone or email, with `same_as` on it. The same filters as the deals board; `limit` counts cards, newest activity first. A salesperson sees only the buyers of their own deals (§3).
 
 **Who:** sales, manager, admin, md
 
@@ -2990,10 +3530,16 @@ Remove the logo from quotes.
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -3022,7 +3568,12 @@ Remove the logo from quotes.
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -3214,8 +3765,15 @@ BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals
     "created_at": "2026-12-15T09:00:00+04:00",
     "lines": [],
     "approval": {
+      "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "kind": "<kind>",
       "status": "<status>",
+      "reason": null,
+      "required_role": "<required_role>",
+      "assigned_user_id": null,
+      "assigned_user_name": null,
+      "submitted_at": "2026-12-15T09:00:00+04:00",
+      "deadline_at": "2026-12-15T09:00:00+04:00",
       "decided_by": null,
       "decided_by_name": null,
       "decided_at": null,
@@ -3223,6 +3781,23 @@ BE-29 (19 Dec): an internal note on the deal (the salesperson on their own deals
     },
     "sent_at": "2026-12-15T09:00:00+04:00",
     "sent_channels": [],
+    "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+    "steps": [],
+    "manager_step": {
+      "state": "waiting",
+      "made": "manual",
+      "reason": null,
+      "reason_text": null,
+      "manager_id": null,
+      "manager_name": "<manager_name>",
+      "manager_role": "<manager_role>",
+      "asked_by": null,
+      "asked_by_name": null,
+      "at": "2026-12-15T09:00:00+04:00",
+      "due_at": null,
+      "note": null
+    },
+    "unchanged": false,
     "delivery_warning": "<delivery_warning>"
   }
 ]
@@ -3283,8 +3858,15 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
   "created_at": "2026-12-15T09:00:00+04:00",
   "lines": [],
   "approval": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "kind": "<kind>",
     "status": "<status>",
+    "reason": "below_minimum",
+    "required_role": "<required_role>",
+    "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "assigned_user_name": "<assigned_user_name>",
+    "submitted_at": "2026-12-15T09:00:00+04:00",
+    "deadline_at": "2026-12-15T09:00:00+04:00",
     "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decided_by_name": "<decided_by_name>",
     "decided_at": "2026-12-15T09:00:00+04:00",
@@ -3292,6 +3874,23 @@ Ask the backend to build the quote from the price list (§11.1). The AI never pr
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
   "sent_channels": [],
+  "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+  "steps": [],
+  "manager_step": {
+    "state": "waiting",
+    "made": "manual",
+    "reason": "below_minimum",
+    "reason_text": "<reason_text>",
+    "manager_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "manager_name": "<manager_name>",
+    "manager_role": "<manager_role>",
+    "asked_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "asked_by_name": "<asked_by_name>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "due_at": "2026-12-15T09:00:00+04:00",
+    "note": "<note>"
+  },
+  "unchanged": false,
   "delivery_warning": "<delivery_warning>"
 }
 ```
@@ -3359,10 +3958,16 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -3391,7 +3996,12 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -3501,10 +4111,16 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -3533,7 +4149,12 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -3644,10 +4265,16 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -3676,7 +4303,12 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -3719,7 +4351,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 
 #### `POST /v1/deals/{deal_id}/quotes/revise`
 
-§11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3).
+§11.3 Edit then approve: a new version; below the minimum goes to the manager first (D3). 28 Dec: send `base_version_id` (the version the form shows) and every line's quantity and price as shown. `manager_step` in the answer says when the manager approves it first, and why. `unchanged`: the quotation that waits says exactly this already, nothing new was made. 409 `old_version`: another version was made since. 422 `no_changes`: nothing is different from what the buyer has, or from what was sent back (a `note` sends that again). 422 `delivery_time_no_date`.
 
 **Who:** sales, manager, admin, md
 
@@ -3734,7 +4366,8 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
-| `delivery_time_text` | string or null | no |  |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
@@ -3750,6 +4383,7 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
 ```json
 {
   "lines": [],
+  "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "delivery_time_text": "<delivery_time_text>",
   "delivery_place": "<delivery_place>",
   "incoterm": "EXW",
@@ -3802,8 +4436,15 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   "created_at": "2026-12-15T09:00:00+04:00",
   "lines": [],
   "approval": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "kind": "<kind>",
     "status": "<status>",
+    "reason": "below_minimum",
+    "required_role": "<required_role>",
+    "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "assigned_user_name": "<assigned_user_name>",
+    "submitted_at": "2026-12-15T09:00:00+04:00",
+    "deadline_at": "2026-12-15T09:00:00+04:00",
     "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decided_by_name": "<decided_by_name>",
     "decided_at": "2026-12-15T09:00:00+04:00",
@@ -3811,7 +4452,185 @@ Move the deal to another stage (rules in §5). A stage needs what it stands for,
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
   "sent_channels": [],
+  "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+  "steps": [],
+  "manager_step": {
+    "state": "waiting",
+    "made": "manual",
+    "reason": "below_minimum",
+    "reason_text": "<reason_text>",
+    "manager_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "manager_name": "<manager_name>",
+    "manager_role": "<manager_role>",
+    "asked_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "asked_by_name": "<asked_by_name>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "due_at": "2026-12-15T09:00:00+04:00",
+    "note": "<note>"
+  },
+  "unchanged": false,
   "delivery_warning": "<delivery_warning>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/quotes/revise/check`
+
+28 Dec: what this revision would say, by the same code that makes it: a line with another quantity and no price gets the price our list has for it, so the form shows the price that will be saved; and whether the manager has to approve it first, and why. Nothing is saved; the same refusals.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `QuoteEditsIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `lines` | list of `LineEditIn` | no | default `[]` |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
+| `delivery_place` | string or null | no |  |
+| `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
+| `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
+| `note` | string or null | no |  |
+| `buyer_note` | string or null | no |  |
+| `cover_note` | string or null | no |  |
+| `currency` | string or null | no |  |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "lines": [],
+  "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "delivery_time_text": "<delivery_time_text>",
+  "delivery_place": "<delivery_place>",
+  "incoterm": "EXW",
+  "payment_terms_text": "<payment_terms_text>",
+  "note": "<note>",
+  "buyer_note": "<buyer_note>",
+  "cover_note": "<cover_note>",
+  "currency": "AED",
+  "freight": 1,
+  "freight_description": "<freight_description>"
+}
+```
+
+</details>
+
+**Response 200:** `QuoteCheckOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "<description>",
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "pieces_per_unit": 1,
+      "unit_price": "<unit_price>",
+      "line_total": "<line_total>",
+      "line_type": "product",
+      "reason": "below_minimum"
+    }
+  ],
+  "currency": "AED",
+  "subtotal": "<subtotal>",
+  "vat_rate": "<vat_rate>",
+  "vat_amount": "<vat_amount>",
+  "total": "<total>",
+  "needs_manager": false,
+  "reason": "below_minimum",
+  "reason_text": "<reason_text>",
+  "manager_name": "<manager_name>",
+  "unchanged": false
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `GET /v1/deals/{deal_id}/quotes/form`
+
+28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now (quantity, our price for it, the date, the place) beside the newest quotation, the price the buyer asked, and who a waiting quotation waits for.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `QuoteFormOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "version_no": 1,
+  "status": "<status>",
+  "waits_for": "<waits_for>",
+  "waits_for_role": "<waits_for_role>",
+  "currency": "AED",
+  "asked_currency": "AED",
+  "lines": [
+    {
+      "line_no": 1,
+      "requirement_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "description": "<description>",
+      "unit": "<unit>",
+      "pieces_per_unit": 1,
+      "quantity": "<quantity>",
+      "unit_price": "<unit_price>",
+      "quoted_quantity": "<quoted_quantity>",
+      "quoted_price": "<quoted_price>",
+      "asked_price": "<asked_price>",
+      "why": "<why>",
+      "replaces": "<replaces>"
+    }
+  ],
+  "delivery_time_text": "<delivery_time_text>",
+  "delivery_place": "<delivery_place>",
+  "incoterm": "<incoterm>",
+  "freight": "<freight>",
+  "freight_description": "<freight_description>",
+  "cover_note": "<cover_note>",
+  "delivery_warning": "<delivery_warning>",
+  "delivery": "collect",
+  "place": "<place>",
+  "check_delivery": false,
+  "price_talk": {
+    "currency": "AED",
+    "product": "<product>",
+    "unit": "pcs",
+    "pieces_per_unit": 1,
+    "unit_price": "<unit_price>",
+    "quantity": "<quantity>",
+    "quoted_price": "<quoted_price>",
+    "quoted_quantity": "<quoted_quantity>",
+    "offer_price": "<offer_price>",
+    "offer_quantity": "<offer_quantity>"
+  }
 }
 ```
 
@@ -3872,10 +4691,16 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -3904,7 +4729,12 @@ D65 (#113): pausing the AI is a takeover of every buyer channel (never the websi
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -3996,10 +4826,16 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4028,7 +4864,12 @@ D65 (#113 rule 3): take one channel over or all (`channels` None). The AI is qui
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -4120,10 +4961,16 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4152,7 +4999,12 @@ D65 (#113 rule 6): the deal's salesperson, the manager or the MD resumes the AI 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -4226,10 +5078,16 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4258,7 +5116,12 @@ D63 (#98): the salesperson, manager or MD stops the AI's follow-ups on this deal
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -4332,10 +5195,16 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4364,7 +5233,12 @@ D63: clears the pause and starts a new day 2/5/10/17/24 sequence from now for th
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -4454,10 +5328,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4486,7 +5366,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -4529,7 +5414,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 #### `POST /v1/deals/{deal_id}/offer/decline`
 
-#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a task to tell the buyer with this reason; the AI keeps the buyer engaged and never says "declined".
+#101 (2 Dec): only the manager or the MD declines a special price (MFA). 28 Dec: the AI tells the buyer at once, politely, with our last valid offer. 422 `price_in_reason`: the reason may not name a price. The same as `POST /change-requests/{id}/price/decline`.
 
 **Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
@@ -4621,8 +5506,15 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "created_at": "2026-12-15T09:00:00+04:00",
   "lines": [],
   "approval": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "kind": "<kind>",
     "status": "<status>",
+    "reason": "below_minimum",
+    "required_role": "<required_role>",
+    "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "assigned_user_name": "<assigned_user_name>",
+    "submitted_at": "2026-12-15T09:00:00+04:00",
+    "deadline_at": "2026-12-15T09:00:00+04:00",
     "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decided_by_name": "<decided_by_name>",
     "decided_at": "2026-12-15T09:00:00+04:00",
@@ -4630,6 +5522,23 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
   "sent_channels": [],
+  "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+  "steps": [],
+  "manager_step": {
+    "state": "waiting",
+    "made": "manual",
+    "reason": "below_minimum",
+    "reason_text": "<reason_text>",
+    "manager_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "manager_name": "<manager_name>",
+    "manager_role": "<manager_role>",
+    "asked_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "asked_by_name": "<asked_by_name>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "due_at": "2026-12-15T09:00:00+04:00",
+    "note": "<note>"
+  },
+  "unchanged": false,
   "delivery_warning": "<delivery_warning>"
 }
 ```
@@ -4642,7 +5551,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 
 #### `POST /v1/deals/{deal_id}/offer`
 
-§12 below-minimum alert, manager (MFA): set an approved special price (may be below the range, D3); it becomes a price the AI may state, and `resume_ai` hands the chat back to the AI.
+§12, manager or MD (MFA): set an approved special price (may be below the range, D3), for `quantity` when it is not the one discussed; the AI tells the buyer at once (`resume_ai`). It answers an open price request, like `POST /change-requests/{id}/price`.
 
 **Who:** manager, md (the two-step sign-in, `mfa=true`: the authenticator app or the email code, #333)
 
@@ -4657,6 +5566,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `unit_price` | number or string | yes |  |
+| `quantity` | number or string or null | no |  |
 | `resume_ai` | boolean | no | default `true` |
 
 <details><summary>Example request</summary>
@@ -4664,6 +5574,7 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
 ```json
 {
   "unit_price": 1,
+  "quantity": 50000,
   "resume_ai": true
 }
 ```
@@ -4724,10 +5635,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4756,7 +5673,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -4830,10 +5752,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -4862,7 +5790,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -5136,10 +6069,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -5168,7 +6107,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -5258,10 +6202,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -5290,7 +6240,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -5554,10 +6509,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -5586,7 +6547,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -5660,10 +6626,16 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -5692,7 +6664,12 @@ D64 (#100): "keep refreshing this quote". Off (default): one re-quote on expiry 
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -5766,10 +6743,16 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
   "updated_at": "2026-12-15T09:00:00+04:00",
   "created_at": "2026-12-15T09:00:00+04:00",
   "quotation_in_progress": false,
+  "manager_approval": "waiting",
   "contact_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "buyer_name": "<buyer_name>",
   "buyer_confirmed": false,
   "buyer_identified": false,
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
   "products": [
     "<products>"
   ],
@@ -5798,7 +6781,12 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
     },
     "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "confirmed": false,
-    "confirmed_at": "2026-12-15T09:00:00+04:00"
+    "confirmed_at": "2026-12-15T09:00:00+04:00",
+    "same_as": {
+      "id": null,
+      "name": null,
+      "why": null
+    }
   },
   "requirements": [
     {
@@ -5841,7 +6829,7 @@ End an MD or manager takeover: the salesperson can edit and approve again (§3).
 
 #### `POST /v1/deals/{deal_id}/quotes/manual`
 
-D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved as usual.
+D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved as usual. 28 Dec: with its delivery terms, place and freight; `manager_step` in the answer says when the manager approves it first, and why. `unchanged`: the quotation that waits says exactly this already, nothing new was made. 409 `old_version`: another version was made since `base_version_id`. 422 `no_changes`: the buyer has exactly this quotation, or it was sent back like this. 422 `delivery_time_no_date`.
 
 **Who:** sales, manager, admin, md
 
@@ -5856,8 +6844,14 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `lines` | list of `ManualLineIn` | yes | min items 1 |
-| `delivery_time_text` | string or null | no |  |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
+| `delivery_place` | string or null | no |  |
+| `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no | Left out: the company's standard term (EXW) |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
+| `currency` | string or null | no | AED or USD: what the prices are typed in. Left out: the deal's currency |
 
 <details><summary>Example request</summary>
 
@@ -5873,8 +6867,14 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
       "pieces_per_unit": 1
     }
   ],
+  "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "delivery_time_text": "<delivery_time_text>",
-  "buyer_note": "<buyer_note>"
+  "delivery_place": "<delivery_place>",
+  "incoterm": "EXW",
+  "freight": 1,
+  "freight_description": "<freight_description>",
+  "buyer_note": "<buyer_note>",
+  "currency": "AED"
 }
 ```
 
@@ -5917,8 +6917,15 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
   "created_at": "2026-12-15T09:00:00+04:00",
   "lines": [],
   "approval": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "kind": "<kind>",
     "status": "<status>",
+    "reason": "below_minimum",
+    "required_role": "<required_role>",
+    "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "assigned_user_name": "<assigned_user_name>",
+    "submitted_at": "2026-12-15T09:00:00+04:00",
+    "deadline_at": "2026-12-15T09:00:00+04:00",
     "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decided_by_name": "<decided_by_name>",
     "decided_at": "2026-12-15T09:00:00+04:00",
@@ -5926,7 +6933,115 @@ D8 / §23 scenario 5: a quote priced by hand by the salesperson, then approved a
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
   "sent_channels": [],
+  "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+  "steps": [],
+  "manager_step": {
+    "state": "waiting",
+    "made": "manual",
+    "reason": "below_minimum",
+    "reason_text": "<reason_text>",
+    "manager_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "manager_name": "<manager_name>",
+    "manager_role": "<manager_role>",
+    "asked_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "asked_by_name": "<asked_by_name>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "due_at": "2026-12-15T09:00:00+04:00",
+    "note": "<note>"
+  },
+  "unchanged": false,
   "delivery_warning": "<delivery_warning>"
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/deals/{deal_id}/quotes/manual/check`
+
+28 Dec: what this manual quotation would say, and whether the manager has to approve it first and why (`needs_manager`, `reason_text`: no catalogue price for this item, or a price below the minimum), so the form tells the salesperson before it is sent. Nothing is saved; the same refusals.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `deal_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `ManualQuoteIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `lines` | list of `ManualLineIn` | yes | min items 1 |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
+| `delivery_place` | string or null | no |  |
+| `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no | Left out: the company's standard term (EXW) |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
+| `buyer_note` | string or null | no |  |
+| `currency` | string or null | no | AED or USD: what the prices are typed in. Left out: the deal's currency |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "lines": [
+    {
+      "description": "<description>",
+      "quantity": 50000,
+      "unit_price": 1,
+      "unit": "pcs",
+      "product_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "pieces_per_unit": 1
+    }
+  ],
+  "base_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "delivery_time_text": "<delivery_time_text>",
+  "delivery_place": "<delivery_place>",
+  "incoterm": "EXW",
+  "freight": 1,
+  "freight_description": "<freight_description>",
+  "buyer_note": "<buyer_note>",
+  "currency": "AED"
+}
+```
+
+</details>
+
+**Response 200:** `QuoteCheckOut`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "lines": [
+    {
+      "line_no": 1,
+      "description": "<description>",
+      "quantity": "<quantity>",
+      "unit": "<unit>",
+      "pieces_per_unit": 1,
+      "unit_price": "<unit_price>",
+      "line_total": "<line_total>",
+      "line_type": "product",
+      "reason": "below_minimum"
+    }
+  ],
+  "currency": "AED",
+  "subtotal": "<subtotal>",
+  "vat_rate": "<vat_rate>",
+  "vat_amount": "<vat_amount>",
+  "total": "<total>",
+  "needs_manager": false,
+  "reason": "below_minimum",
+  "reason_text": "<reason_text>",
+  "manager_name": "<manager_name>",
+  "unchanged": false
 }
 ```
 
@@ -6755,6 +7870,7 @@ The signed-in person's newest notifications (50 a page, `before` = the oldest on
       "title": "Aluminium Container & Lid",
       "body": "<body>",
       "deal_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+      "request_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "created_at": "2026-12-15T09:00:00+04:00",
       "read_at": "2026-12-15T09:00:00+04:00"
     }
@@ -7687,8 +8803,15 @@ The sellable variants of a website product, as the AI describes them: availabili
   "created_at": "2026-12-15T09:00:00+04:00",
   "lines": [],
   "approval": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "kind": "<kind>",
     "status": "<status>",
+    "reason": "below_minimum",
+    "required_role": "<required_role>",
+    "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "assigned_user_name": "<assigned_user_name>",
+    "submitted_at": "2026-12-15T09:00:00+04:00",
+    "deadline_at": "2026-12-15T09:00:00+04:00",
     "decided_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
     "decided_by_name": "<decided_by_name>",
     "decided_at": "2026-12-15T09:00:00+04:00",
@@ -7696,6 +8819,23 @@ The sellable variants of a website product, as the AI describes them: availabili
   },
   "sent_at": "2026-12-15T09:00:00+04:00",
   "sent_channels": [],
+  "buyer_confirmed_at": "2026-12-15T09:00:00+04:00",
+  "steps": [],
+  "manager_step": {
+    "state": "waiting",
+    "made": "manual",
+    "reason": "below_minimum",
+    "reason_text": "<reason_text>",
+    "manager_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "manager_name": "<manager_name>",
+    "manager_role": "<manager_role>",
+    "asked_by": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "asked_by_name": "<asked_by_name>",
+    "at": "2026-12-15T09:00:00+04:00",
+    "due_at": "2026-12-15T09:00:00+04:00",
+    "note": "<note>"
+  },
+  "unchanged": false,
   "delivery_warning": "<delivery_warning>"
 }
 ```
@@ -7788,6 +8928,7 @@ Manager / MD: approvals open (with SLA deadlines, §16) or decided. Salespeople 
       "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "kind": "<kind>",
+      "reason": "below_minimum",
       "required_role": "<required_role>",
       "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
       "approver_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
@@ -7926,6 +9067,7 @@ Human + MFA only. Whose deal it is, takeover and special price are checked in th
   "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "quote_version_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "kind": "<kind>",
+  "reason": "below_minimum",
   "required_role": "<required_role>",
   "assigned_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
   "approver_user_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
@@ -7951,7 +9093,7 @@ Human + MFA only. Whose deal it is, takeover and special price are checked in th
 
 #### `GET /v1/contacts`
 
-Search by name, email or phone digits. A salesperson sees the contacts of their own deals.
+Search by name, email or phone digits. A salesperson sees the contacts of their own deals. 28 Dec: a visitor who typed a saved buyer's phone or email is on that buyer's page (`visitors`), not in this list.
 
 **Who:** sales, manager, admin, md
 
@@ -8002,7 +9144,7 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
 
 #### `GET /v1/contacts/{contact_id}`
 
-§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179) and the expired details (#216 / #297).
+§20.6 one contact (a salesperson only for contacts of their own deals), with its company, the ✓✓ (#179), the expired details (#216 / #297) and (28 Dec) the saved buyer this record points to (`same_as`) or the records that point to this buyer (`visitors`).
 
 **Who:** sales, manager, admin, md
 
@@ -8038,7 +9180,13 @@ Search by name, email or phone digits. A salesperson sees the contacts of their 
   },
   "confirmed": false,
   "confirmed_at": "2026-12-15T09:00:00+04:00",
-  "expired_details": []
+  "expired_details": [],
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
+  "visitors": []
 }
 ```
 
@@ -8120,7 +9268,137 @@ Edit name, designation, company, preferred channel, language, time zone, and (#2
   },
   "confirmed": false,
   "confirmed_at": "2026-12-15T09:00:00+04:00",
-  "expired_details": []
+  "expired_details": [],
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
+  "visitors": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/contacts/{contact_id}/same-buyer`
+
+28 Dec (Hamthan): a person joins two records by hand; the system never does it on a guess. This record's enquiries go to the buyer `buyer_id` (empty: the one it points to), and what that buyer's record lacks is taken over; nothing saved is replaced. A website chat goes on with its own enquiries only. A salesperson joins records of their own deals. 409 when it is joined to another buyer already. Answers the buyer.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `contact_id` | path | string (uuid) | yes |  |
+
+**Request body** (`application/json`): `SameBuyerIn`
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `buyer_id` | string (uuid) or null | no |  |
+
+<details><summary>Example request</summary>
+
+```json
+{
+  "buyer_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12"
+}
+```
+
+</details>
+
+**Response 200:** `ContactDetailRow`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "full_name": "<full_name>",
+  "designation": "<designation>",
+  "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "phone_e164": "+971500000001",
+  "whatsapp_e164": "<whatsapp_e164>",
+  "email": "qa.buyer@example.com",
+  "preferred_channel": "<preferred_channel>",
+  "language": "en",
+  "timezone": "<timezone>",
+  "phone_status": "+971500000001",
+  "source": "<source>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  },
+  "confirmed": false,
+  "confirmed_at": "2026-12-15T09:00:00+04:00",
+  "expired_details": [],
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
+  "visitors": []
+}
+```
+
+</details>
+
+**Response 4XX:** `Problem`
+
+---
+
+#### `POST /v1/contacts/{contact_id}/not-same-buyer`
+
+28 Dec (Hamthan): this visitor is not the saved buyer the record points to: a buyer of their own again, with their enquiries. A phone or email that is the saved buyer's is taken off this record. A record that points to nobody comes back unchanged.
+
+**Who:** sales, manager, admin, md
+
+**Parameters**
+
+| Name | In | Type | Required | Notes |
+|---|---|---|---|---|
+| `contact_id` | path | string (uuid) | yes |  |
+
+**Response 200:** `ContactDetailRow`
+
+<details><summary>Example response 200</summary>
+
+```json
+{
+  "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "full_name": "<full_name>",
+  "designation": "<designation>",
+  "company_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "phone_e164": "+971500000001",
+  "whatsapp_e164": "<whatsapp_e164>",
+  "email": "qa.buyer@example.com",
+  "preferred_channel": "<preferred_channel>",
+  "language": "en",
+  "timezone": "<timezone>",
+  "phone_status": "+971500000001",
+  "source": "<source>",
+  "created_at": "2026-12-15T09:00:00+04:00",
+  "telegram_chat_id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+  "company": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan"
+  },
+  "confirmed": false,
+  "confirmed_at": "2026-12-15T09:00:00+04:00",
+  "expired_details": [],
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
+  "visitors": []
 }
 ```
 
@@ -8190,7 +9468,13 @@ Edit name, designation, company, preferred channel, language, time zone, and (#2
   },
   "confirmed": false,
   "confirmed_at": "2026-12-15T09:00:00+04:00",
-  "expired_details": []
+  "expired_details": [],
+  "same_as": {
+    "id": "0195f0c2-7a3e-7c41-9b1d-2f4e6a8c0d12",
+    "name": "Aisha Khan",
+    "why": "<why>"
+  },
+  "visitors": []
 }
 ```
 
@@ -9400,12 +10684,19 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 
 ### `ApprovalBrief`
 
-#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided.
+#218 (16 Dec): one approval step of a version on the quotes page, with the people's names. 28 Dec: who it waits for (`assigned_user_name`) and until when, for every role.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
+| `id` | string (uuid) | yes |  |
 | `kind` | string | yes |  |
 | `status` | string | yes |  |
+| `reason` | `below_minimum` \| `no_catalogue_price` or null | no |  |
+| `required_role` | string | yes |  |
+| `assigned_user_id` | string (uuid) or null | no |  |
+| `assigned_user_name` | string or null | no |  |
+| `submitted_at` | string (date-time) | yes |  |
+| `deadline_at` | string (date-time) | yes |  |
 | `decided_by` | string (uuid) or null | no |  |
 | `decided_by_name` | string or null | no |  |
 | `decided_at` | string (date-time) or null | no |  |
@@ -9418,6 +10709,7 @@ Pause the AI (any reason) or resume it. A deal paused for `opt_out` cannot be re
 | `id` | string (uuid) | yes |  |
 | `quote_version_id` | string (uuid) | yes |  |
 | `kind` | string | yes |  |
+| `reason` | `below_minimum` \| `no_catalogue_price` or null | no |  |
 | `required_role` | string | yes |  |
 | `assigned_user_id` | string (uuid) or null | yes |  |
 | `approver_user_id` | string (uuid) or null | no |  |
@@ -9481,7 +10773,7 @@ BE-25: one product on the final quotations of the deals won in the period.
 
 ### `BuyerCard`
 
-#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115). `identified` False: a website visitor we cannot reach yet ("Website visitor (not identified)").
+#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115), also those of a visitor who typed this buyer's phone or email (28 Dec: `same_as` on the deal says so). `identified` False: a website visitor we cannot reach yet ("Website visitor (not identified)").
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -9532,7 +10824,7 @@ BE-25: one product on the final quotations of the deals won in the period.
 
 ### `ChangeRequestOut`
 
-The §13.2 card: the buyer's words, what changes, the SLA timer.
+The §13.2 card: the buyer's words, what changes, the SLA timer. 28 Dec: `type` `price` is a price below the minimum (`ask`); `waits_for`: `team` (a person has to act), `buyer` (the AI asked for their yes) or `approval` (`revision` waits for its approval); `actions`: what the signed-in person may do about it.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
@@ -9556,6 +10848,17 @@ The §13.2 card: the buyer's words, what changes, the SLA timer.
 | `buyer_identified` | boolean | no | default `false` |
 | `buyer_confirmed` | boolean | no | default `false` |
 | `company_name` | string or null | no |  |
+| `title` | string | no | One name for the request: this page, the Inbox, the alerts default `""` |
+| `deal_number` | string or null | no |  |
+| `waits_for` | `team` \| `buyer` \| `approval` | no | default `"team"` |
+| `waits_since` | string (date-time) or null | no |  |
+| `ask` | `PriceAskOut` or null | no |  |
+| `chat_before` | string or null | no | A question: our message before it |
+| `ai_answer` | string or null | no | A question: what the AI answered the buyer |
+| `asked_again` | integer | no | default `0` |
+| `asked_again_at` | string (date-time) or null | no |  |
+| `revision` | `RevisionBrief` or null | no |  |
+| `actions` | list of `accept_price` \| `offer_price` \| `decline_price` \| `confirm_answer` \| `answer` \| `approve` \| `revise` \| `make_quotation` \| `decline` \| `ask_manager` | no | default `[]` |
 
 ### `ChannelAccountIn`
 
@@ -9610,6 +10913,22 @@ A company sending identity as the admin sees it (never the secret, never where i
 |---|---|---|---|
 | `off` | boolean | yes |  |
 
+### `CheckedLine`
+
+One line as the quotation would say it. `reason`: why the manager approves its price first.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `line_no` | integer | yes |  |
+| `description` | string | yes |  |
+| `quantity` | string | yes |  |
+| `unit` | string | yes |  |
+| `pieces_per_unit` | integer | yes |  |
+| `unit_price` | string | yes |  |
+| `line_total` | string | yes |  |
+| `line_type` | string | no | default `"product"` |
+| `reason` | `below_minimum` \| `no_catalogue_price` or null | no |  |
+
 ### `ClaimDetailsIn`
 
 #297 step 3: "these details now belong to a new buyer". At least one address, and a note of what happened (kept on the old buyer with the expired detail).
@@ -9659,6 +10978,14 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `notes` | string or null | yes |  |
 | `created_at` | string (date-time) | yes |  |
 
+### `ConfirmAnswerIn`
+
+28 Dec: "The answer is right"; `tell_buyer` false: the AI sends no message about it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `tell_buyer` | boolean | no | default `true` |
+
 ### `ContactDetailRow`
 
 | Field | Type | Required | Notes |
@@ -9681,6 +11008,8 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `confirmed` | boolean | no | default `false` |
 | `confirmed_at` | string (date-time) or null | no |  |
 | `expired_details` | list of `ExpiredDetailOut` | no | default `[]` |
+| `same_as` | `SavedBuyerRef` or null | no |  |
+| `visitors` | list of `VisitorOut` | no | default `[]` |
 
 ### `ContactEditIn`
 
@@ -9717,6 +11046,7 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `telegram_chat_id` | string or null | no |  |
 | `confirmed` | boolean | no | default `false` |
 | `confirmed_at` | string (date-time) or null | no |  |
+| `same_as` | `SavedBuyerRef` or null | no |  |
 
 ### `ContactRow`
 
@@ -9771,10 +11101,12 @@ CRM-15: the buyer's company named on the deal page and the contact (SRS §20 ite
 | `updated_at` | string (date-time) | yes |  |
 | `created_at` | string (date-time) or null | no |  |
 | `quotation_in_progress` | boolean | no | default `false` |
+| `manager_approval` | `waiting` \| `approved` or null | no |  |
 | `contact_id` | string (uuid) or null | no |  |
 | `buyer_name` | string or null | no |  |
 | `buyer_confirmed` | boolean | no | default `false` |
 | `buyer_identified` | boolean | no | default `false` |
+| `same_as` | `SavedBuyerRef` or null | no |  |
 | `products` | list of string | no |  |
 | `company_name` | string or null | no |  |
 | `value` | string or null | no |  |
@@ -9820,10 +11152,12 @@ One of: `NEW`, `QUALIFIED`, `QUOTATION`, `NEGOTIATION`, `READY_TO_CLOSE`, `WON`,
 | `updated_at` | string (date-time) | yes |  |
 | `created_at` | string (date-time) or null | no |  |
 | `quotation_in_progress` | boolean | no | default `false` |
+| `manager_approval` | `waiting` \| `approved` or null | no |  |
 | `contact_id` | string (uuid) or null | no |  |
 | `buyer_name` | string or null | no |  |
 | `buyer_confirmed` | boolean | no | default `false` |
 | `buyer_identified` | boolean | no | default `false` |
+| `same_as` | `SavedBuyerRef` or null | no |  |
 | `products` | list of string | no |  |
 | `company_name` | string or null | no |  |
 | `value` | string or null | no |  |
@@ -10206,10 +11540,32 @@ MD only.
 
 ### `ManagerOfferIn`
 
+The price the manager or the MD approves; `quantity`: what it is for (28 Dec; left out: the quantity discussed now). Both in the quotation line's own units.
+
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `unit_price` | number or string | yes |  |
+| `quantity` | number or string or null | no |  |
 | `resume_ai` | boolean | no | default `true` |
+
+### `ManagerStepOut`
+
+28 Dec (Hamthan, fix.md 44): the manager's part of a quotation, for the box above it that the salesperson, the manager and the MD all see. `waiting`: it waits for the manager; `approved`: the price is approved and the salesperson approves the quotation now; `sent`: the manager approved the quotation itself and it goes to the buyer; `correction` and `rejected`: with the manager's `note`.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `state` | `waiting` \| `approved` \| `sent` \| `correction` \| `rejected` | yes |  |
+| `made` | `manual` \| `revised` \| `final` \| `first` | yes | manual, revised, final or first: how the quotation is named |
+| `reason` | `below_minimum` \| `no_catalogue_price` or null | no |  |
+| `reason_text` | string or null | no |  |
+| `manager_id` | string (uuid) or null | yes |  |
+| `manager_name` | string | yes |  |
+| `manager_role` | string | yes |  |
+| `asked_by` | string (uuid) or null | no | Who made the quotation; null: the system |
+| `asked_by_name` | string or null | no |  |
+| `at` | string (date-time) | yes | When it was asked (waiting) or decided |
+| `due_at` | string (date-time) or null | no |  |
+| `note` | string or null | no |  |
 
 ### `ManualDealIn`
 
@@ -10241,13 +11597,19 @@ MD only.
 
 ### `ManualQuoteIn`
 
-D8: the salesperson prices a custom, printed or unpriced item by hand.
+D8: the salesperson prices a custom, printed or unpriced item by hand. 28 Dec (fix.md 39): with its delivery terms, place and freight. Send each line's `product_id`: a price at or above the item's minimum then needs no manager (#209). Send the `currency` the prices are typed in too: the buyer may have asked for dollars while the form still showed dirhams.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `lines` | list of `ManualLineIn` | yes | min items 1 |
-| `delivery_time_text` | string or null | no |  |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
+| `delivery_place` | string or null | no |  |
+| `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no | Left out: the company's standard term (EXW) |
+| `freight` | number or string or null | no |  |
+| `freight_description` | string or null | no |  |
 | `buyer_note` | string or null | no |  |
+| `currency` | string or null | no | AED or USD: what the prices are typed in. Left out: the deal's currency |
 
 ### `MdBoard`
 
@@ -10300,6 +11662,7 @@ BE-29: an internal note on a deal (staff only).
 | `title` | string | yes |  |
 | `body` | string or null | yes |  |
 | `deal_id` | string (uuid) or null | yes |  |
+| `request_id` | string (uuid) or null | no | 28 Dec: the request it is about, to open it |
 | `created_at` | string (date-time) | yes |  |
 | `read_at` | string (date-time) or null | yes |  |
 
@@ -10511,6 +11874,33 @@ D64 (#100): a sent quotation whose catalogue price changed since it was sent.
 | `price_lists` | list of `TierChangeOut` | yes |  |
 | `categories` | list of `CategoryChangeOut` | yes |  |
 
+### `PriceAnswerIn`
+
+28 Dec: the answer to a price request. `accept`: "Accept 300", with the figures the person saw (409 `ask_changed` when the buyer asked for another price meanwhile); false: "Set another price".
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `unit_price` | number or string | yes |  |
+| `quantity` | number or string or null | no |  |
+| `accept` | boolean | no | default `false` |
+
+### `PriceAskOut`
+
+28 Dec: the figures of a price request, in the quotation line's own units (`pieces_per_unit` pieces in one unit; 1: sold by the piece or `unit`, e.g. kg). What the buyer asks, what is quoted now and our last offer.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `currency` | string | no | default `"AED"` |
+| `product` | string or null | no |  |
+| `unit` | string | no | default `"pcs"` |
+| `pieces_per_unit` | integer | no | default `1` |
+| `unit_price` | string or null | no | The buyer's price; null: only 'a better price' |
+| `quantity` | string or null | no |  |
+| `quoted_price` | string or null | no |  |
+| `quoted_quantity` | string or null | no |  |
+| `offer_price` | string or null | no | Our last price below the quotation's own |
+| `offer_quantity` | string or null | no |  |
+
 ### `PriceTierIn`
 
 | Field | Type | Required | Notes |
@@ -10686,14 +12076,33 @@ CRM-owned fields only (D22): the CMS owns the description.
 |---|---|---|---|
 | `queued` | integer | yes |  |
 
+### `QuoteCheckOut`
+
+28 Dec (Hamthan, fix.md 18, 38): what the quotation would say if the form were sent now; nothing is saved. The form shows these prices (a new quantity can have another one) and tells the salesperson before sending that the manager has to approve it first, and why. `unchanged`: the quotation that waits says exactly this already.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `lines` | list of `CheckedLine` | yes |  |
+| `currency` | string | yes |  |
+| `subtotal` | string | yes |  |
+| `vat_rate` | string | yes |  |
+| `vat_amount` | string | yes |  |
+| `total` | string | yes |  |
+| `needs_manager` | boolean | yes |  |
+| `reason` | `below_minimum` \| `no_catalogue_price` or null | no |  |
+| `reason_text` | string or null | no |  |
+| `manager_name` | string or null | no |  |
+| `unchanged` | boolean | no | default `false` |
+
 ### `QuoteEditsIn`
 
-§11.3 "Edit then approve" / §13.3 "Revise quote": only the fields that change.
+§11.3 "Edit then approve" / §13.3 "Revise quote": only the fields that change. 28 Dec: a form sends everything it shows and `base_version_id`; a delivery place or a cover note sent empty is taken away.
 
 | Field | Type | Required | Notes |
 |---|---|---|---|
 | `lines` | list of `LineEditIn` | no | default `[]` |
-| `delivery_time_text` | string or null | no |  |
+| `base_version_id` | string (uuid) or null | no | The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec) |
+| `delivery_time_text` | string or null | no | A date or a number of days (28 Dec), else 422 `delivery_time_no_date` |
 | `delivery_place` | string or null | no |  |
 | `incoterm` | `EXW` \| `FCA` \| `FOB` \| `CFR` \| `CIF` \| `CPT` \| `CIP` \| `DAP` \| `DDP` or null | no |  |
 | `payment_terms_text` | string or null | no | Refused in v1 (#7): 422 `no_payment_terms_v1` if not empty |
@@ -10703,6 +12112,52 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `currency` | string or null | no |  |
 | `freight` | number or string or null | no |  |
 | `freight_description` | string or null | no |  |
+
+### `QuoteFormLine`
+
+One product as the quotation forms start with it.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `line_no` | integer or null | yes | Its line on `version_id`; null: not on that quotation yet |
+| `requirement_id` | string (uuid) or null | yes |  |
+| `product_id` | string (uuid) or null | yes |  |
+| `description` | string | yes |  |
+| `unit` | string | yes |  |
+| `pieces_per_unit` | integer | yes |  |
+| `quantity` | string or null | yes | The quantity discussed now |
+| `unit_price` | string or null | yes | Our price for that quantity now; null: `why` |
+| `quoted_quantity` | string or null | no |  |
+| `quoted_price` | string or null | no |  |
+| `asked_price` | string or null | no | "Buyer asked: AED 300" |
+| `why` | string or null | no | Why our system has no price for it |
+| `replaces` | string or null | no | The product this line has on the quotation, when the buyer took this one instead: a revision keeps that product, the Manual quote form quotes this one |
+
+### `QuoteFormOut`
+
+28 Dec (Hamthan, fix.md 17, 18, 33, 39): what the Revise, the Manual quote and the Special price form start with: the order as it is discussed now, beside the newest quotation. `delivery`: what the buyer wants (collect from the factory, or delivered to `place`); `check_delivery`: the quotation says something else, so the Incoterm and the freight have to be looked at.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `version_id` | string (uuid) or null | yes | Send it back as `base_version_id` |
+| `version_no` | integer or null | no |  |
+| `status` | string or null | no |  |
+| `waits_for` | string or null | no | Who the waiting quotation it replaces waits for |
+| `waits_for_role` | string or null | no |  |
+| `currency` | string | yes | What the prices below are in; a Manual quote sends it back |
+| `asked_currency` | string or null | no | The currency the buyer asked for since, when it is not the quotation's |
+| `lines` | list of `QuoteFormLine` | yes |  |
+| `delivery_time_text` | string or null | no |  |
+| `delivery_place` | string or null | no |  |
+| `incoterm` | string | yes |  |
+| `freight` | string or null | no |  |
+| `freight_description` | string or null | no |  |
+| `cover_note` | string or null | no |  |
+| `delivery_warning` | string or null | no | The delivery time is the date the buyer asked for: verify it (#368) |
+| `delivery` | `collect` \| `deliver` or null | no |  |
+| `place` | string or null | no | The place the buyer named: "Murzuk, Qatar" |
+| `check_delivery` | boolean | no | default `false` |
+| `price_talk` | `PriceAskOut` or null | no | The Special price form: the buyer's price, the quantity and our last price |
 
 ### `QuoteLineOut`
 
@@ -10724,6 +12179,7 @@ CRM-owned fields only (D22): the CMS owns the description.
 | `unit_pack_price` | string or null | no |  |
 | `priced_per_unit` | boolean | no | default `false` |
 | `pieces` | string or null | no |  |
+| `by_hand` | boolean | no | default `false` |
 
 ### `QuoteRefreshIn`
 
@@ -10768,6 +12224,10 @@ D64: "keep refreshing this quote" (manager / MD).
 | `approval` | `ApprovalBrief` or null | no |  |
 | `sent_at` | string (date-time) or null | no |  |
 | `sent_channels` | list of string | no | default `[]` |
+| `buyer_confirmed_at` | string (date-time) or null | no | 28 Dec: the buyer's clear yes in the chat to exactly this order |
+| `steps` | list of `ApprovalBrief` | no | default `[]` |
+| `manager_step` | `ManagerStepOut` or null | no |  |
+| `unchanged` | boolean | no | default `false` |
 | `delivery_warning` | string or null | yes | #368: the line to show the salesperson beside the delivery time, until the version is approved. |
 
 ### `ReadIn`
@@ -10869,6 +12329,20 @@ BE-21: the totals of the requests list with its filters.
 |---|---|---|---|
 | `version_id` | string (uuid) | yes |  |
 
+### `RevisionBrief`
+
+28 Dec: the quotation prepared behind a request, and its approval while it waits (`approval_id`: for `POST /approvals/{id}/decision`).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `version_id` | string (uuid) | yes |  |
+| `version_no` | integer | yes |  |
+| `quote_number` | string | yes |  |
+| `kind` | string | yes |  |
+| `status` | string | yes |  |
+| `approval_id` | string (uuid) or null | no |  |
+| `approval_kind` | string or null | no |  |
+
 ### `RowErrorOut`
 
 | Field | Type | Required | Notes |
@@ -10899,6 +12373,24 @@ BE-25: the deals won in one hour of the day, one day or one month (company time)
 | `quotes_sent` | integer | yes |  |
 | `deals_won` | integer | yes |  |
 | `previous` | `SalespersonBoard` or null | no |  |
+
+### `SameBuyerIn`
+
+28 Dec: which buyer this record is; empty: the one it points to already (`same_as`).
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `buyer_id` | string (uuid) or null | no |  |
+
+### `SavedBuyerRef`
+
+28 Dec: the saved buyer a visitor's record points to. `why`: "typed" = they typed that buyer's phone or email (staff read the enquiry under that buyer; it is no proof), "asked" = the link was opened from that buyer's Telegram account and they have not answered whether they ordered before, "joined" = it is that buyer.
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `name` | string or null | yes |  |
+| `why` | string | yes |  |
 
 ### `SettingIn`
 
@@ -11316,6 +12808,19 @@ A message template as the admin writes it (§20.11).
 | `moq` | integer or null | yes |  |
 | `quantity_breaks` | list of string | yes |  |
 | `quotable` | boolean | yes |  |
+
+### `VisitorOut`
+
+28 Dec: a record that points to this buyer: a website visitor who typed this buyer's phone or email ("typed": shown under them, no proof), one who opened a link from this buyer's Telegram account and has not said whether they ordered before ("asked"), or one that is this buyer ("joined").
+
+| Field | Type | Required | Notes |
+|---|---|---|---|
+| `id` | string (uuid) | yes |  |
+| `full_name` | string or null | yes |  |
+| `phone_e164` | string or null | yes |  |
+| `email` | string or null | yes |  |
+| `why` | string | yes |  |
+| `created_at` | string (date-time) | yes |  |
 
 ### `WebsiteFigures`
 

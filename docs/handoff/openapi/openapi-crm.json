@@ -1909,7 +1909,7 @@
           "deals"
         ],
         "summary": "Buyers Board",
-        "description": "#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the \u2713\u2713 once\nthey confirmed their details, #179) holding their deals, one per product (#115), each with its stage.\nA website visitor not identified yet has `identified` false (\"Website visitor (not identified)\"); once\nidentified, the deal moves under the buyer's card. The same filters as the deals board; `limit` counts\ncards, newest activity first. A salesperson sees only the buyers of their own deals (\u00a73).",
+        "description": "#180 (16 Dec): the board by buyer: one card per buyer (name, company, phone, email, the \u2713\u2713 once\nthey confirmed their details, #179) holding their deals, one per product (#115), each with its stage.\nA website visitor not identified yet has `identified` false (\"Website visitor (not identified)\"); once\nidentified, the deal moves under the buyer's card. 28 Dec: so does the enquiry of a visitor who typed\na saved buyer's phone or email, with `same_as` on it. The same filters as the deals board; `limit`\ncounts cards, newest activity first. A salesperson sees only the buyers of their own deals (\u00a73).",
         "operationId": "buyers_board_v1_deals_buyers_get",
         "parameters": [
           {
@@ -3104,7 +3104,7 @@
           "deals"
         ],
         "summary": "Revise Quote",
-        "description": "\u00a711.3 Edit then approve: a new version; below the minimum goes to the manager first (D3).",
+        "description": "\u00a711.3 Edit then approve: a new version; below the minimum goes to the manager first (D3). 28 Dec:\nsend `base_version_id` (the version the form shows) and every line's quantity and price as shown.\n`manager_step` in the answer says when the manager approves it first, and why. `unchanged`: the\nquotation that waits says exactly this already, nothing new was made. 409 `old_version`: another\nversion was made since. 422 `no_changes`: nothing is different from what the buyer has, or from what\nwas sent back (a `note` sends that again). 422 `delivery_time_no_date`.",
         "operationId": "revise_quote_v1_deals__deal_id__quotes_revise_post",
         "parameters": [
           {
@@ -3151,6 +3151,166 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuoteVersionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/quotes/revise/check": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Check Revision",
+        "description": "28 Dec: what this revision would say, by the same code that makes it: a line with another quantity\nand no price gets the price our list has for it, so the form shows the price that will be saved; and\nwhether the manager has to approve it first, and why. Nothing is saved; the same refusals.",
+        "operationId": "check_revision_v1_deals__deal_id__quotes_revise_check_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteEditsIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteCheckOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/quotes/form": {
+      "get": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Quote Form",
+        "description": "28 Dec: what the Revise, the Manual quote and the Special price form start with: the order as it is\ndiscussed now (quantity, our price for it, the date, the place) beside the newest quotation, the\nprice the buyer asked, and who a waiting quotation waits for.",
+        "operationId": "quote_form_v1_deals__deal_id__quotes_form_get",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteFormOut"
                 }
               }
             }
@@ -3679,7 +3839,7 @@
           "deals"
         ],
         "summary": "Decline Offer",
-        "description": "#101 (2 Dec): only the manager or the MD declines a special price (MFA). The salesperson gets a\ntask to tell the buyer with this reason; the AI keeps the buyer engaged and never says \"declined\".",
+        "description": "#101 (2 Dec): only the manager or the MD declines a special price (MFA). 28 Dec: the AI tells the\nbuyer at once, politely, with our last valid offer. 422 `price_in_reason`: the reason may not name a\nprice. The same as `POST /change-requests/{id}/price/decline`.",
         "operationId": "decline_offer_v1_deals__deal_id__offer_decline_post",
         "parameters": [
           {
@@ -3849,7 +4009,7 @@
           "deals"
         ],
         "summary": "Manager Offer",
-        "description": "\u00a712 below-minimum alert, manager (MFA): set an approved special price (may be below the range, D3);\nit becomes a price the AI may state, and `resume_ai` hands the chat back to the AI.",
+        "description": "\u00a712, manager or MD (MFA): set an approved special price (may be below the range, D3), for\n`quantity` when it is not the one discussed; the AI tells the buyer at once (`resume_ai`). It answers\nan open price request, like `POST /change-requests/{id}/price`.",
         "operationId": "manager_offer_v1_deals__deal_id__offer_post",
         "parameters": [
           {
@@ -5075,7 +5235,7 @@
           "deals"
         ],
         "summary": "Manual Quote",
-        "description": "D8 / \u00a723 scenario 5: a quote priced by hand by the salesperson, then approved as usual.",
+        "description": "D8 / \u00a723 scenario 5: a quote priced by hand by the salesperson, then approved as usual. 28 Dec:\nwith its delivery terms, place and freight; `manager_step` in the answer says when the manager\napproves it first, and why. `unchanged`: the quotation that waits says exactly this already, nothing\nnew was made. 409 `old_version`: another version was made since `base_version_id`. 422 `no_changes`:\nthe buyer has exactly this quotation, or it was sent back like this. 422 `delivery_time_no_date`.",
         "operationId": "manual_quote_v1_deals__deal_id__quotes_manual_post",
         "parameters": [
           {
@@ -5122,6 +5282,91 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/QuoteVersionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deals/{deal_id}/quotes/manual/check": {
+      "post": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Check Manual Quote",
+        "description": "28 Dec: what this manual quotation would say, and whether the manager has to approve it first and\nwhy (`needs_manager`, `reason_text`: no catalogue price for this item, or a price below the minimum),\nso the form tells the salesperson before it is sent. Nothing is saved; the same refusals.",
+        "operationId": "check_manual_quote_v1_deals__deal_id__quotes_manual_check_post",
+        "parameters": [
+          {
+            "name": "deal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Deal Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualQuoteIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteCheckOut"
                 }
               }
             }
@@ -5721,7 +5966,7 @@
           "change-requests"
         ],
         "summary": "Inbox",
-        "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals.\nBE-22 (19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false:\nnot) and `q` (the buyer's words or their English translation); the same visibility. BE-21: the next\npage is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the\ntotals. The answer stays a list.",
+        "description": "Open cards with SLA timers, oldest due first. A salesperson sees the cards of their own deals. 28\nDec: a price below the minimum (`type` `price`) is here too; `waits_for` says who acts next (`team`,\nthe buyer, or the approval of `revision`) and `actions` which buttons the signed-in person has. BE-22\n(19 Dec): narrowed by `type`, `assigned_to`, `escalated` (true: escalated to the manager; false: not),\n`waits_for` and `q` (the buyer's words or their English translation); the same visibility. BE-21: the\nnext page is `offset` (the number of cards already shown); `GET /change-requests/counts` gives the\ntotals. The answer stays a list.",
         "operationId": "inbox_v1_change_requests_get",
         "parameters": [
           {
@@ -5843,6 +6088,27 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "waits_for",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "team",
+                    "buyer",
+                    "approval"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Waits For"
             }
           },
           {
@@ -5995,6 +6261,27 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "waits_for",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "team",
+                    "buyer",
+                    "approval"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Waits For"
             }
           },
           {
@@ -6209,7 +6496,7 @@
           "change-requests"
         ],
         "summary": "Revise",
-        "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (\u00a713.3-4). 422\n`question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376).",
+        "description": "\"Revise quote\": a new version with the edits; approving it resolves the card (\u00a713.3-4). 422\n`question_needs_answer`: a buyer's question is answered (`/answer`) or declined (#376). 28 Dec: the\nsame answers and refusals as `POST /deals/{id}/quotes/revise`.",
         "operationId": "revise_v1_change_requests__cr_id__revise_post",
         "parameters": [
           {
@@ -6458,6 +6745,261 @@
         }
       }
     },
+    "/v1/change-requests/{cr_id}/confirm": {
+      "post": {
+        "tags": [
+          "change-requests"
+        ],
+        "summary": "Confirm",
+        "description": "28 Dec: \"The answer is right\": the AI answered the buyer's question at once from the product\ndetails (`ai_answer`) and the salesperson or the manager confirms it. The AI tells the buyer shortly\nthat our team confirmed it, unless `tell_buyer` is false. 422 `no_ai_answer`: there is nothing to\nconfirm, use `/answer`.",
+        "operationId": "confirm_v1_change_requests__cr_id__confirm_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmAnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/change-requests/{cr_id}/price": {
+      "post": {
+        "tags": [
+          "change-requests"
+        ],
+        "summary": "Answer Price",
+        "description": "28 Dec: the manager or the MD (two-step sign-in) answers a price request: \"Accept\" (`accept` true,\nwith the figures on the screen; 409 `ask_changed` when the buyer asked for another price meanwhile) or\nanother price, for `quantity` when it is not the one discussed. The AI tells the buyer at once. 422\n`above_offer`: a special price is never above our current offer.",
+        "operationId": "answer_price_v1_change_requests__cr_id__price_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceAnswerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/change-requests/{cr_id}/price/decline": {
+      "post": {
+        "tags": [
+          "change-requests"
+        ],
+        "summary": "Decline Price",
+        "description": "28 Dec: the manager or the MD (two-step sign-in) declines a price request. The AI tells the buyer\nat once, politely, and repeats our last valid offer. 422 `price_in_reason`: the reason may not name a\nprice (use \"Set another price\").",
+        "operationId": "decline_price_v1_change_requests__cr_id__price_decline_post",
+        "parameters": [
+          {
+            "name": "cr_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Cr Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeclineIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRequestOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/change-requests/{cr_id}/ask-manager": {
       "post": {
         "tags": [
@@ -6549,7 +7091,7 @@
           "change-requests"
         ],
         "summary": "Decline",
-        "description": "Decline the change request with a reason the buyer is told.",
+        "description": "Decline the change request with a reason the buyer is told. 28 Dec: the enquiry says again what it\nsaid before the change, and a quotation prepared with it (`revision`) is stopped. 422 `price_request`:\na price request has its own answer (`/price/decline`).",
         "operationId": "decline_v1_change_requests__cr_id__decline_post",
         "parameters": [
           {
@@ -9552,7 +10094,7 @@
           "records"
         ],
         "summary": "Contacts",
-        "description": "Search by name, email or phone digits. A salesperson sees the contacts of their own deals.",
+        "description": "Search by name, email or phone digits. A salesperson sees the contacts of their own deals. 28 Dec:\na visitor who typed a saved buyer's phone or email is on that buyer's page (`visitors`), not in this\nlist.",
         "operationId": "contacts_v1_contacts_get",
         "parameters": [
           {
@@ -9661,7 +10203,7 @@
           "records"
         ],
         "summary": "Contact",
-        "description": "\u00a720.6 one contact (a salesperson only for contacts of their own deals), with its company, the\n\u2713\u2713 (#179) and the expired details (#216 / #297).",
+        "description": "\u00a720.6 one contact (a salesperson only for contacts of their own deals), with its company, the\n\u2713\u2713 (#179), the expired details (#216 / #297) and (28 Dec) the saved buyer this record points to\n(`same_as`) or the records that point to this buyer (`visitors`).",
         "operationId": "contact_v1_contacts__contact_id__get",
         "parameters": [
           {
@@ -9871,6 +10413,166 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DeletedResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contacts/{contact_id}/same-buyer": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Same Buyer",
+        "description": "28 Dec (Hamthan): a person joins two records by hand; the system never does it on a guess. This\nrecord's enquiries go to the buyer `buyer_id` (empty: the one it points to), and what that buyer's\nrecord lacks is taken over; nothing saved is replaced. A website chat goes on with its own enquiries\nonly. A salesperson joins records of their own deals. 409 when it is joined to another buyer already.\nAnswers the buyer.",
+        "operationId": "same_buyer_v1_contacts__contact_id__same_buyer_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SameBuyerIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDetailRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request's shape is wrong (application/json, `detail` lists the fields) or a business rule refused it (application/problem+json with `reason`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              },
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "Problem details: 401 not signed in, 403 not allowed (role, MFA, another salesperson's deal), 404 not found, 409 conflict, 429 too many requests, 503 a dependency is off or down.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/contacts/{contact_id}/not-same-buyer": {
+      "post": {
+        "tags": [
+          "records"
+        ],
+        "summary": "Not Same Buyer",
+        "description": "28 Dec (Hamthan): this visitor is not the saved buyer the record points to: a buyer of their own\nagain, with their enquiries. A phone or email that is the saved buyer's is taken off this record. A\nrecord that points to nobody comes back unchanged.",
+        "operationId": "not_same_buyer_v1_contacts__contact_id__not_same_buyer_post",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Contact Id"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContactDetailRow"
                 }
               }
             }
@@ -13714,6 +14416,11 @@
       },
       "ApprovalBrief": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "kind": {
             "type": "string",
             "title": "Kind"
@@ -13721,6 +14428,58 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "below_minimum",
+                  "no_catalogue_price"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "required_role": {
+            "type": "string",
+            "title": "Required Role"
+          },
+          "assigned_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned User Id"
+          },
+          "assigned_user_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned User Name"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Submitted At"
+          },
+          "deadline_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deadline At"
           },
           "decided_by": {
             "anyOf": [
@@ -13771,11 +14530,15 @@
         },
         "type": "object",
         "required": [
+          "id",
           "kind",
-          "status"
+          "status",
+          "required_role",
+          "submitted_at",
+          "deadline_at"
         ],
         "title": "ApprovalBrief",
-        "description": "#218 (16 Dec): a version's newest approval on the quotes page, with the name of who decided."
+        "description": "#218 (16 Dec): one approval step of a version on the quotes page, with the people's names. 28 Dec: who\nit waits for (`assigned_user_name`) and until when, for every role."
       },
       "ApprovalOut": {
         "properties": {
@@ -13792,6 +14555,21 @@
           "kind": {
             "type": "string",
             "title": "Kind"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "below_minimum",
+                  "no_catalogue_price"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "required_role": {
             "type": "string",
@@ -14174,7 +14952,7 @@
           "deals"
         ],
         "title": "BuyerCard",
-        "description": "#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115).\n`identified` False: a website visitor we cannot reach yet (\"Website visitor (not identified)\")."
+        "description": "#180 (16 Dec): one card of the board by buyer: the buyer and their deals (one per product, #115), also\nthose of a visitor who typed this buyer's phone or email (28 Dec: `same_as` on the deal says so).\n`identified` False: a website visitor we cannot reach yet (\"Website visitor (not identified)\")."
       },
       "CallIn": {
         "properties": {
@@ -14447,6 +15225,126 @@
               }
             ],
             "title": "Company Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "One name for the request: this page, the Inbox, the alerts",
+            "default": ""
+          },
+          "deal_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deal Number"
+          },
+          "waits_for": {
+            "type": "string",
+            "enum": [
+              "team",
+              "buyer",
+              "approval"
+            ],
+            "title": "Waits For",
+            "default": "team"
+          },
+          "waits_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waits Since"
+          },
+          "ask": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceAskOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chat_before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Before",
+            "description": "A question: our message before it"
+          },
+          "ai_answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Answer",
+            "description": "A question: what the AI answered the buyer"
+          },
+          "asked_again": {
+            "type": "integer",
+            "title": "Asked Again",
+            "default": 0
+          },
+          "asked_again_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Again At"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RevisionBrief"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actions": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "accept_price",
+                "offer_price",
+                "decline_price",
+                "confirm_answer",
+                "answer",
+                "approve",
+                "revise",
+                "make_quotation",
+                "decline",
+                "ask_manager"
+              ]
+            },
+            "type": "array",
+            "title": "Actions",
+            "default": []
           }
         },
         "type": "object",
@@ -14468,7 +15366,7 @@
           "created_at"
         ],
         "title": "ChangeRequestOut",
-        "description": "The \u00a713.2 card: the buyer's words, what changes, the SLA timer."
+        "description": "The \u00a713.2 card: the buyer's words, what changes, the SLA timer. 28 Dec: `type` `price` is a price below\nthe minimum (`ask`); `waits_for`: `team` (a person has to act), `buyer` (the AI asked for their yes) or\n`approval` (`revision` waits for its approval); `actions`: what the signed-in person may do about it."
       },
       "ChannelAccountIn": {
         "properties": {
@@ -14739,6 +15637,70 @@
         ],
         "title": "ChannelSwitchIn"
       },
+      "CheckedLine": {
+        "properties": {
+          "line_no": {
+            "type": "integer",
+            "title": "Line No"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "pieces_per_unit": {
+            "type": "integer",
+            "title": "Pieces Per Unit"
+          },
+          "unit_price": {
+            "type": "string",
+            "title": "Unit Price"
+          },
+          "line_total": {
+            "type": "string",
+            "title": "Line Total"
+          },
+          "line_type": {
+            "type": "string",
+            "title": "Line Type",
+            "default": "product"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "below_minimum",
+                  "no_catalogue_price"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line_no",
+          "description",
+          "quantity",
+          "unit",
+          "pieces_per_unit",
+          "unit_price",
+          "line_total"
+        ],
+        "title": "CheckedLine",
+        "description": "One line as the quotation would say it. `reason`: why the manager approves its price first."
+      },
       "ClaimDetailsIn": {
         "properties": {
           "phone": {
@@ -14955,6 +15917,18 @@
         ],
         "title": "CompanyRow"
       },
+      "ConfirmAnswerIn": {
+        "properties": {
+          "tell_buyer": {
+            "type": "boolean",
+            "title": "Tell Buyer",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "ConfirmAnswerIn",
+        "description": "28 Dec: \"The answer is right\"; `tell_buyer` false: the AI sends no message about it."
+      },
       "ContactDetailRow": {
         "properties": {
           "id": {
@@ -15105,6 +16079,24 @@
             },
             "type": "array",
             "title": "Expired Details",
+            "default": []
+          },
+          "same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBuyerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "visitors": {
+            "items": {
+              "$ref": "#/components/schemas/VisitorOut"
+            },
+            "type": "array",
+            "title": "Visitors",
             "default": []
           }
         },
@@ -15404,6 +16396,16 @@
               }
             ],
             "title": "Confirmed At"
+          },
+          "same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBuyerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -15748,6 +16750,21 @@
             "title": "Quotation In Progress",
             "default": false
           },
+          "manager_approval": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "approved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Approval"
+          },
           "contact_id": {
             "anyOf": [
               {
@@ -15780,6 +16797,16 @@
             "type": "boolean",
             "title": "Buyer Identified",
             "default": false
+          },
+          "same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBuyerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "products": {
             "items": {
@@ -16139,6 +17166,21 @@
             "title": "Quotation In Progress",
             "default": false
           },
+          "manager_approval": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "waiting",
+                  "approved"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Approval"
+          },
           "contact_id": {
             "anyOf": [
               {
@@ -16171,6 +17213,16 @@
             "type": "boolean",
             "title": "Buyer Identified",
             "default": false
+          },
+          "same_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedBuyerRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "products": {
             "items": {
@@ -18031,6 +19083,21 @@
             ],
             "title": "Unit Price"
           },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
           "resume_ai": {
             "type": "boolean",
             "title": "Resume Ai",
@@ -18041,7 +19108,144 @@
         "required": [
           "unit_price"
         ],
-        "title": "ManagerOfferIn"
+        "title": "ManagerOfferIn",
+        "description": "The price the manager or the MD approves; `quantity`: what it is for (28 Dec; left out: the quantity\ndiscussed now). Both in the quotation line's own units."
+      },
+      "ManagerStepOut": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "approved",
+              "sent",
+              "correction",
+              "rejected"
+            ],
+            "title": "State"
+          },
+          "made": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "revised",
+              "final",
+              "first"
+            ],
+            "title": "Made",
+            "description": "manual, revised, final or first: how the quotation is named"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "below_minimum",
+                  "no_catalogue_price"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Text"
+          },
+          "manager_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Id"
+          },
+          "manager_name": {
+            "type": "string",
+            "title": "Manager Name"
+          },
+          "manager_role": {
+            "type": "string",
+            "title": "Manager Role"
+          },
+          "asked_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked By",
+            "description": "Who made the quotation; null: the system"
+          },
+          "asked_by_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked By Name"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At",
+            "description": "When it was asked (waiting) or decided"
+          },
+          "due_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "state",
+          "made",
+          "manager_id",
+          "manager_name",
+          "manager_role",
+          "at"
+        ],
+        "title": "ManagerStepOut",
+        "description": "28 Dec (Hamthan, fix.md 44): the manager's part of a quotation, for the box above it that the\nsalesperson, the manager and the MD all see. `waiting`: it waits for the manager; `approved`: the price is\napproved and the salesperson approves the quotation now; `sent`: the manager approved the quotation itself\nand it goes to the buyer; `correction` and `rejected`: with the manager's `note`."
       },
       "ManualDealIn": {
         "properties": {
@@ -18253,6 +19457,19 @@
             "minItems": 1,
             "title": "Lines"
           },
+          "base_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version Id",
+            "description": "The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec)"
+          },
           "delivery_time_text": {
             "anyOf": [
               {
@@ -18263,7 +19480,71 @@
                 "type": "null"
               }
             ],
-            "title": "Delivery Time Text"
+            "title": "Delivery Time Text",
+            "description": "A date or a number of days (28 Dec), else 422 `delivery_time_no_date`"
+          },
+          "delivery_place": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Place"
+          },
+          "incoterm": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "EXW",
+                  "FCA",
+                  "FOB",
+                  "CFR",
+                  "CIF",
+                  "CPT",
+                  "CIP",
+                  "DAP",
+                  "DDP"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incoterm",
+            "description": "Left out: the company's standard term (EXW)"
+          },
+          "freight": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight"
+          },
+          "freight_description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight Description"
           },
           "buyer_note": {
             "anyOf": [
@@ -18276,6 +19557,19 @@
               }
             ],
             "title": "Buyer Note"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z]{3}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "AED or USD: what the prices are typed in. Left out: the deal's currency"
           }
         },
         "type": "object",
@@ -18283,7 +19577,7 @@
           "lines"
         ],
         "title": "ManualQuoteIn",
-        "description": "D8: the salesperson prices a custom, printed or unpriced item by hand."
+        "description": "D8: the salesperson prices a custom, printed or unpriced item by hand. 28 Dec (fix.md 39): with its\ndelivery terms, place and freight. Send each line's `product_id`: a price at or above the item's minimum\nthen needs no manager (#209). Send the `currency` the prices are typed in too: the buyer may have asked\nfor dollars while the form still showed dirhams."
       },
       "MdBoard": {
         "properties": {
@@ -18537,6 +19831,19 @@
               }
             ],
             "title": "Deal Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id",
+            "description": "28 Dec: the request it is about, to open it"
           },
           "created_at": {
             "type": "string",
@@ -19548,6 +20855,149 @@
           "categories"
         ],
         "title": "PreviewOut"
+      },
+      "PriceAnswerIn": {
+        "properties": {
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Unit Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "accept": {
+            "type": "boolean",
+            "title": "Accept",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit_price"
+        ],
+        "title": "PriceAnswerIn",
+        "description": "28 Dec: the answer to a price request. `accept`: \"Accept 300\", with the figures the person saw (409\n`ask_changed` when the buyer asked for another price meanwhile); false: \"Set another price\"."
+      },
+      "PriceAskOut": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "default": "AED"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit",
+            "default": "pcs"
+          },
+          "pieces_per_unit": {
+            "type": "integer",
+            "title": "Pieces Per Unit",
+            "default": 1
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "The buyer's price; null: only 'a better price'"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "quoted_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Price"
+          },
+          "quoted_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Quantity"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price",
+            "description": "Our last price below the quotation's own"
+          },
+          "offer_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Quantity"
+          }
+        },
+        "type": "object",
+        "title": "PriceAskOut",
+        "description": "28 Dec: the figures of a price request, in the quotation line's own units (`pieces_per_unit` pieces in\none unit; 1: sold by the piece or `unit`, e.g. kg). What the buyer asks, what is quoted now and our last\noffer."
       },
       "PriceTierIn": {
         "properties": {
@@ -20639,6 +22089,95 @@
         ],
         "title": "QueuedOut"
       },
+      "QuoteCheckOut": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/CheckedLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "subtotal": {
+            "type": "string",
+            "title": "Subtotal"
+          },
+          "vat_rate": {
+            "type": "string",
+            "title": "Vat Rate"
+          },
+          "vat_amount": {
+            "type": "string",
+            "title": "Vat Amount"
+          },
+          "total": {
+            "type": "string",
+            "title": "Total"
+          },
+          "needs_manager": {
+            "type": "boolean",
+            "title": "Needs Manager"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "below_minimum",
+                  "no_catalogue_price"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "reason_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Text"
+          },
+          "manager_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Manager Name"
+          },
+          "unchanged": {
+            "type": "boolean",
+            "title": "Unchanged",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines",
+          "currency",
+          "subtotal",
+          "vat_rate",
+          "vat_amount",
+          "total",
+          "needs_manager"
+        ],
+        "title": "QuoteCheckOut",
+        "description": "28 Dec (Hamthan, fix.md 18, 38): what the quotation would say if the form were sent now; nothing is\nsaved. The form shows these prices (a new quantity can have another one) and tells the salesperson before\nsending that the manager has to approve it first, and why. `unchanged`: the quotation that waits says\nexactly this already."
+      },
       "QuoteEditsIn": {
         "properties": {
           "lines": {
@@ -20648,6 +22187,19 @@
             "type": "array",
             "title": "Lines",
             "default": []
+          },
+          "base_version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version Id",
+            "description": "The newest version when the form was opened. 409 `old_version` when another one was made since (28 Dec)"
           },
           "delivery_time_text": {
             "anyOf": [
@@ -20659,7 +22211,8 @@
                 "type": "null"
               }
             ],
-            "title": "Delivery Time Text"
+            "title": "Delivery Time Text",
+            "description": "A date or a number of days (28 Dec), else 422 `delivery_time_no_date`"
           },
           "delivery_place": {
             "anyOf": [
@@ -20787,7 +22340,363 @@
         },
         "type": "object",
         "title": "QuoteEditsIn",
-        "description": "\u00a711.3 \"Edit then approve\" / \u00a713.3 \"Revise quote\": only the fields that change."
+        "description": "\u00a711.3 \"Edit then approve\" / \u00a713.3 \"Revise quote\": only the fields that change. 28 Dec: a form sends\neverything it shows and `base_version_id`; a delivery place or a cover note sent empty is taken away."
+      },
+      "QuoteFormLine": {
+        "properties": {
+          "line_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line No",
+            "description": "Its line on `version_id`; null: not on that quotation yet"
+          },
+          "requirement_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requirement Id"
+          },
+          "product_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Product Id"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "pieces_per_unit": {
+            "type": "integer",
+            "title": "Pieces Per Unit"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity",
+            "description": "The quantity discussed now"
+          },
+          "unit_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Price",
+            "description": "Our price for that quantity now; null: `why`"
+          },
+          "quoted_quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Quantity"
+          },
+          "quoted_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quoted Price"
+          },
+          "asked_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Price",
+            "description": "\"Buyer asked: AED 300\""
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why",
+            "description": "Why our system has no price for it"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces",
+            "description": "The product this line has on the quotation, when the buyer took this one instead: a revision keeps that product, the Manual quote form quotes this one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line_no",
+          "requirement_id",
+          "product_id",
+          "description",
+          "unit",
+          "pieces_per_unit",
+          "quantity",
+          "unit_price"
+        ],
+        "title": "QuoteFormLine",
+        "description": "One product as the quotation forms start with it."
+      },
+      "QuoteFormOut": {
+        "properties": {
+          "version_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Id",
+            "description": "Send it back as `base_version_id`"
+          },
+          "version_no": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version No"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "waits_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waits For",
+            "description": "Who the waiting quotation it replaces waits for"
+          },
+          "waits_for_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waits For Role"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "What the prices below are in; a Manual quote sends it back"
+          },
+          "asked_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asked Currency",
+            "description": "The currency the buyer asked for since, when it is not the quotation's"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteFormLine"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "delivery_time_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Time Text"
+          },
+          "delivery_place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Place"
+          },
+          "incoterm": {
+            "type": "string",
+            "title": "Incoterm"
+          },
+          "freight": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight"
+          },
+          "freight_description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Freight Description"
+          },
+          "cover_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Note"
+          },
+          "delivery_warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Warning",
+            "description": "The delivery time is the date the buyer asked for: verify it (#368)"
+          },
+          "delivery": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "collect",
+                  "deliver"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place",
+            "description": "The place the buyer named: \"Murzuk, Qatar\""
+          },
+          "check_delivery": {
+            "type": "boolean",
+            "title": "Check Delivery",
+            "default": false
+          },
+          "price_talk": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceAskOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Special price form: the buyer's price, the quantity and our last price"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_id",
+          "currency",
+          "lines",
+          "incoterm"
+        ],
+        "title": "QuoteFormOut",
+        "description": "28 Dec (Hamthan, fix.md 17, 18, 33, 39): what the Revise, the Manual quote and the Special price form\nstart with: the order as it is discussed now, beside the newest quotation. `delivery`: what the buyer\nwants (collect from the factory, or delivered to `place`); `check_delivery`: the quotation says something\nelse, so the Incoterm and the freight have to be looked at."
       },
       "QuoteLineOut": {
         "properties": {
@@ -20912,6 +22821,11 @@
               }
             ],
             "title": "Pieces"
+          },
+          "by_hand": {
+            "type": "boolean",
+            "title": "By Hand",
+            "default": false
           }
         },
         "type": "object",
@@ -21174,6 +23088,42 @@
             "type": "array",
             "title": "Sent Channels",
             "default": []
+          },
+          "buyer_confirmed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Confirmed At",
+            "description": "28 Dec: the buyer's clear yes in the chat to exactly this order"
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/ApprovalBrief"
+            },
+            "type": "array",
+            "title": "Steps",
+            "default": []
+          },
+          "manager_step": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManagerStepOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unchanged": {
+            "type": "boolean",
+            "title": "Unchanged",
+            "default": false
           },
           "delivery_warning": {
             "anyOf": [
@@ -21688,6 +23638,64 @@
         ],
         "title": "ResolveIn"
       },
+      "RevisionBrief": {
+        "properties": {
+          "version_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Version Id"
+          },
+          "version_no": {
+            "type": "integer",
+            "title": "Version No"
+          },
+          "quote_number": {
+            "type": "string",
+            "title": "Quote Number"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "approval_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Id"
+          },
+          "approval_kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approval Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version_id",
+          "version_no",
+          "quote_number",
+          "kind",
+          "status"
+        ],
+        "title": "RevisionBrief",
+        "description": "28 Dec: the quotation prepared behind a request, and its approval while it waits (`approval_id`: for\n`POST /approvals/{id}/decision`)."
+      },
       "RowErrorOut": {
         "properties": {
           "row": {
@@ -21798,6 +23806,57 @@
           "deals_won"
         ],
         "title": "SalespersonBoard"
+      },
+      "SameBuyerIn": {
+        "properties": {
+          "buyer_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Id"
+          }
+        },
+        "type": "object",
+        "title": "SameBuyerIn",
+        "description": "28 Dec: which buyer this record is; empty: the one it points to already (`same_as`)."
+      },
+      "SavedBuyerRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "why"
+        ],
+        "title": "SavedBuyerRef",
+        "description": "28 Dec: the saved buyer a visitor's record points to. `why`: \"typed\" = they typed that buyer's phone or\nemail (staff read the enquiry under that buyer; it is no proof), \"asked\" = the link was opened from that\nbuyer's Telegram account and they have not answered whether they ordered before, \"joined\" = it is that\nbuyer."
       },
       "SettingIn": {
         "properties": {
@@ -23854,6 +25913,68 @@
           "quotable"
         ],
         "title": "VariantOut"
+      },
+      "VisitorOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "full_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "phone_e164": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone E164"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "why": {
+            "type": "string",
+            "title": "Why"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_name",
+          "phone_e164",
+          "email",
+          "why",
+          "created_at"
+        ],
+        "title": "VisitorOut",
+        "description": "28 Dec: a record that points to this buyer: a website visitor who typed this buyer's phone or email\n(\"typed\": shown under them, no proof), one who opened a link from this buyer's Telegram account and has\nnot said whether they ordered before (\"asked\"), or one that is this buyer (\"joined\")."
       },
       "WebsiteFigures": {
         "properties": {

@@ -1038,15 +1038,23 @@ class ByHand:
     vat: Decimal
 
 
+def _quotable(currency: str) -> str:
+    """§10 (27 Dec): a quotation is in dirhams or US dollars."""
+    if currency not in QUOTE_CURRENCIES:
+        raise RuleViolation(f"a quotation is in AED or USD; {currency} is not one of them", reason="currency")
+    return currency
+
+
 async def by_hand(
     session: AsyncSession,
     deps: CrmDeps,
     deal: Deal,
     lines: Sequence[ManualLine],
-    freight: QuoteEdits | None = None,
+    terms: QuoteEdits | None = None,
 ) -> ByHand:
     """28 Dec (fix.md 38): the lines a salesperson typed, priced, with what the manager has to approve.
-    Nothing is written, so the form can say it before the quotation is sent."""
+    Nothing is written, so the form can say it before the quotation is sent. `terms`: the freight, and the
+    currency the prices were typed in (AED 312 never becomes USD 312 because the buyer asked for dollars)."""
     if not lines:
         raise RuleViolation("a quote needs at least one line")
     stage = DealStage(deal.stage)
@@ -1056,7 +1064,8 @@ async def by_hand(
     s = await deps.settings.get(session)
     reqs = await deal_svc.requirements_of(session, deal.id)
     country = reqs[0].delivery_country if reqs else None
-    currency = s.quote_currency(country, deal.currency)
+    typed_in = "" if terms is None else (terms.currency or "").upper()
+    currency = _quotable(typed_in) if typed_in else s.quote_currency(country, deal.currency)
     fx, fx_date = await fx_with_date(session, currency, now.date())
     drafts: list[DraftLine] = []
     why: list[ManagerWhy | None] = []
@@ -1079,7 +1088,7 @@ async def by_hand(
             )
         )
         why.append(await _needs_manager(session, ln, per, fx=fx, s=s, now=now))
-    if freight is not None and (transport := _freight_line((), freight, fx, fx)) is not None:
+    if terms is not None and (transport := _freight_line((), terms, fx, fx)) is not None:
         drafts.append(transport)
     return ByHand(drafts, tuple(why), currency, fx, fx_date, s.vat_for(country))
 
@@ -1119,7 +1128,8 @@ async def manual_quote(
         await delivery_for(session, quote.id, reqs, default=None, today=local_today(now, s)),
         reqs,
     )
-    incoterm, place = terms.incoterm or s.default_incoterm, terms.delivery_place or delivery.place
+    incoterm = terms.incoterm or s.default_incoterm
+    place = _said_or(terms.delivery_place, delivery.place)
     same = await waiting_already(
         session,
         await newest_version(session, deal.id),
@@ -1664,11 +1674,7 @@ async def revision(
         # The buyer asked for another currency (live test 18 Nov: "can you share me in the usd"). Before,
         # the quote currency followed the delivery country only, so staff could not do it. Prices typed
         # with the edit are in the new currency; the others convert at today's rate; tiers are re-read.
-        currency = wanted
-        if currency not in QUOTE_CURRENCIES:
-            raise RuleViolation(
-                f"a quotation is in AED or USD; {currency} is not one of them", reason="currency"
-            )
+        currency = _quotable(wanted)
         fx, fx_date = await fx_with_date(session, currency, now.date())
     based = await tiers_of(session, base.id)
     products = [(line, snap) for line, snap in based if line.line_type != "freight"]  # #322: carried below
@@ -1679,7 +1685,7 @@ async def revision(
     reqs = await deal_svc.requirements_of(session, deal.id)
     delivery = _typed_or(
         edits.delivery_time_text,
-        base,
+        base if edits.seen_version_id is None else None,
         await delivery_for(session, base.quote_id, reqs, default=None, today=local_today(now, s)),
         reqs,
     )
@@ -1693,7 +1699,7 @@ async def revision(
         fx_date=fx_date,
         incoterm=edits.incoterm or base.incoterm,
         delivery=delivery,
-        place=edits.delivery_place or base.delivery_place,
+        place=_said_or(edits.delivery_place, base.delivery_place),
     )
 
 
@@ -1762,7 +1768,7 @@ async def revise_quote(
     if currency != base.currency:
         deal.currency = currency
     contact = await deal_svc.contact_of(session, deal)
-    cover_note = edits.cover_note or base.cover_note
+    cover_note = _said_or(edits.cover_note, base.cover_note)
     await save_on_deal(session, deal, new.products, new.lines.recounted, actor)
     if plan.into is None:
         await retire_live(session, quote, now)
@@ -1850,12 +1856,23 @@ def _typed_or(
     typed: str | None, base: QuoteVersion | None, filled: Delivery, reqs: Sequence[DealRequirement]
 ) -> Delivery:
     """#368: the delivery time the salesperson typed is their word on the buyer's date (no warning, and the
-    date is not filled in again); a form sent with the wording it was opened with changed nothing, so the
-    buyer's newer date, if there is one, still comes in."""
+    date is not filled in again). The wording our system fills in itself is no word of theirs: the buyer's
+    date keeps its warning. `base`: a caller without a form, who sends the quotation's own wording back,
+    changed nothing, so the buyer's newer date still comes in. A form shows that newer date already, so the
+    earlier one typed there is what the salesperson wants (28 Dec)."""
     text = (typed or "").strip()
-    if not text or (base is not None and text == (base.delivery_time_text or "").strip()):
+    ours = {"", (filled.text or "").strip()}
+    if base is not None:
+        ours.add((base.delivery_time_text or "").strip())
+    if text in ours:
         return filled
     return Delivery(text, filled.place, wanted_by(reqs) or filled.requested)
+
+
+def _said_or(said: str | None, before: str | None) -> str | None:
+    """A term of the form: None keeps what the quotation says, an empty one takes it away (28 Dec: the form
+    showed no delivery place and the old one was printed)."""
+    return before if said is None else said.strip() or None
 
 
 _COST_COLS: Final = (
