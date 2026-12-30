@@ -2,7 +2,10 @@
 
 Deals tested: D-2026-00090 (Sophina), D-2026-00091 (new website visitor, later "Eddie"), D-2026-00093 (Rizu), D-2026-00094 (Hamu) and D-2026-00096 (Lopozo).
 
-**Status: approved on 28 Dec, being built.** Your answers are under [Your decisions](#your-decisions-28-dec-evening).
+**Status, 30 Dec: all of it is built, tested and on the `Debug_Logs` branch**, the new flow (28) and the small things too.
+What was done and tested: `docs/V1_PROGRESS.md`, "28-30 Dec". The points built the safe way while you were away, for
+you to confirm or change: `docs/OPEN_QUESTIONS.md`, part 1.13. Your answers are under
+[Your decisions](#your-decisions-28-dec-evening).
 All times are your clock (India time). Dubai is 1 hour 30 minutes earlier.
 
 ## Overview

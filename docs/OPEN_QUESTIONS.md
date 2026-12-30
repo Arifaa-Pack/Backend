@@ -154,6 +154,11 @@ should be different.
 | "Change the order" after the final quotation | A new button on the Quote card (Hamthan's team had taken the step back off the stage bar on 19 Dec): without it, "Revise" was refused and nothing on the screen helped. |
 | A product line's detail emptied by a colleague | It is really taken off (the screen said "saved" and the old value stayed). |
 | Eleven ERP products imported on 27 Dec whose website draft failed | Not run again without a yes. |
+| A buyer deleted in the CRM who writes again (30 Dec, #428) | A new buyer with a new enquiry; the deleted record keeps the address in its history. |
+| "Why 305, I asked for 300?" after the manager's answer (#429) | The AI explains it once; when the buyer insists, the manager gets it again. |
+| A colleague changes the enquiry between the summary and the yes (#431) | The buyer reads what changed ("Please note, our team updated your order: 14 units instead of 13") before the next yes. |
+| "8389 container", "8325", a size we do not have (#425, #426) | The AI asks which one; nothing is guessed. A lid is always a line of its own, never "included". |
+| A price named before any quotation (#436) | A note for the salesperson; the AI promises nothing. |
 
 ---
 

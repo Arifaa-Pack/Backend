@@ -21,6 +21,9 @@ CHECK_DATE: Final = (
 )
 # 28 Dec (fix.md 34): what the buyer changed, on the approval card and in the approver's alert
 BUYER_CHANGED: Final = "The buyer changed: "
+# 30 Dec: the same on the final quotation, made from the order as it is discussed: a colleague may have
+# changed it too ("the buyer changed: 15 units" stood there after our salesperson had made it 15)
+SINCE_QUOTED: Final = "Different from the last quotation: "
 # 29 Dec: the salesperson's own words for the approver, on the card and in the alert
 NOTE: Final = "Note: "
 # D8: the approval card of a quotation built by hand (fix.md 44: how its box and alerts name it)
@@ -73,7 +76,7 @@ def to_look_at(approver_summary: str | None) -> list[str]:
     """The lines of the approval card the approver's alert repeats: the salesperson's note, what the buyer
     changed, a delivery date to verify."""
     lines = (approver_summary or "").splitlines()
-    return [ln for ln in lines if ln.startswith((NOTE, BUYER_CHANGED)) or CHECK_DATE in ln]
+    return [ln for ln in lines if ln.startswith((NOTE, BUYER_CHANGED, SINCE_QUOTED)) or CHECK_DATE in ln]
 
 
 @dataclass(frozen=True, slots=True)

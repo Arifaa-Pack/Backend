@@ -35,6 +35,7 @@ from kx.crm._shared.quote_edits import (
     CHECK_DATE,
     MANAGER_WHY,
     NOTE,
+    SINCE_QUOTED,
     LineEdit,
     ManagerWhy,
     QuoteEdits,
@@ -384,7 +385,7 @@ async def _insert_version(
         "clauses": clauses_for(
             language, s.quote_validity_days, incoterm == "EXW", extra=s.extra_terms(terms_language(language))
         ),
-        "approver_summary": _for_approver(summary, plan, terms),
+        "approver_summary": _for_approver(summary, plan, terms, final=kind == "final"),
         "delivery_estimate_id": estimate_id,
         "correction_note": correction_note,
         "delivery_time_text": terms.delivery_time_text,
@@ -484,12 +485,12 @@ async def _insert_version(
     return version
 
 
-def _for_approver(summary: str, plan: DraftPlan, terms: VersionTerms) -> str:
+def _for_approver(summary: str, plan: DraftPlan, terms: VersionTerms, *, final: bool) -> str:
     """The approval card's text: what is quoted, what the buyer changed (#368) and, when the delivery time is
     the buyer's own date, the warning to verify it."""
     parts = [summary]
     if plan.change:
-        parts.append(f"{BUYER_CHANGED}{plan.change}")
+        parts.append(f"{SINCE_QUOTED if final else BUYER_CHANGED}{plan.change}")
     if terms.delivery_from_buyer:
         parts.append(f"Delivery '{terms.delivery_time_text}'. {CHECK_DATE}")
     return "\n".join(parts)

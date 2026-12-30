@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal as D
 from types import SimpleNamespace
 from typing import Any
@@ -27,7 +28,7 @@ from kx.agents.runtime.tidy import (
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, tool_call
 from kx.agents.tools.channel import ChannelAnswer
 from kx.core.contact_text import country_name, in_country
-from kx.core.contracts import ContactPatch, DealStage
+from kx.core.contracts import ContactPatch, DealStage, ManifestProduct, SiteManifest
 
 PAYS = "rizwan from our sales team will go through the payment details with you."
 
@@ -121,8 +122,10 @@ async def test_one_question_for_a_detail_in_a_reply() -> None:
 
 
 # ---------------------------------------------------------------- what the buyer says is never lost
-async def _by_agent(gw: FakeCrmGateway, buyer: str, before: str, *script: Any) -> tuple[str, Any]:
-    svc, ctx = turn(gw, *script)
+async def _by_agent(
+    gw: FakeCrmGateway, buyer: str, before: str, *script: Any, **more: Any
+) -> tuple[str, Any]:
+    svc, ctx = turn(gw, *script, **more)
     history = [HumanMessage("12"), AIMessage(before)]
     return await svc.runner._by_agent(ctx, buyer, history, {}), ctx
 
@@ -144,6 +147,16 @@ async def test_a_yes_to_our_own_question_is_saved() -> None:
         )  # a no, and a message with figures of its own, stay as the agent took them
     reply, _ = await _by_agent(asked(DealStage.NEW), "ok", "Shall I note 40 units?", "Lovely.")
     assert reply == "Lovely."  # nothing new was asked
+    site = SiteManifest(
+        revision=1,
+        built_at=datetime(2026, 12, 30, tzinfo=UTC),
+        products=(
+            ManifestProduct(id="ac-8357", ref="8357", name="Aluminium Container", family="containers"),
+        ),
+    )
+    which = "How many units of the 8357 container do you need?"
+    reply, _ = await _by_agent(asked(DealStage.NEW), "for biryani", which, "Lovely.", manifest=site)
+    assert reply == "Lovely."  # a model number is no figure of the order: no model is asked
 
 
 async def test_the_first_yes_on_telegram_answers_the_summary_of_the_website() -> None:

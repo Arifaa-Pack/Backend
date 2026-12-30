@@ -251,7 +251,8 @@ async def test_a_change_is_saved_at_once_and_the_buyers_yes_makes_the_final_quot
     assert (
         QuoteVersionOut.model_validate(v).buyer_confirmed_at == v.buyer_confirmed_at
     )  # the deal page says so
-    assert f"quantity {now} instead of {was}" in v.approver_summary
+    # 30 Dec: on the final one never "the buyer changed": a colleague may have
+    assert f"Different from the last quotation: quantity {now} instead of {was}" in v.approver_summary
     (card,) = await _cards(databases, deal_id)
     assert (card.waits_for, card.resolved_version_id) == ("approval", v.id)
     await approve_and_send(databases, deps, deal_id, MGR)

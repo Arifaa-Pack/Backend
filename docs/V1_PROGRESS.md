@@ -7,6 +7,44 @@ Environment note: on Windows the DB tests cannot run natively (psycopg's async p
 loop, and WeasyPrint needs GTK/Pango). The gate was run in a `python:3.14-slim-trixie` container with the
 same system libraries as the production image, against a `pgvector/pgvector:pg18` container, like CI.
 
+## 28-30 Dec. Hamthan's fix list (`fix.md`): whose chat it is, one summary and one yes, one request, the forms (#409-#438)
+
+Hamthan tested the product live on 28 Dec and wrote down 47 problems and a new flow for the order summary (28). He
+answered 20 questions the same evening and went home; every open point was then built the safe way and is listed in
+OPEN_QUESTIONS part 1.13. The decisions are #409-#424, what the live chats added #425-#438. Branch `Debug_Logs`, one
+commit per group; the CRM screens on `Hamthan_Fix` in `frontend/CRM`.
+
+| What | fix.md | Commit |
+|---|---|---|
+| Whose chat it is: the Telegram link, a typed phone or email, one memory per buyer | 1-3, 25-27, 30, 47 | 98179db |
+| One request per deal, one order, one summary with a clear yes | 4-16, 28, 29, 32, 34, 35, 37, 42 | 0e7e340 |
+| The system moves the deal; one channel per buyer; the AI's notes hold no figures | 31, 45, 46 | 5e6e00a |
+| The quotation forms show what is discussed and save what they show | 17-19, 33, 36, 38, 39, 44 | b64aea2, b824082, 5cacc15 |
+| Real names only; a price is no quantity; what one unit holds | 21, 22, 40, 41, 43 | f63a0f5 |
+| Five reviews of the finished code: about fifty weak points | all | 091ea41, 0853631, 52b9b7b, 69708dc, a6c7e2c |
+| Live chats with the real AI, four rounds; three more reviews (40 points) | all | cda830d, 8df9523, 6e52a14, 28ce379, 80092d8 and the last one |
+| The CRM screens | 1, 4, 5, 14, 17-20, 32, 33, 38, 39, 44 | CRM 8774e79, 4d7e418, 056edb4 |
+
+- **Migrations:** crm_0053 to crm_0055, agents_0011, agents_0012. A rehearsal on a copy of the real data changed one
+  row only (090's price wish became a price request).
+- **Live check with the real AI** (Hamthan's yes: at most $5; about $4.6 used): a throwaway copy of `kxlocal` with a
+  stand-in for Telegram's server and closed mailboxes. Four rounds, about fifty chats, every one read: Sophina, Eddie,
+  a third visitor, Rizu, flow 28, several products, a price by hand, a declined and an expired one, Arabic and Chinese,
+  payment and stop, three enquiries with a change of channel, a stranger with a saved e-mail, a deleted buyer. Then the
+  CRM screens with that copy as their backend, and one enquiry with its quotation PDF on the real Telegram (only
+  Hamthan's own account).
+- **What the live chats found** and no unit test had: a buyer deleted in the CRM who writes again got no answer; the
+  lid was saved over the container; a second message sent before our price had arrived lowered it at once; an Arabic
+  buyer got an English quotation; a held reply waited up to a minute; "standard round" was refused as a choice, so
+  the AI searched again in every message; every model call first asked the vendor without credit.
+- **Tests, 30 Dec:** the whole suite in one process, as in CI: 3,552 passed, 5 skipped, 0 failed. By hand the test of
+  the whole app with Redis (`test_whole_app_flow.py`, never in CI). ruff, mypy --strict (483 files) and import-linter
+  (13 contracts) are clean; the CRM type-checks, lints and builds.
+- **SRS:** updated with the eleventh one-time permission, 57 places marked *(updated 28 Dec)*.
+- **Known and left:** Claude's account has no credit, so Gemini answers: about three times the price, and 10-15 s a
+  reply instead of about 7. The fixed texts added here have no Hindi, Tamil, Chinese or Sinhala until "Translate all
+  missing" is pressed once on the Message texts screen.
+
 ## 27 Dec. Hamthan's live-test list: Zara, the negotiation, alerts, Visitors, AED and USD only (#384-#407)
 
 Hamthan tested the CRM and the AI on `kxlocal` and sent one long list. Twenty decisions followed the same day

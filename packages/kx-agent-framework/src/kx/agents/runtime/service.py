@@ -335,6 +335,7 @@ _SAVES: Final = frozenset(
     {"update_requirement", "save_products", "open_new_deal", "set_contact", "raise_change_request"}
 )
 _SHORT_ANSWER: Final = 40  # characters: a yes, never a message of its own
+_MODEL_FROM: Final = 1000  # a reference like 8325; 45 (cm) and 750 (ml) may be a quantity too
 _WRITTEN: Final = frozenset({"whatsapp", "email", "telegram"})
 _BESIDE_AN_ADDRESS: Final = 2  # words
 
@@ -597,7 +598,9 @@ class GraphRunner:
         if not asked or len(answer) > _SHORT_ANSWER or figures(answer):
             return None
         on_file = figures(" ".join(line_words(r) for r in ctx.deal.requirements))
-        if not figures(asked[-1]) - on_file:
+        pages = ctx.manifest.products if ctx.manifest is not None else ()
+        models = {n for p in pages for n in figures(p.ref) if n >= _MODEL_FROM}
+        if not figures(asked[-1]) - on_file - models:  # "How many units of the 8357 ...?" names no new figure
             return None
         prompt = CONFIRM_READ.format(question=asked[-1])
         config: RunnableConfig = {"callbacks": [UsageMeter(ctx.log)], "run_name": "yes_read"}
@@ -684,6 +687,17 @@ class GraphRunner:
         res = await self.quotation.ainvoke(Command(resume=outcome), cfg, context=ctx, version="v2")
         status: RunStatus = "handoff" if res.value.get("status") == "handoff" else "ok"
         return res.value.get("reply"), status
+
+
+def waits_for_us(before: DealContext, now: DealContext) -> bool:
+    """Something began to wait for a person in this turn: a quotation to approve, a request, the buyer's final
+    yes. 30 Dec (live check): our salesperson opened the deal to approve 20 units, and the note on it, written
+    five messages earlier, said 15."""
+    if before.deal_id != now.deal_id:
+        return False
+    asked = now.open_request is not None and now.open_request != before.open_request
+    agreed = now.agreement == "locked" and before.agreement != "locked"
+    return asked or agreed or (now.stage is DealStage.QUALIFIED and before.stage is DealStage.NEW)
 
 
 def _status(log_: RunLog, graph_status: RunStatus) -> RunStatus:
@@ -1987,7 +2001,7 @@ class AgentService:
         outcome: dict[str, Any] | None = None,
     ) -> TurnResult:
         assert rt.graph is not None
-        started = time.perf_counter()
+        started, before = time.perf_counter(), ctx.deal
         config = self._config(ctx, rt.graph.value, run_id)
         kept: str | None = None  # #179: what the AI's history keeps of the reply (the check without values)
         made: Unsent | None = None
@@ -2058,15 +2072,15 @@ class AgentService:
             left_at = told if isinstance(told, datetime) else None
             await self._timeline(ctx.deal_id, "out", ctx.channel, reply, ctx.spec.role, at=left_at)
         await self._spent(ctx)
-        await self._summed_up(ctx, waiting=deliver is None, force=status == "handoff")
+        await self._summed_up(ctx, before, waiting=deliver is None, force=status == "handoff")
         return TurnResult(reply, rt, status, ctx.language, run_id, ctx.log)
 
-    async def _summed_up(self, ctx: AgentContext, *, waiting: bool, force: bool) -> None:
+    async def _summed_up(self, ctx: AgentContext, before: DealContext, *, waiting: bool, force: bool) -> None:
         """The AI's memory and the deal page's summary, after the reply. `waiting`: the caller hands the reply
-        over itself when this returns."""
+        over itself when this returns; `before`: the deal as the turn began."""
         if ctx.conversation_id is None:
             return
-        summaries = self._summaries(ctx.conversation_id, ctx.deal_id, force=force)
+        summaries = self._summaries(ctx.conversation_id, ctx.deal_id, before, force=force)
         if waiting and ctx.channel in WEBSITE_CHANNELS:
             # 27 Dec ("more than 10 seconds is too slow"): the website shows the reply once the turn returns,
             # and the summaries took up to 6 of its seconds. The next message loses nothing: the history keeps
@@ -2136,9 +2150,12 @@ class AgentService:
             return None
         return (await self._deal_now(ctx)).contact.contact_id
 
-    async def _summaries(self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, *, force: bool) -> None:
+    async def _summaries(
+        self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, before: DealContext, *, force: bool
+    ) -> None:
         """What we keep of a turn once the buyer has their reply: the AI's rolling memory and the deal page's
-        summary (§7A.2: refreshed every few turns and at hand-over). It never fails the turn."""
+        summary (§7A.2: refreshed every few turns, at hand-over and when a person has something to do). It
+        never fails the turn."""
         try:
             await self.turns.summarise(
                 self.db,
@@ -2148,7 +2165,7 @@ class AgentService:
             )
         except Exception:  # summary is an optimisation
             log.warning("agents.summary_failed", conversation_id=str(conversation_id), exc_info=True)
-        await self._refresh_deal_summary(conversation_id, deal_ref, force=force)
+        await self._refresh_deal_summary(conversation_id, deal_ref, force=force, before=before)
 
     async def settled(self) -> None:
         """Wait for the summaries still being written after a website reply (tests, a clean shutdown)."""
@@ -2548,7 +2565,12 @@ class AgentService:
         await self._timeline(deal.deal_id, "out", channel, text, AiRole.ORCHESTRATOR)
 
     async def _refresh_deal_summary(
-        self, conversation_id: uuid.UUID, deal_ref: uuid.UUID, *, force: bool
+        self,
+        conversation_id: uuid.UUID,
+        deal_ref: uuid.UUID,
+        *,
+        force: bool,
+        before: DealContext | None = None,
     ) -> None:
         """An optimisation: it never fails the turn and is skipped once the daily AI budget is spent."""
         if not self.deal_summaries:
@@ -2556,13 +2578,14 @@ class AgentService:
         try:
             if self.budget_left is not None and not await self.budget_left():
                 return
-            order = (await self.gateway.deal_context(deal_ref)).order
+            deal = await self.gateway.deal_context(deal_ref)
+            order = deal.order
             await self.turns.deal_summary(
                 self.db,
                 self.runner.models.for_tier(ModelTier.FAST),
                 conversation_id,
                 on_file="" if order is None else in_words(order),  # 28 Dec (fix.md 31)
-                handoff=force,
+                handoff=force or (before is not None and waits_for_us(before, deal)),
                 config=self.tracer.config(
                     "memory.deal_summary", conversation_id=conversation_id, deal_ref=deal_ref
                 ),

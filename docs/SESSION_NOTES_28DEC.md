@@ -118,6 +118,18 @@ Found, and fixed with tests:
    for five minutes (#438).
 5. The enquiry list on Telegram: "Dubai, AE" and, in Arabic, "10 units (10,000 pcs)".
 
+**The CRM screens with the copy as their backend** (30 Dec, 6:10): Requests, Inbox, three deal pages, the revise and
+the final form, the manager's price request, the contact pages. All show what the chats said. Two corrections in the
+backend: the note for the approver of a final quotation says "Different from the last quotation" (it said "The buyer
+changed", also when a colleague had), and the AI's note on the deal page is new when our team has something to do (it
+said 15 units while 20 waited for approval).
+
+**The real Telegram** (6:17, silently, only the user's own account): five messages and the quotation PDF, all taken by
+Telegram (200). The visitor who opened the link from that account saw nothing of the buyer saved on it.
+
+The whole-app test (`tests/integration/test_whole_app_flow.py`, never in CI) showed one more AI call for nothing: "How
+many units of the 8357 container do you need?" counted as a new figure to say yes to. A model number is none now.
+
 ## Part A as built (the rules, for the review and the live test)
 
 * A website visitor is never joined to a saved buyer on a guess. `contacts.same_as_id` / `same_as_why`: **typed**
