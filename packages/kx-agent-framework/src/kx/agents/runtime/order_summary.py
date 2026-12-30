@@ -50,6 +50,7 @@ _FOR: Final[dict[str, str]] = {"en": "{price} for {amount}", "ar": "{price} لـ
 # 3 to 10 of something is said in the plural in Arabic: "10 وحدات", "12 وحدة"
 _FEW_AR: Final = re.compile(r"(?<![\d.,])(10|[3-9]) (وحدة|قطعة)(?!\w)")
 _PLURAL_AR: Final = {"وحدة": "وحدات", "قطعة": "قطع"}
+_PRICE_AR: Final = re.compile(r"\b(AED|USD) (\d[\d,]*(?:\.\d+)?)")  # "354.00 AED", as every row says it
 _PER_UNIT: Final[dict[str, str]] = {
     "ar": "للوحدة ({pieces} قطعة)",
     "hi": "प्रति यूनिट ({pieces} pcs)",
@@ -152,6 +153,14 @@ _TAKEN_OFF: Final[dict[str, str]] = {
 
 def lang(language: str) -> str:
     return language.split("-", 1)[0].lower()
+
+
+def in_arabic(text: str) -> str:
+    """Our own words for an amount, a price or a wait, for an Arabic reader."""
+    for ours, theirs in _IN_AR:
+        text = text.replace(ours, theirs)
+    text = _FEW_AR.sub(lambda m: f"{m.group(1)} {_PLURAL_AR[m.group(2)]}", text)
+    return _PRICE_AR.sub(r"\2 \1", text)
 
 
 def first_name(name: str | None) -> str | None:
@@ -385,11 +394,7 @@ class Summary:
         return per_words(pieces_per_unit, unit)
 
     def _ours(self, text: str) -> str:
-        if lang(self.language) == "ar":
-            for ours, theirs in _IN_AR:
-                text = text.replace(ours, theirs)
-            text = _FEW_AR.sub(lambda m: f"{m.group(1)} {_PLURAL_AR[m.group(2)]}", text)
-        return text
+        return in_arabic(text) if lang(self.language) == "ar" else text
 
     def _to_buyer(self, waits: str) -> str:
         """What our team decides, said to the buyer (the CRM words it for staff)."""

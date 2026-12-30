@@ -135,10 +135,22 @@ def _score(words: set[str], product: ManifestProduct, family_words: set[str]) ->
     return 2 * len(words & own) + len(words & family_words)
 
 
+def _family_id(manifest: SiteManifest, asked: str | None) -> str | None:
+    """The family by its id or by its name. 30 Dec (live check): "Aluminium Pots", as our own answer lists it,
+    found nothing, and the AI searched three times in one reply. None: no such family, search all of them."""
+    said = (asked or "").strip().casefold()
+    names = (
+        (f.id, {f.id.casefold(), f.name.casefold(), *map(str.casefold, f.names.values())})
+        for f in manifest.families
+    )
+    return next((key for key, known in names if said in known), None)
+
+
 def find_in_manifest(
     manifest: SiteManifest, query: str, family: str | None = None
 ) -> list[tuple[ManifestProduct, int]]:
     """The products that fit the visitor's words best (pure; used by the tool and the specialists)."""
+    family = _family_id(manifest, family)
     words = {w.lower() for w in _WORD.findall(query)}
     fam_words: dict[str, set[str]] = {}
     for f in manifest.families:

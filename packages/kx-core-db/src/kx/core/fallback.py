@@ -47,6 +47,7 @@ class CircuitBreaker:
     _recent: deque[float] = field(default_factory=deque)
     _opened_at: float | None = None
     _trial_running: bool = False
+    _trial_at: float = 0.0
 
     @property
     def state(self) -> str:
@@ -55,12 +56,14 @@ class CircuitBreaker:
         return "half_open" if self.clock() - self._opened_at >= self.open_seconds else "open"
 
     def allow(self) -> bool:
-        """True when a call may go: closed, or the single trial call after the cool-down."""
-        state = self.state
+        """True when a call may go: closed, or the single trial call after the cool-down. A trial nobody heard
+        of again (its task was cancelled) is over after another cool-down (30 Dec)."""
+        state, now = self.state, self.clock()
         if state == "closed":
             return True
-        if state == "half_open" and not self._trial_running:
-            self._trial_running = True
+        lost = self._trial_running and now - self._trial_at >= self.open_seconds
+        if state == "half_open" and (lost or not self._trial_running):
+            self._trial_running, self._trial_at = True, now
             return True
         return False
 

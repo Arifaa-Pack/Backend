@@ -26,6 +26,7 @@ from kx.agents.runtime.enquiry_list import (
 from kx.agents.runtime.links import ChannelLinks
 from kx.agents.runtime.service import InboundTurn
 from kx.agents.testing import FakeCrmGateway, make_deal
+from kx.core.contact_text import country_name
 from kx.core.contracts import (
     BuyerChannel,
     BuyerEnquiries,
@@ -88,7 +89,7 @@ def test_the_list_shows_earlier_enquiries_in_one_line_and_the_latest_in_full() -
         "Enquiry reference ID: D-2026-000215 (24 December 2026)\n"
         "Products:\n"
         "- 8325 container x 6 units (6,000 pcs)\n"
-        "Delivery to: Dubai, AE\n"
+        "Delivery to: Dubai, United Arab Emirates\n"
         "Needed by: Tuesday 5 January 2027\n"
         "Quotation Q-2026-0101:\n"
         "- 8325 container: 6 units x AED 320.00 = AED 1,920.00\n"
@@ -103,6 +104,11 @@ def test_the_list_without_earlier_enquiries_is_the_latest_only_and_empty_is_no_l
     assert enquiry_list(BuyerEnquiries(), "en") is None
     arabic = enquiry_list(FOUND, "ar")
     assert arabic is not None and "رقم مرجع الاستفسار: D-2026-000215" in arabic
+    # 30 Dec (live check): "x 10 units (10,000 pcs)" and "دبي, AE" in an Arabic message
+    assert "- 8325 container x 6 وحدات (6,000 قطعة)\n" in arabic
+    assert f"Dubai, {country_name('AE', 'ar')}\n" in arabic and "Dubai, AE" not in arabic
+    city_only = LATEST.model_copy(update={"delivery": "Salem"})
+    assert "Delivery to: Salem\n" in str(enquiry_list(BuyerEnquiries(latest=city_only), "en"))
 
 
 def test_the_lists_only_amounts_are_the_quotation_the_buyer_was_sent() -> None:

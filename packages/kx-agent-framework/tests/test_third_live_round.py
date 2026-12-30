@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from test_order_shown import DETAILS, FINAL_ASKS, FIRST_ASKS, PROMPTS, asked, finished, names, quoted, turn
 
 from kx.agents.graphs.deal import build_deal_graph
@@ -30,8 +30,10 @@ from kx.core.contracts import (
     CounterVerdict,
     CounterVerdictKind,
     DealStage,
+    ManifestProduct,
     OrderLineView,
     RequirementPatch,
+    SiteManifest,
     VariantView,
 )
 
@@ -500,6 +502,43 @@ async def test_the_choice_made_on_the_website_counts_on_telegram() -> None:
     assert "standard round" in prompt
     patches = [c[1] for c in gw.calls if c[0] == "update_requirement"]
     assert [p.product_sku for p in patches] == ["34POT-01"]
+
+
+LISTED = (
+    "- 34 ALU POT ROUND; sold by the unit: 1 unit = 2*38 PCS (76 pcs); available; item code 34POT-01\n"
+    "- 34 ALU POT ROUND GOLD; sold by the unit: 1 unit = 2*38 PCS (76 pcs); available; item code 34POT-02\n"
+    "Talk about quantity in the item's unit only."
+)
+
+
+async def test_the_choice_is_read_with_the_names_of_our_items() -> None:
+    """Rizu (fourth round): "standard round" was no choice of "(item 34POT-01)" in four messages running, and the AI
+    searched the catalogue again in each: 38 seconds for one reply."""
+
+    async def read(gw: FakeCrmGateway, sku: str, *more: Any, **ctx_: Any) -> tuple[str | None, str]:
+        model = ScriptedChatModel(script=[ProductChoice(chosen=True)])
+        _, ctx = turn(gw, specialist_model=ModelSet(model), **ctx_)
+        messages = [
+            HumanMessage("a L size"),
+            AIMessage("Silver or gold?"),
+            HumanMessage("standard round"),
+            *more,
+        ]
+        saved, _ = await only_chosen(ctx, RequirementPatch(product_sku=sku), {"messages": messages})
+        return saved.product_sku, str(model.calls[0][0].content) if model.calls else ""
+
+    tool = ToolMessage(LISTED, tool_call_id="1")
+    sku, prompt = await read(_pots(), "34POT-01", tool)
+    assert sku == "34POT-01"
+    assert "34 ALU POT ROUND (item 34POT-01; this product also comes as: 34 ALU POT ROUND GOLD)" in prompt
+    # the website's product, by the site map; and nothing is read when the line has it already
+    pot = ManifestProduct(id="pot-34", ref="L", name="Aluminium Pot & Lid", family="pots")
+    site = SiteManifest(revision=1, built_at=datetime(2026, 12, 30, tzinfo=UTC), products=(pot,))
+    _, prompt = await read(_pots(), "pot-34", manifest=site)
+    assert "Aluminium Pot & Lid, L (item pot-34)" in prompt
+    assert await read(_pots(spec={"website_product": "pot-34"}), "pot-34", manifest=site) == ("pot-34", "")
+    _, prompt = await read(_pots(), "34POT-09", tool)
+    assert "(item 34POT-09)" in prompt
 
 
 @pytest.mark.parametrize(

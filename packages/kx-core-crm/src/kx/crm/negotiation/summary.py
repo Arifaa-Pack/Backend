@@ -102,7 +102,11 @@ def changes_of(order: Order, rows: Sequence[dict[str, Any]]) -> tuple[Changed, .
 
 
 def _all_said(order: Order) -> bool:
-    """Everything the first quotation is made from is known, so the buyer can check it."""
+    """Everything the first quotation is made from is known, so the buyer can check it. Not once our
+    salesperson approved it (30 Dec, live check): the buyer's yes came in the seconds before it was sent, and
+    the summary stood there again, with a price."""
+    if order.version is not None:
+        return False
     place = bool(order.city or order.country) or order.collect is not None
     lines = bool(order.lines) and all(ln.description and ln.quantity for ln in order.lines)
     return lines and place and order.needed_by is not None

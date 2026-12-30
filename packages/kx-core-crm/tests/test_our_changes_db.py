@@ -13,9 +13,10 @@ import pytest
 from conftest import LIST_PRODUCT_ID, MGR_ID, SALES_ID
 from sqlalchemy import update
 from test_buyer_changes_db import _sent, _with_lid
+from test_flow_db import MGR, decide
 from test_price_list_db import list_deal, units_of_500  # noqa: F401 - the units fixture
 
-from kx.core.contracts import AiRole, Changed, LineQuantity, OrderChange, RequirementPatch
+from kx.core.contracts import AiRole, Changed, DealStage, LineQuantity, OrderChange, RequirementPatch
 from kx.core.db import Databases
 from kx.core.settings import LogicalDb
 from kx.crm import models as m
@@ -215,6 +216,22 @@ async def test_a_product_taken_off_is_not_the_one_that_stays(databases: Database
         ("removed", None, name),
     ]
     assert len(await order.read()) == 2 and await order.news() == []
+
+
+async def test_the_first_summary_is_over_once_the_quotation_is_approved(
+    databases: Databases, deps: CrmDeps
+) -> None:
+    """Khalid (fourth round): he said yes in the seconds between our salesperson's approval and the sending, and got the
+    summary once more, now with a price."""
+    gw = CrmGatewayImpl(databases, deps)
+    order = Order(databases, gw, await list_deal(gw))
+    await gw.request_quote(order.deal_id, AiRole.QUOTATION)
+    waits = (await gw.deal_context(order.deal_id)).order
+    assert waits is not None and (waits.kind, waits.complete) == ("first", True)
+    await decide(databases, deps, order.deal_id, MGR)  # approved; it leaves a moment later
+    view = await gw.deal_context(order.deal_id)
+    assert view.order is not None and view.stage is DealStage.QUALIFIED
+    assert (view.order.kind, view.order.complete) == ("first", False)
 
 
 async def test_nothing_is_news_before_they_read_the_order(databases: Databases, deps: CrmDeps) -> None:

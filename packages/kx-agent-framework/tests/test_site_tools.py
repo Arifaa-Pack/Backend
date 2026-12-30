@@ -182,6 +182,10 @@ def test_find_products_by_reference_family_words_and_family() -> None:
     assert find_in_manifest(MANIFEST, "takeaway boxes")[0][0].family == "containers"
     assert [p.id for p, _ in find_in_manifest(MANIFEST, "anything", family="foil")] == ["foil-30"]
     assert find_in_manifest(MANIFEST, "bottles") == []
+    # 30 Dec (live check): the family by its name, as our own answer lists it, found nothing
+    named = find_in_manifest(MANIFEST, "roll", family="Aluminium Foil")
+    assert [p.id for p, _ in named] == ["foil-30"]
+    assert find_in_manifest(MANIFEST, "8325", family="takeaway things")[0][0].id == "ac-8325"
 
 
 def test_a_word_in_the_product_name_beats_a_family_synonym() -> None:

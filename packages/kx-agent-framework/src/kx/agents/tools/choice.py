@@ -15,7 +15,7 @@ import unicodedata
 from collections.abc import Sequence
 from typing import Any, Final
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel, Field
 
 from kx.agents.runtime.context import AgentContext
@@ -39,11 +39,16 @@ _FIGURE: Final = re.compile(
 _PACKED: Final = re.compile(r"\d+(?:\.\d+)?\s*[x\u00d7*]\s*\d+(?:\.\d+)?", re.IGNORECASE)
 _THOUSANDS: Final = re.compile(r"\d{1,3}(?:,\d{3})+")
 _TURNS: Final = 6  # how much of the chat the reading sees
+_ITEM: Final = re.compile(
+    r"^- ([^;\n]+);[^\n]*item code (\S+)$", re.MULTILINE
+)  # a line of `product_variants`
 CHOICE_READ: Final = (
     "You read a chat between a sales assistant and a buyer. The assistant is about to save this product as "
     "the buyer's choice: {product}.{page} Set chosen=true only when the BUYER chose it: they named it, "
     "picked it from what we offered ('the first one', 'the bigger one', 'both'), agreed to it after we "
-    "offered it, or described it so exactly that it can only be this one. Set chosen=false when they only "
+    "offered it, or described it so exactly that it can only be this one: a size of it that we have once, or "
+    "'the plain one', 'standard', 'normal' for the item whose name adds nothing (no colour, no letter). Set "
+    "chosen=false when they only "
     "said what they need it for, only gave a quantity, or we offered several and they did not say which."
 )
 ASK_WHICH: Final = (
@@ -63,7 +68,8 @@ async def only_chosen(
 ) -> tuple[RequirementPatch, str | None]:
     """The patch to save, and what the AI asks when it had picked the product itself. `state`: the graph's
     state (its messages are the chat, the buyer's latest message last)."""
-    if patch.product_sku is None or any(r.product_sku == patch.product_sku for r in ctx.deal.requirements):
+    held = {x for r in ctx.deal.requirements for x in (r.product_sku, r.spec.get("website_product"))}
+    if patch.product_sku is None or patch.product_sku in held:
         return patch, None  # nothing new: it is what they already have
     messages = state.get("messages", []) if isinstance(state, dict) else []
     if await _chosen(ctx, patch, messages):
@@ -128,10 +134,26 @@ def _on_their_screen(ctx: AgentContext) -> set[str]:
     return _numbers(" ".join(i for i in seen if i))
 
 
+def _called(ctx: AgentContext, sku: str, messages: Sequence[BaseMessage]) -> str:
+    """The picked product by its name, with the items beside it. 30 Dec (live check): the reading saw only
+    "34POT-01", so "standard round" was no choice of the plain round pot in four messages running, and the
+    AI searched the catalogue again in each."""
+    for m in reversed(messages):
+        items = {code: name for name, code in _ITEM.findall(m.text)} if isinstance(m, ToolMessage) else {}
+        if sku in items:
+            others = ", ".join(name for code, name in items.items() if code != sku)
+            beside = f"; this product also comes as: {others}" if others else ""
+            return f"{items[sku]} (item {sku}{beside})"
+    pages = ctx.manifest.products if ctx.manifest is not None else ()
+    page = next((p for p in pages if p.id == sku), None)
+    return f"(item {sku})" if page is None else f"{page.name}, {page.ref} (item {sku})"
+
+
 async def _read(ctx: AgentContext, patch: RequirementPatch, messages: Sequence[BaseMessage]) -> bool:
     assert ctx.specialist_model is not None
     page = f" The visitor is on {ctx.site.summary()}." if ctx.site is not None else ""
-    product = " ".join(x for x in (patch.product_text, f"(item {patch.product_sku})") if x)
+    called = _called(ctx, patch.product_sku or "", messages)
+    product = " ".join(x for x in (patch.product_text, called) if x)
     chat = [
         f"{'Buyer' if isinstance(m, HumanMessage) else 'Assistant'}: {m.text.strip()[:500]}"
         for m in messages

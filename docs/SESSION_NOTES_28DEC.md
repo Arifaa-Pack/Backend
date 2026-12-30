@@ -95,7 +95,28 @@ our colleague's name never stands for the buyer's own manager; the channel is sa
 an Arabic buyer who types an address in English stays an Arabic buyer. While testing: a size we do not have ("foil
 47 cm") was taken for our 30 cm; a picture's random id was read as a price in the CMS (#437).
 
-Whole suite as GitHub runs it: 3,534 passed, 5 skipped, 0 failed.
+Whole suite as GitHub runs it: 3,534 passed, 5 skipped, 0 failed. Commit `28ce379`.
+
+## Live round 4 (30 Dec, 5:40-5:46, six chats and a short seventh, all read)
+
+**The money:** the counter I had used adds the website part twice; counted right, rounds 1-3 cost about $2.6 and
+round 4 about $1.9. Until round 3 Claude still had some credit (cheap); now every call goes to Gemini, about 3 cents
+a message. In all about $4.5 of the $5, so no further rounds.
+
+Works now: what our team changed is named before every yes (14, then 15 units), a second message lowers no price,
+container and lid on one quotation, Rizu's date, pots, Qatar and city, an Arabic buyer end to end, a buyer deleted in
+the CRM who writes again, the lid question beside the payment, "no, go on".
+
+Found, and fixed with tests:
+
+1. "standard round" was refused as a choice in four messages running (the check saw only the code "34POT-01"), so the
+   AI searched the catalogue again each time: up to 38 s for a reply. It now sees the names of our items.
+2. The product search did not know the family by the name our own answer lists ("Aluminium Pots").
+3. A yes in the seconds between the salesperson's approval and the sending brought the first summary back, with a
+   price in it.
+4. Every step of every reply first asked Claude, which has no credit: after three refusals in a minute it is left out
+   for five minutes (#438).
+5. The enquiry list on Telegram: "Dubai, AE" and, in Arabic, "10 units (10,000 pcs)".
 
 ## Part A as built (the rules, for the review and the live test)
 

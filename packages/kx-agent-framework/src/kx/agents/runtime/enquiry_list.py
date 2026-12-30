@@ -11,6 +11,8 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Final
 
+from kx.agents.runtime.order_summary import in_arabic, lang
+from kx.core.contact_text import country_name
 from kx.core.contracts import AllowedPrice, BuyerEnquiries, DealStage, EnquiryView, QuoteView
 from kx.core.dates import full_date, long_date
 from kx.core.money import plain
@@ -105,8 +107,21 @@ def _amount(value: Decimal, currency: str) -> str:
     return f"{currency} {Decimal(plain(value)):,f}"
 
 
+def _product(line: str, language: str) -> str:
+    """ "8325 container x 10 units (10,000 pcs)": the amount in Arabic for an Arabic reader."""
+    name, by, amount = line.rpartition(" x ")
+    return f"{name}{by}{in_arabic(amount)}" if by and lang(language) == "ar" else line
+
+
+def _place(delivery: str, language: str) -> str:
+    """ "Dubai, United Arab Emirates" of the CRM's "Dubai, AE" (30 Dec, live check)."""
+    *city, last = delivery.split(", ")
+    country = country_name(last, language) if len(last) == 2 and last.isupper() else last
+    return ", ".join([*city, country])
+
+
 def _one_line(position: int, e: EnquiryView, language: str) -> str:
-    products = "; ".join(e.products[:_PRODUCTS_IN_LINE])
+    products = "; ".join(_product(p, language) for p in e.products[:_PRODUCTS_IN_LINE])
     if len(e.products) > _PRODUCTS_IN_LINE:
         products += "; ..."
     total = f", {_amount(e.quote.total, e.quote.currency)}" if e.quote is not None else ""
@@ -127,11 +142,11 @@ def _quote_lines(quote: QuoteView, language: str) -> list[str]:
 def _in_full(e: EnquiryView, language: str) -> list[str]:
     opened = long_date(e.opened_on, language)
     lines = [_w("latest", language), f"{_w('reference', language)}: {e.number} ({opened})"]
-    lines += [f"{_w('products', language)}:", *(f"- {p}" for p in e.products)]
+    lines += [f"{_w('products', language)}:", *(f"- {_product(p, language)}" for p in e.products)]
     if e.collect:
         lines.append(_w("collect", language))
     elif e.delivery:
-        lines.append(f"{_w('delivery', language)}: {e.delivery}")
+        lines.append(f"{_w('delivery', language)}: {_place(e.delivery, language)}")
     if e.needed_by is not None:
         lines.append(f"{_w('needed_by', language)}: {full_date(e.needed_by, language)}")
     if e.quote is not None:

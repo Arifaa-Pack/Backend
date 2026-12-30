@@ -187,6 +187,9 @@ def test_a_change_that_goes_to_a_person_is_noted_with_the_full_date() -> None:
     assert summary().noted((collect,), order()) == "Noted, Omar: you collect it from our Ajman factory."
     deliver = Changed(field="collection", now="delivery")
     assert summary().noted((PLACE, deliver), order()) == "Noted, Omar: delivery to Salem, India."  # said once
+    price = Changed(field="unit_price", now="AED 354.00 per unit", was="AED 365.00 per unit")
+    dearer = summary("ar").changed((price,), order())
+    assert "354.00 AED لكل وحدة" in dearer and "AED 354.00" not in dearer  # as every row says it
     arabic = summary("ar").changed((UNITS, DATE, PLACE), order())
     assert "الكمية من 2 إلى 3 وحدات، تاريخ التسليم إلى 9 يناير 2027 ومكان التسليم إلى" in arabic
 
