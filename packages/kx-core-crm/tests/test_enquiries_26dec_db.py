@@ -42,7 +42,7 @@ from kx.crm.gateway import CrmGatewayImpl
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("price_list")]
 CRM = LogicalDb.CRM
 AI = AiRole.LEAD_QUALIFICATION
-FOIL_30 = RequirementPatch(product_text="Aluminium foil 30 cm", quantity=D(50), unit="rolls")
+FOIL_30 = RequirementPatch(product_text="Aluminium foil 31 cm", quantity=D(50), unit="rolls")
 
 
 async def _open(gw: CrmGatewayImpl, first: RequirementPatch | None = None) -> uuid.UUID:
@@ -69,13 +69,13 @@ async def test_a_correction_keeps_the_same_enquiry(databases: Databases, seed: S
     deal_id = await _open(gw, FOIL_30)
     line = await _line(gw, deal_id)
     fix = RequirementPatch(
-        requirement_id=line.requirement_id, product_text="Aluminium foil 45 cm", corrects=True
+        requirement_id=line.requirement_id, product_text="Aluminium foil 47 cm", corrects=True
     )
     await gw.update_requirement(deal_id, fix, AI)
     now = await _line(gw, deal_id)
     assert (now.requirement_id, now.product_text, now.quantity) == (
         line.requirement_id,
-        "Aluminium foil 45 cm",
+        "Aluminium foil 47 cm",
         D(50),
     )
     ctx = await gw.deal_context(deal_id)
@@ -87,7 +87,7 @@ async def test_a_correction_keeps_the_same_enquiry(databases: Databases, seed: S
             )
         )
         assert any(
-            "The buyer corrected the product: Aluminium foil 45 cm x 50 rolls instead of Aluminium foil 30 cm"
+            "The buyer corrected the product: Aluminium foil 47 cm x 50 rolls instead of Aluminium foil 31 cm"
             in text
             for text in lines.scalars()
         )
@@ -98,11 +98,11 @@ async def test_a_correction_without_the_flag_still_asks_the_ai(
 ) -> None:
     """The AI has to say which of the two it is; nothing is guessed from the words (#301)."""
     gw = CrmGatewayImpl(databases, deps)
-    deal_id = await _open(gw, RequirementPatch(product_text="8325 aluminium container", quantity=D(20000)))
-    other = RequirementPatch(product_text="8345 aluminium container")
+    deal_id = await _open(gw, RequirementPatch(product_text="98325 aluminium container", quantity=D(20000)))
+    other = RequirementPatch(product_text="98345 aluminium container")
     assert (await _refused(gw, deal_id, other)).extra["reason"] == "new_product"
     await gw.update_requirement(deal_id, other.model_copy(update={"corrects": True}), AI)  # the only line
-    assert (await _line(gw, deal_id)).product_text == "8345 aluminium container"
+    assert (await _line(gw, deal_id)).product_text == "98345 aluminium container"
 
 
 async def test_a_corrected_item_is_matched_and_counted_again(
@@ -264,7 +264,7 @@ async def test_every_enquiry_of_the_visit_goes_with_the_recognised_buyer(
     await gw.update_requirement(old, FOIL_30, AI)
     visitor = uuid.uuid4()
     first = await gw.resolve_deal("web_chat", None, visitor)
-    await gw.update_requirement(first, RequirementPatch(product_text="8325 container", quantity=D(10)), AI)
+    await gw.update_requirement(first, RequirementPatch(product_text="98325 container", quantity=D(10)), AI)
     others = [
         await gw.open_deal(first, RequirementPatch(product_text=text, quantity=D(5)), AI)
         for text in ("8389 container", "baking paper")

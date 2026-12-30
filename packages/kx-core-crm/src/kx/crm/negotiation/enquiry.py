@@ -34,7 +34,7 @@ from kx.crm.quotes.api import WHY, Order, OrderLine, day_words, time_words
 _COUNTED: Final = ("quantity", "unit", "pieces_per_unit", "spec")
 _PRODUCT: Final = ("product_id", "product_text", *_COUNTED)
 _PLACE: Final = ("delivery_city", "delivery_country")
-_COLLECT: Final[dict[bool, str]] = {True: "collection from our factory", False: "delivery"}
+COLLECT: Final[dict[bool, str]] = {True: "collection from our factory", False: "delivery"}
 # what the manager hears of at once too (27 Dec): the catalogue does not cover the quantity
 _FOR_THE_MANAGER: Final = frozenset({"below_moq", "outside_list", "below_minimum"})
 OTHER_TIME: Final = "our quotation says another delivery time for this date"
@@ -344,10 +344,10 @@ def _delivery_rows(
         now, old = place_words(after.city, after.country), place_words(before.city, before.country)
         rows.append(Change("delivery_place", now, old or None, value=place, was=was["place"], **note))
     if wish.collect is not None:
-        old_way = None if before.collect is None else _COLLECT[before.collect]
+        old_way = None if before.collect is None else COLLECT[before.collect]
         rows.append(
             Change(
-                "collection", _COLLECT[wish.collect], old_way, value=wish.collect, was=was["collect"], **note
+                "collection", COLLECT[wish.collect], old_way, value=wish.collect, was=was["collect"], **note
             )
         )
     return rows
@@ -382,8 +382,8 @@ def _changed(old: Order, new: Order, wish: Wish) -> tuple[Changed, ...]:
         was_there = place_words(old.city, old.country) or None
         out.append(Changed(field="delivery_place", now=place_words(new.city, new.country), was=was_there))
     if wish.collect is not None:
-        was_way = None if old.collect is None else _COLLECT[old.collect]
-        out.append(Changed(field="collection", now=_COLLECT[wish.collect], was=was_way))
+        was_way = None if old.collect is None else COLLECT[old.collect]
+        out.append(Changed(field="collection", now=COLLECT[wish.collect], was=was_way))
     return tuple(out)
 
 

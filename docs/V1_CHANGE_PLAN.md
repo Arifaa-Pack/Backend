@@ -4,6 +4,11 @@ Fourteen plans live in this file. The work of 26-27 Dec (units everywhere, the T
 delivery date and revisions, the twelve loopholes; OPEN_QUESTIONS #362-#383) has no plan of its own: what was built,
 tested and left open is in `docs/V1_PROGRESS.md`, "26-27 Dec".
 
+**28-30 Dec, Hamthan's fix list:** the plan is `fix.md` in the root of the repository: 47 problems of his live test
+of 28 Dec, his new flow for the order summary (28) and his answers to twenty questions (OPEN_QUESTIONS #409-#437).
+What was built, tested and left open: `docs/V1_PROGRESS.md`, "28-30 Dec". Branch `Debug_Logs`; the CRM screens on
+`Hamthan_Fix` in `frontend/CRM`.
+
 * **23 Dec file store plan (branch `Debug_Logs`, WP-S1, built 23 Dec):** Hamthan's decision #360: no Cloudflare R2 in
   v1; the files and the backups go to MinIO (the Silo build) on the server itself, R2 commented out and back before v2.
   Below, first.

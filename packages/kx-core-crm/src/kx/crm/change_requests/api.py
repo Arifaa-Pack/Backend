@@ -29,6 +29,7 @@ if TYPE_CHECKING:
         PriceWhy,
         ask_price,
         follow_ask,
+        last_decision,
         price_card,
         price_declined,
         price_settled,
@@ -63,6 +64,7 @@ _EXPORTS: dict[str, str] = {
     "PriceWhy": "kx.crm.change_requests.prices",
     "ask_price": "kx.crm.change_requests.prices",
     "follow_ask": "kx.crm.change_requests.prices",
+    "last_decision": "kx.crm.change_requests.prices",  # 30 Dec: "why not?" is no new request
     "price_card": "kx.crm.change_requests.prices",
     "price_declined": "kx.crm.change_requests.prices",
     "price_settled": "kx.crm.change_requests.prices",
@@ -85,6 +87,7 @@ __all__ = [
     "follow_ask",
     "follow_version",
     "in_version",
+    "last_decision",
     "note_changes",
     "open_changes",
     "price_card",

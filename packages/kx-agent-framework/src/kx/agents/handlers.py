@@ -45,6 +45,7 @@ from kx.core.contracts import (
     ChannelLink,
     ChatDeal,
     DealContext,
+    HoldsReplies,
     MessageSender,
     OutboundKind,
     OutboundRequest,
@@ -199,13 +200,14 @@ class AgentHandlers:
         return run
 
     def _deliver(self, addr: ReplyAddress, deal_ref: uuid.UUID, key: str) -> Deliver:
-        async def send(body: str, language: str) -> bool:
-            """False: refused for good (an address without mail, a closed WhatsApp window ...). #382 (27 Dec):
+        async def send(body: str, language: str) -> bool | datetime:
+            """A time: kept back until then. False: refused for good (an address without mail, a closed
+            WhatsApp window ...). #382 (27 Dec):
             it was raised, so the whole AI turn ran again (and was paid for) up to five times, for a buyer no
             retry can reach. The CRM hears it from the sender and tells the salesperson. A refusal that clears
             by itself (a limit, a switch) is still raised: the job tries again."""
             try:
-                await self.sender.send(
+                sent = await self.sender.send(
                     OutboundRequest(
                         channel=addr.channel,
                         to_address=addr.address,
@@ -232,7 +234,8 @@ class AgentHandlers:
                     **with_why({}, exc),
                 )
                 return False
-            return True
+            later = await self.sender.leaves_at(sent) if isinstance(self.sender, HoldsReplies) else None
+            return later or True
 
         return send
 
@@ -422,6 +425,7 @@ class AgentHandlers:
                 contact_notes=notes,
                 ask_known=link is not None and link.ask_known,
                 listed=listed,
+                said_at=m.received_at,
             ),
             deliver,
         )

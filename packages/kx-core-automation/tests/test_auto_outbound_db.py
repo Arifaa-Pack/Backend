@@ -234,6 +234,19 @@ async def test_a_reply_over_the_recipient_limit_is_held_then_refused_past_five_m
     assert refused == 2  # 330 s and beyond: refused as before
 
 
+async def test_the_time_a_held_reply_leaves(env: Env) -> None:
+    """30 Dec: the buyer reads our offer when it leaves, not when it was written; the turn asks for that time."""
+    await open_session(env)
+    at_once = await env.service.send(req())
+    assert await env.service.leaves_at(at_once) is None
+    env.limiter.allow = False
+    held = await env.service.send(req(body="We can do ..."))
+    assert await env.service.leaves_at(held) == env.clock.now + timedelta(seconds=30)
+    env.clock.now += timedelta(seconds=31)
+    assert await env.service.leaves_at(held) is None  # on its way
+    assert await env.service.leaves_at(uuid.uuid4()) is None
+
+
 async def test_suppressed_recipient_blocked(env: Env) -> None:
     await open_session(env)
     await env.sql(

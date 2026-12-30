@@ -137,12 +137,15 @@ async def _read(ctx: AgentContext, patch: RequirementPatch, messages: Sequence[B
         for m in messages
         if isinstance(m, HumanMessage | AIMessage) and m.text.strip()
     ][-_TURNS:]
+    # 30 Dec (live check): "standard round" was the answer on the website; on Telegram the AI saved the plain
+    # round pot, and it was refused because this chat did not show the choice
+    earlier = [f"Earlier: {x}" for x in (ctx.other_channels, ctx.summary) if x]
     try:
         async with asyncio.timeout(READ_SECONDS):
             read = await ctx.specialist_model.structured(ProductChoice).ainvoke(
                 [
                     SystemMessage(CHOICE_READ.format(product=product, page=page)),
-                    HumanMessage("\n".join(chat)),
+                    HumanMessage("\n".join((*earlier, *chat))),
                 ],
                 {"callbacks": [UsageMeter(ctx.log)], "run_name": "product_choice_read"},
             )

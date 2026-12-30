@@ -452,7 +452,8 @@ async def open_deal_for_product(
     if not separate_order and (data.get("product_sku") is not None or data.get("product_text") is not None):
         key = await _patch_key(session, data)
         for r in await requirements_of(session, from_deal.id):
-            if key.same(await _line_key(session, r)):
+            held = await _line_key(session, r)
+            if key.same(held) or await _halves(session, key, held):
                 return from_deal
         if (existing := await _deal_with_product(session, from_deal, key, visit)) is not None:
             return existing
@@ -604,7 +605,32 @@ async def patch_requirement(
         for line in reqs:
             await _apply(session, deal, line, dict(data), patch=patch, actor=actor)
         return reqs[0]
-    return await _apply(session, deal, req, data, patch=patch, actor=actor, corrected=corrected, clear=clear)
+    saved = await _apply(session, deal, req, data, patch=patch, actor=actor, corrected=corrected, clear=clear)
+    if actor.type == "ai":
+        await _the_other_half(session, deal, actor)
+    return saved
+
+
+async def _the_other_half(session: AsyncSession, deal: Deal, actor: Actor) -> None:
+    """30 Dec (live check): the lid has a line of its own now, so the line of the whole website product
+    ("Aluminium Container & Lid (8325)") is the container. What cannot be counted there (cartons without a
+    size) stays open on that line, and never costs the line the buyer is talking about."""
+    lines = await requirements_of(session, deal.id)
+    taken = {r.product_id for r in lines if r.product_id is not None}
+    for line in lines:
+        website = (line.spec or {}).get("website_product")
+        if line.product_id is not None or not website:
+            continue
+        item = await item_words.left_over(session, str(website), taken, line.product_text)
+        if item is None:
+            continue
+        patch = RequirementPatch(product_sku=item.sku)
+        try:
+            async with session.begin_nested():
+                await _apply(session, deal, line, {"product_sku": item.sku}, patch=patch, actor=actor)
+            taken.add(item.id)
+        except RuleViolation as exc:
+            log.info("deal.other_half_left_open", reason=exc.extra.get("reason"))
 
 
 async def _quote_in(session: AsyncSession, deal: Deal, currency: str, actor: Actor) -> None:
@@ -723,6 +749,10 @@ _DELIVERY: Final = frozenset(
 _MODEL_NO: Final = re.compile(r"\d{3,}")  # a model / reference number: 8325, 83120, 750 (ml)
 
 
+# how a save names its item: our own code; a page of the website that has one item; the words that fit one
+_Picked = Literal["code", "page", "words"]
+
+
 @dataclass(frozen=True, slots=True)
 class ProductKey:
     """What identifies a product on a requirement line or in a patch, strongest first: the CRM item, the
@@ -734,14 +764,17 @@ class ProductKey:
     numbers: frozenset[str] = frozenset()
     text: str | None = None
     words: frozenset[str] = frozenset()  # the product words without numbers: {"aluminium", "container"}
+    picked: _Picked = "code"
 
     @property
     def empty(self) -> bool:
         return self.product_id is None and self.website is None and not self.text
 
     def conflicts(self, other: ProductKey) -> bool:
-        """True when the two keys name different products for sure."""
-        if self.product_id is not None and other.product_id is not None:
+        """True when the two keys name different products for sure. An item only the words named never
+        overrules the one a line has: "45 cm foil, 1.5 kg" is our ARF, and also the NJM the buyer asked
+        for."""
+        if self.product_id is not None and other.product_id is not None and self.picked != "words":
             return self.product_id != other.product_id
         if self.website is not None and other.website is not None:
             return self.website != other.website
@@ -795,7 +828,7 @@ async def _line_key(session: AsyncSession, r: DealRequirement) -> ProductKey:
 
 async def _patch_key(session: AsyncSession, data: dict[str, Any]) -> ProductKey:
     sku, text = data.get("product_sku"), data.get("product_text")
-    product, web = await _product_for(session, sku) if sku is not None else (None, None)
+    product, web, picked = await _meant_by(session, sku, text)
     website = web.cms_id if web is not None else (product.website_id if product else None)
     return ProductKey(
         product_id=product.id if product else None,
@@ -803,7 +836,48 @@ async def _patch_key(session: AsyncSession, data: dict[str, Any]) -> ProductKey:
         numbers=_numbers(text, product.name if product else None, web.ref if web else None, sku),
         text=_fold(text),
         words=_words(text),
+        picked=picked,
     )
+
+
+async def _meant_by(
+    session: AsyncSession, sku: str | None, text: str | None
+) -> tuple[Product | None, WebsiteProduct | None, _Picked]:
+    """(our item, the website product, how it is named) of what the AI saves: a code of ours, a product of the
+    website, or the buyer's words alone."""
+    if sku is None:
+        return (*await item_words.from_words(session, text), "words")
+    product, website = await _product_for(session, sku)
+    if website is None:
+        return product, None, "code"
+    if product is None:  # it has several items: "8325 lid" is the lid
+        return await item_words.item_named(session, website.cms_id, text), website, "words"
+    if item_words.not_it(product, text):  # "8576 lid": the page has only its container
+        found, _ = await item_words.from_words(session, text)
+        return (found if found is not None and found.id != product.id else None), website, "words"
+    return product, website, "page"
+
+
+async def _halves(session: AsyncSession, key: ProductKey, held: ProductKey) -> bool:
+    """A container and its lid: two lines of one enquiry, whichever is saved first."""
+    if key.product_id is None or held.product_id is None or key.product_id == held.product_id:
+        return False
+    one, other = await session.get(Product, key.product_id), await session.get(Product, held.product_id)
+    return one is not None and other is not None and item_words.together(one, other)
+
+
+async def _its_own_line(session: AsyncSession, key: ProductKey, held: ProductKey) -> bool:
+    """With `same_deal` the AI saves the other half of a product here ("and 15 of its lid"): only a line it
+    had before is that half. 30 Dec (live check): it was saved over the line of the whole website product, and
+    one of the two was gone."""
+    if key.product_id is not None and held.product_id is not None:
+        # "غطاء 8576": the page's one item is the container, and nobody can read here that this is its lid
+        unread = key.picked == "page" and key.text != held.text and not item_words.words_of(key.text)
+        return key.product_id == held.product_id and not unread
+    known = key.product_id or held.product_id
+    item = await session.get(Product, known) if known is not None else None
+    lid = item is not None and item_words.is_lid(item)
+    return item_words.same_half(key.text, held.text, lid=lid)
 
 
 async def _deal_with_product(
@@ -813,7 +887,8 @@ async def _deal_with_product(
     others = select(Deal).where(_others_open(deal, visit)).order_by(Deal.created_at)
     for other in (await session.execute(others)).scalars():
         for r in await requirements_of(session, other.id):
-            if key.same(await _line_key(session, r)):
+            held = await _line_key(session, r)
+            if key.same(held) or await _halves(session, key, held):  # the lid goes to its container
                 return other
     return None
 
@@ -862,15 +937,25 @@ async def _line_for(
     if line_id is not None:
         for r in reqs:
             if r.id == line_id:
-                if ai and names_product and key.conflicts(await _line_key(session, r)):
+                held = await _line_key(session, r)
+                if ai and names_product and (key.conflicts(held) or await _halves(session, key, held)):
                     raise RuleViolation(_NEW_PRODUCT, reason="new_product")
                 if about_a_product and not _names_product(r):
                     raise RuleViolation(_NO_PRODUCT, reason="no_product")
                 return r
         raise NotFound(f"requirement {line_id} is not on this deal")
     if names_product:
+        halves = False
         for r in reqs:
-            if key.same(await _line_key(session, r)):
+            held = await _line_key(session, r)
+            if ai and same_deal:
+                if await _its_own_line(session, key, held):
+                    return r
+            elif ai and await _halves(session, key, held):
+                halves = True
+            elif key.same(held):
+                if ai:
+                    await _refuse_the_lids_line(session, key, held)
                 return r
         empty = [r for r in reqs if not _names_product(r)]
         if empty:
@@ -886,7 +971,7 @@ async def _line_for(
                 reason="other_deal",
                 deal_number=other.number,
             )
-        if ai and not same_deal and any(_names_product(r) for r in reqs):
+        if ai and not (same_deal or halves) and any(_names_product(r) for r in reqs):
             raise RuleViolation(_NEW_PRODUCT, reason="new_product")  # #115 (D6b): one deal per product
     elif len(reqs) > 1:
         if set(data) <= _DELIVERY:
@@ -914,6 +999,24 @@ async def _line_for(
     line = DealRequirement(id=new_id(), deal_id=deal.id, captured_by=actor.id, spec={})
     session.add(line)
     return line
+
+
+async def _refuse_the_lids_line(session: AsyncSession, key: ProductKey, held: ProductKey) -> None:
+    """The lid is on this enquiry, and now "Aluminium Container & Lid 8325" is saved without saying which of
+    the two it is: the container would be written over the lid. The AI saves it again with the item's code."""
+    if key.product_id is not None or held.product_id is None or "container" not in key.words:
+        return
+    lid = await session.get(Product, held.product_id)
+    if lid is None or lid.website_id is None or not item_words.is_lid(lid):
+        return
+    items = [p for p in await item_words.items_of(session, lid.website_id) if item_words.together(p, lid)]
+    if items:
+        codes = ", ".join(f"{p.name}: {p.sku}" for p in items)
+        raise RuleViolation(
+            f"the line here is the lid ({lid.name}, {lid.sku}); the container is another item ({codes})",
+            reason="other_item",
+            product_sku=items[0].sku,
+        )
 
 
 async def _apply(
@@ -1352,17 +1455,29 @@ async def _named_product(
     none. 30 Dec: the words of the line pick the item when they fit exactly one (`item_words`)."""
     sku, text = data.pop("product_sku", None), data.get("product_text") or req.product_text
     ai = actor.type == "ai"
-    if sku is None:
-        if not ai or req.product_id is not None or not data.get("product_text"):
-            return None
-        product, website = await item_words.from_words(session, text)
-        return None if product is None and website is None else (None, product, website)
-    product, website = await _product_for(session, sku)
-    if product is None and website is not None:
-        product = await item_words.item_named(session, website.cms_id, text)
-    elif ai and product is not None and product.id != req.product_id:
+    if sku is None and (not ai or req.product_id is not None or not data.get("product_text")):
+        return None
+    product, website, picked = await _meant_by(session, sku, text)
+    if sku is None and product is None and website is None:
+        return None
+    if ai and picked == "page" and product is not None and await _on_another_line(session, req, product):
+        product = None  # the lid beside it: the AI or our salesperson finds which item it is
+    if picked == "words" and product is not None and req.product_id not in (None, product.id):
+        held = await session.get(Product, req.product_id)  # the item the line has, when the words fit it too
+        if held is not None and held.website_id == product.website_id and held.sellable:
+            product = held if await item_words.still_fits(session, held, text) else product
+    elif ai and product is not None and picked != "words" and product.id != req.product_id:
         await _refuse_another_item(session, product, text)
+    if ai and product is not None and await item_words.says_more(session, product, text):
+        data["product_text"] = product.name  # "Aluminium Container & Lid (8325)", for the container alone
     return sku, product, website
+
+
+async def _on_another_line(session: AsyncSession, req: DealRequirement, product: Product) -> bool:
+    if req.product_id == product.id:
+        return False
+    lines = await requirements_of(session, req.deal_id)
+    return any(r.product_id == product.id and r.id != req.id for r in lines)
 
 
 async def _refuse_another_item(session: AsyncSession, product: Product, text: str | None) -> None:
@@ -1485,7 +1600,9 @@ def _req_snapshot(r: DealRequirement) -> dict[str, object]:
         "product_id": r.product_id,
         "product_text": r.product_text,
         "quantity": r.quantity,
+        "unit": r.unit,
         "pieces_per_unit": r.pieces_per_unit,
+        "delivery_city": r.delivery_city,
         "delivery_country": r.delivery_country,
         "needed_by": r.needed_by,
         "delivery_terms": r.delivery_terms,
@@ -2640,9 +2757,11 @@ async def add_message(
     channel: str,
     text: str,
     actor: Actor,
+    at: datetime | None = None,
 ) -> None:
     """D-3 (live test 18 Nov): AI replies on every channel and website chat turns were missing from the
-    timeline. `message_in` lines also feed the salesperson's inbox while the AI is paused."""
+    timeline. `message_in` lines also feed the salesperson's inbox while the AI is paused. `at`: when a reply
+    that is kept back goes out."""
     kind = "message_in" if direction == "in" else "message_out"
     await record(
         session,
@@ -2658,5 +2777,6 @@ async def add_message(
             channel=channel,
             direction=direction,
             actor_type="buyer" if direction == "in" else "ai",
+            at=at,
         ),
     )

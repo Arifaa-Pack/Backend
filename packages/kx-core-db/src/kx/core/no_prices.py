@@ -12,12 +12,16 @@ Prices, tiers, MOQ for quoting and lead times live only in the CRM (§10).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from typing import Any, Final
 
 from kx.core.price_guard import extract_prices
 
 PRICE_KEY_WORDS: Final = ("price", "cost", "margin", "discount", "tier", "aed", "usd")
+# an id or a hash states no price: "-aed4-" in a picture's id was read as AED 4, and the page could not be
+# saved (30 Dec; about one picture in 1,600)
+_ID: Final = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b[0-9a-f]{32,}\b", re.IGNORECASE)
 
 
 def is_price_key(key: str) -> bool:
@@ -48,6 +52,6 @@ def find_price(value: Any, path: str = "") -> str | None:
             if found is not None:
                 return found
         return None
-    if isinstance(value, str) and any(not m.is_percentage for m in extract_prices(value)):
+    if isinstance(value, str) and any(not m.is_percentage for m in extract_prices(_ID.sub(" ", value))):
         return path or "(text)"
     return None

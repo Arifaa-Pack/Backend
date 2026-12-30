@@ -25,6 +25,7 @@ from kx.agents.runtime.tidy import (
     without_summary_below,
 )
 from kx.agents.testing import FakeCrmGateway, ScriptedChatModel, tool_call
+from kx.agents.tools.channel import ChannelAnswer
 from kx.core.contact_text import country_name, in_country
 from kx.core.contracts import ContactPatch, DealStage
 
@@ -184,6 +185,57 @@ async def test_who_asks_for_telegram_has_chosen_it(said: str) -> None:
     assert saved[0].preferred_channel == "telegram" and "https://t.me/ArifaPackbot?start=" in told
     await offer_telegram_link.coroutine(runtime, write_there=False)
     assert sum(c[0] == "set_contact" for c in gw.calls) == 1
+
+
+ASKED = "Would you like the quotation sent on WhatsApp, by email, or on Telegram?"
+
+
+@pytest.mark.parametrize(
+    ("before", "said", "read", "saved"),
+    [
+        ("Hello!", "12 units to Dubai, email me at ravi@buyers.ae", "email", "email"),
+        (ASKED, "ravi@buyers.ae", "email", "email"),
+        (ASKED, "here is fine", "this_chat", "telegram"),
+        (ASKED, "what does it cost?", "none", None),
+        ("Hello!", "Dina Farouk, dina@buyers.ae", "none", None),  # who she is, not where to send it
+        ("Hello!", "12 units to Dubai please", None, None),  # nothing to read: no model is asked
+    ],
+)
+async def test_the_system_saves_where_the_quotation_goes(
+    before: str, said: str, read: str | None, saved: str | None
+) -> None:
+    """Ravi: "email me at ravi.two@gmail.com" was now and then kept as an address only, and his complete order
+    stayed in New, waiting for a channel he had already chosen."""
+    gw = asked(DealStage.NEW)
+    contact = gw.deal.contact.model_copy(update={"preferred_channel": None})
+    gw.deal = gw.deal.model_copy(update={"contact": contact})
+    svc, ctx = turn(gw, *([ChannelAnswer(channel=read)] if read else []))  # type: ignore[arg-type]
+    choice = await svc._channel_read(ctx, said, [HumanMessage("hi"), AIMessage(before)])
+    assert (choice, names(gw)) == (saved, [])  # read beside the answer: nothing is saved yet
+    left = await svc._channel_kept(ctx, said, choice, f"Noted! {ASKED}")
+    assert left == ("Noted!" if saved else f"Noted! {ASKED}")  # not asked in the reply to the very answer
+    patches = [c[1] for c in gw.calls if c[0] == "set_contact"]
+    assert [p.preferred_channel for p in patches] == ([saved] if saved else [])
+    if saved:
+        assert patches[0].consent_wording == said  # their own words, for the history of the deal
+
+    chosen = gw.deal.contact.model_copy(update={"preferred_channel": "telegram"})
+    gw.deal = gw.deal.model_copy(update={"contact": chosen})
+    svc, ctx = turn(gw)  # already chosen: a change is read when the AI saves one
+    assert await svc._channel_read(ctx, said, [AIMessage(ASKED)]) is None
+    await svc._channel_kept(ctx, said, "email", "Noted!")  # or the AI saved it meanwhile
+    assert len([c for c in gw.calls if c[0] == "set_contact"]) == len(patches)
+
+
+@pytest.mark.parametrize("log", [{"stopped": True}, {"confirm": "stop"}])
+async def test_no_channel_is_saved_for_a_buyer_who_stops(log: dict[str, Any]) -> None:
+    gw = asked(DealStage.NEW)
+    contact = gw.deal.contact.model_copy(update={"preferred_channel": None})
+    gw.deal = gw.deal.model_copy(update={"contact": contact})
+    svc, ctx = turn(gw)
+    for field, value in log.items():
+        setattr(ctx.log, field, value)
+    assert await svc._channel_kept(ctx, "stop, ravi@buyers.ae", "email", "Ok.") == "Ok." and names(gw) == []
 
 
 async def test_what_they_did_not_want_to_give_is_not_asked_again() -> None:

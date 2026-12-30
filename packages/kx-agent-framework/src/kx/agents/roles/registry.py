@@ -46,6 +46,8 @@ class Phrase(StrEnum):
     ORDER_FIRST = "order_first"  # {name}: the line above it, before the first quotation
     ORDER_AGREED = "order_agreed"  # {name}
     ORDER_CHANGED = "order_changed"  # {name}, {changes}
+    ORDER_UPDATED = "order_updated"  # {name}, {changes}: a colleague changed it since the last summary
+    ORDER_TEAM_NOTE = "order_team_note"  # {changes}: the same, under the rows when another line is above
     ORDER_KEPT = "order_kept"  # {name}: they take the change back
     ORDER_NOW = "order_now"  # {name}: the overview they asked for
     ORDER_PRICE = "order_price"  # {price}
@@ -465,6 +467,9 @@ _BASE_RULES: Final = (
     "You never know costs, markups, minimum prices or price steps; never say or hint that a price range, "
     "a minimum or further steps exist. Asked for the lowest price or the cost, answer like a normal "
     "salesperson and ask for the buyer's target and volume. "
+    # 30 Dec (live check): "I've noted your target", and it was nowhere
+    "When they name a price before our quotation is out, keep it for our salesperson with add_timeline, in "
+    "their own words; then you may say that you noted it. "
     # 27 Dec (Hamthan): AED is the standard, US dollars the only other currency
     "We quote in AED. When the buyer wants another currency (rupees, euros, riyals), offer US dollars as the "
     "alternative and, once they choose it, save it with update_requirement currency USD; never convert an "

@@ -6,20 +6,25 @@ deleted record lets go of the address now and keeps it in its history."""
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import MGR_ID, new_phone
 from sqlalchemy import select
 
+from kx.core import events as ev
 from kx.core.contracts import AiRole, Channel, ContactPatch, RequirementPatch
 from kx.core.db import Databases
+from kx.core.events import Event
+from kx.core.identity import recipient_hash
 from kx.core.settings import LogicalDb
 from kx.crm._shared.journal import Actor
 from kx.crm.deals import identity
 from kx.crm.deals import service as deals
 from kx.crm.deps import CrmDeps
 from kx.crm.gateway import CrmGatewayImpl
-from kx.crm.models import Contact, ContactExpiredDetail, Deal
+from kx.crm.jobs import CrmRuntime, dispatch
+from kx.crm.models import Contact, ContactExpiredDetail, Deal, TimelineEvent
 from kx.crm.trash import service as trash
 
 pytestmark = [pytest.mark.db, pytest.mark.usefixtures("seed")]
@@ -74,6 +79,58 @@ async def test_a_deleted_buyer_who_writes_again_is_a_new_buyer(
     async with databases.transaction(CRM) as s:
         await trash.restore(s, "contact", old, actor=MANAGER)  # still possible, without the address
     assert await gw.resolve_deal(channel, address, None) == again
+
+
+async def _message(
+    databases: Databases, deps: CrmDeps, channel: Channel, address: str, on: uuid.UUID, by: uuid.UUID
+) -> None:
+    """The buyer's message as automation hands it on: the chat still names the enquiry we wrote about last."""
+    payload = {
+        "message_ref": str(uuid.uuid4()),
+        "thread_ref": str(uuid.uuid4()),
+        "provider_message_id": uuid.uuid4().hex,
+        "channel": channel,
+        "from_address_hash": recipient_hash(channel, address),
+        "contact_ref": str(by),
+        "deal_ref": str(on),
+        "text": "hi again, 15 lids please",
+        "received_at": (datetime.now(UTC) - timedelta(minutes=5)).isoformat(),
+    }
+    event = Event(
+        event_type=ev.MESSAGE_RECEIVED, aggregate_type="inbound_message", aggregate_id="1", payload=payload
+    )
+    await dispatch(CrmRuntime(databases, deps, _noop), event)
+
+
+async def _noop(event: Event) -> None: ...
+
+
+@pytest.mark.parametrize("buyer_too", [True, False])
+@pytest.mark.parametrize("channel", ["telegram", "email"])
+async def test_a_deleted_enquiry_is_never_gone_on_with(
+    databases: Databases, deps: CrmDeps, channel: Channel, buyer_too: bool
+) -> None:
+    """The second live round: the chat still named the deleted enquiry, where the AI is off, and the buyer got no
+    answer. `buyer_too`: the manager deleted the buyer as well, or only the enquiry."""
+    gw, address = CrmGatewayImpl(databases, deps), _address(channel)
+    gone = await gw.resolve_deal(channel, address, None)
+    old = (await _contact(databases, gone)).id
+    async with databases.transaction(CRM) as s:
+        await trash.delete(s, "deal", gone, actor=MANAGER, reason="test", now=deps.now())
+        if buyer_too:
+            await trash.delete(s, "contact", old, actor=MANAGER, reason="test", now=deps.now())
+
+    chat = await gw.deal_of_chat(channel, address, on_thread=gone, current=gone)
+    now = await _contact(databases, chat.deal_id)
+    assert chat.deal_id != gone and chat.contact_id == now.id and now.deleted_at is None
+    assert (now.id == old) is not buyer_too
+    assert (await gw.deal_context(chat.deal_id)).ai_enabled
+
+    await _message(databases, deps, channel, address, gone, old)
+    async with databases.transaction(CRM) as s:
+        heard = select(TimelineEvent.deal_id).where(TimelineEvent.summary == "hi again, 15 lids please")
+        where = list((await s.execute(heard)).scalars())
+    assert chat.deal_id in where and gone not in where  # our team reads it on the live enquiry
 
 
 @pytest.mark.parametrize("channel", ["whatsapp", "email"])

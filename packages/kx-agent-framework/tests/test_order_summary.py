@@ -160,7 +160,7 @@ def test_the_contact_details_stand_under_the_rows_with_the_one_question() -> Non
 
 def test_arabic_has_its_own_words_and_every_other_language_its_figures() -> None:
     arabic = summary("ar").block(order(), ask=True)
-    assert "3 وحدة (300 قطعة) من 6586" in arabic and "21.00 AED للوحدة (100 قطعة)" in arabic
+    assert "3 وحدات (300 قطعة) من 6586" in arabic and "21.00 AED للوحدة (100 قطعة)" in arabic
     assert "9 يناير 2027" in arabic and "units" not in arabic and "pcs)" not in arabic.replace("PCS)", "")
     for language in ("hi", "ta", "zh", "si"):
         shown = summary(language).block(order(), ask=True)
@@ -188,7 +188,7 @@ def test_a_change_that_goes_to_a_person_is_noted_with_the_full_date() -> None:
     deliver = Changed(field="collection", now="delivery")
     assert summary().noted((PLACE, deliver), order()) == "Noted, Omar: delivery to Salem, India."  # said once
     arabic = summary("ar").changed((UNITS, DATE, PLACE), order())
-    assert "الكمية من 2 إلى 3 وحدة، تاريخ التسليم إلى 9 يناير 2027 ومكان التسليم إلى" in arabic
+    assert "الكمية من 2 إلى 3 وحدات، تاريخ التسليم إلى 9 يناير 2027 ومكان التسليم إلى" in arabic
 
 
 @pytest.mark.parametrize(

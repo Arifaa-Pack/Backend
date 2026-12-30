@@ -50,6 +50,7 @@ def test_empty_translation_keeps_english() -> None:
         {"name": "Tray", "description": "Only AED 1.20 per piece"},  # money in a text
         {"faqs": [{"question": "Cost?", "answer": "from $2 a carton"}]},
         {"blurb": "about 3.5 dirhams each"},
+        {"blurb": "3f2b8c1d-77aa-4e10-9ed4-90b1c2d3e4f5 costs AED 4"},
     ],
 )
 def test_prices_are_found_anywhere(value: dict[str, object]) -> None:
@@ -62,6 +63,9 @@ def test_prices_are_found_anywhere(value: dict[str, object]) -> None:
         PRODUCT,
         {"text": "80% recycled aluminium, founded 1997, open 08:00 to 20:00"},
         {"title": "Request a quote", "qty": "10 pcs x 100 pkt", "capacity": "750 ml"},
+        # 30 Dec: a picture's own id was read as AED 4, and the page could not be saved
+        {"photos": [{"asset_id": "3f2b8c1d-77aa-4e10-aed4-90b1c2d3e4f5"}]},
+        {"text": "see https://media.arifa.test/img/aed12" + "0" * 40 + ".webp"},
     ],
 )
 def test_product_facts_are_not_prices(value: dict[str, object]) -> None:

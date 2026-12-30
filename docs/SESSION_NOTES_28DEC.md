@@ -39,31 +39,63 @@ visitor on her Telegram account, the forwarded link, flow 28 end to end, two pro
 approved, both steps by the manager), an expired quotation, all nine answers to the delivery question, each deal
 moves once whatever detail comes last, three enquiries and a change of channel, a stranger with a saved email.
 
-To fix (each with a test), state in brackets:
+Fixed, each with a test (commit `6e52a14`):
 
-1. A buyer deleted in the CRM could never write again (every message refused) [built, tests pass, not committed]
+1. A buyer deleted in the CRM could never write again (every message refused)
 2. "8325 container" saved as the 8325 LID; "8325 container" not matched, so no quotation: the CRM picks the item when
-   the words fit exactly one of our items [open]
+   the words fit exactly one of our items
 3. "send everything on telegram" / "can we talk on telegram": the link came, the channel was not saved, quotations
-   went by email [open]
-4. A reply held 4 s by the per-buyer limit waited up to 60 s for the next sweep [open]
-5. "5% VAT" counted as a forbidden percentage; "22, 25, 29 cm" and "minus 40" as prices [open]
-6. "container with its matching lid" passed the lid check [open]
-7. A yes to our own question ("12 instead of 10?" "ok") not saved before the quotation [open]
+   went by email
+4. A reply held 4 s by the per-buyer limit waited up to 60 s for the next sweep
+5. "5% VAT" counted as a forbidden percentage; "22, 25, 29 cm" and "minus 40" as prices
+6. "container with its matching lid" passed the lid check
+7. A yes to our own question ("12 instead of 10?" "ok") not saved before the quotation
 8. Two questions in one message; the name asked twice; a leftover sentence behind a removed question; the question
-   on the link's line [open]
-9. "No date needed! ... By when do you need it?" [open]
-10. "an aluminium container" went to the team instead of "which one?" [open]
-11. A yes on Telegram to the summary shown on the website was asked again [open]
+   on the link's line
+9. "No date needed! ... By when do you need it?"
+10. "an aluminium container" went to the team instead of "which one?"
+11. A yes on Telegram to the summary shown on the website was asked again
 12. After the quotation was sent: "your quotation will reach you"; "the order summary shown below" with none below
-    [open]
-13. The same thing said twice in one reply (food safety, payment) [open]
-14. Requirement Summary: "304 34 ALU POT ROUND" instead of "4 units (304 pcs) of 34 ALU POT ROUND" [open]
-15. "Which city and country?" when the country is known; "Country: Qatar. Is everything correct?" alone [open]
-16. "10 pots" -> "1 unit (76 pcs)" without a word why [open]
-17. "why 305, I asked for 300", right after the manager's answer, started a second request [open]
-18. "I'm keeping your target in mind" without a target; "I already have your name saved" [open]
-19. Small: "AED 4248.00" without the comma, "16.50 kg", "him" for a colleague [open]
+13. The same thing said twice in one reply (food safety, payment)
+14. Requirement Summary: "304 34 ALU POT ROUND" instead of "4 units (304 pcs) of 34 ALU POT ROUND"
+15. "Which city and country?" when the country is known; "Country: Qatar. Is everything correct?" alone
+16. "10 pots" -> "1 unit (76 pcs)" without a word why
+17. "why 305, I asked for 300", right after the manager's answer, started a second request
+18. "I'm keeping your target in mind" without a target; "I already have your name saved"
+19. Small: "AED 4248.00" without the comma, "16.50 kg", "him" for a colleague
+
+## Live round 3 (30 Dec, 1:13-1:22, 17 scenarios, all chats read; $3.89 of $5 spent in all)
+
+Works now: the item found in one step, "which one?", Telegram kept as the channel, back to email, the salesperson's
+answer reaches the buyer, "why 305" explained, only the city asked for Qatar, a declined price told at once with the
+reason, VAT answered, Arabic and Chinese, the name asked once.
+
+Found, and fixed with tests (30 Dec, 3:50-4:30):
+
+1. A deleted enquiry was continued, so the buyer got no answer (also in Hamthan's own data on 27 Dec).
+2. "15 containers and 15 of its lid": the lid was saved over the container, then lost.
+3. "standard round", said on the website, was not known on Telegram.
+4. "per piece" for a line in units; "4 Aluminium Pot & Lid" for 4 units; "AED 354.00 per" in an Arabic sentence.
+5. "30 cm foil njm" and "8325 lid (matching lid of ...)" not matched, and asked about twice.
+6. "the address shown below" when none was shown; two questions in one message.
+7. The salesperson named three times in one reply, and as "him"; "our best offer"; one sentence in three replies.
+8. "why not?" after the manager's no became a new request.
+9. "we order every month", written before our 336 had arrived, made the AI give 300 at once.
+10. "Your final quotation is being prepared" above the question for a yes; nothing said that our salesperson had made
+    it 14 units instead of 13.
+11. After "no, go on" (to our question about stopping) the AI asked about a lid; now the open order is shown again.
+12. An Arabic buyer got the summary, the quotation and its message in English.
+13. "I've noted your target price", and it was nowhere: now a note on the deal.
+
+**Then three read-only reviewers** read exactly these changes (30 Dec, 4:30-5:40) and found 40 more weak points; all
+fixed, each with a test. The main ones: what our team changed is said on every way to the summary, by the history of
+each line (`negotiation/our_changes.py`), never the buyer's own change and never the wrong product; the manager's
+answer counts only for the product, quantity and price they looked at; a held reply counts from the time it leaves;
+our colleague's name never stands for the buyer's own manager; the channel is saved after the rest of the message;
+an Arabic buyer who types an address in English stays an Arabic buyer. While testing: a size we do not have ("foil
+47 cm") was taken for our 30 cm; a picture's random id was read as a price in the CMS (#437).
+
+Whole suite as GitHub runs it: 3,534 passed, 5 skipped, 0 failed.
 
 ## Part A as built (the rules, for the review and the live test)
 

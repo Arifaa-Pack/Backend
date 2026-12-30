@@ -210,7 +210,8 @@ def _line_quantity(deal: DealContext, patch: RequirementPatch, line_no: int) -> 
 
 def _ask_in_ours(deal: DealContext, line_no: int) -> str:
     line = _line(deal, line_no)
-    ours = "units" if line.per > 1 else {"piece": "pieces", "roll": "rolls"}.get(line.measure, line.measure)
+    many = {"piece": "pieces", "roll": "rolls", "unit": "units"}
+    ours = "units" if line.per > 1 else many.get(line.measure, line.measure)
     return (
         f"not saved: our quotation counts this product in {ours}, and our figures do not say what one roll "
         f"or carton of it holds. Ask the buyer how many {ours} they need, then save that"
@@ -332,7 +333,8 @@ _SUMMARY_BELOW: Final = (
     "saved. Our system shows the buyer the whole order under your reply and asks for their yes. After the "
     "answer to anything else they asked, write ONE short line that names exactly what changed, with every "
     "new "
-    'value as it is written here: "{line}" List nothing, state no price and no total, and ask nothing.'
+    'value as it is written here: "{line}" List nothing, state no price and no total, ask nothing, and never '
+    "say that a quotation is being prepared or sent: it waits for their yes."
 )
 _ASKS: Final[dict[str, str]] = {
     "bad_date": "not saved: {text} has already passed. Ask the buyer once by which date they need it",

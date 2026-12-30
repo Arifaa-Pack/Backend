@@ -37,6 +37,10 @@ _NOTHING_NEW: Final = frozenset(
         "that it"
     )
 )
+# beside those: how a second sentence sends them to the colleague once more ("You can reach him on +971 ...")
+_OF_A_REFERRAL: Final = _NOTHING_NEW | frozenset(
+    _WORDS.findall("him her them he she they clear answer answers give gives get call or at here number yes")
+)
 _LEANS: Final = re.compile(
     r"(?:it|this|that|these|those|they|so|then|once|until then|otherwise)\b", re.IGNORECASE
 )
@@ -64,7 +68,7 @@ def _without(text: str, bad: Callable[[str], bool]) -> str:
 
 def without_questions(text: str) -> str:
     """The reply without any question of its own: the system asks this turn's one question in fixed words."""
-    return _without(text, lambda p: without_last_emojis(p).endswith(QUESTION_MARKS))
+    return _without(text, _is_question)
 
 
 def without_one(reply: str, question: str) -> str:
@@ -102,6 +106,119 @@ def _again(later: str, earlier: str) -> bool:
     if len(words) < _LEAST_WORDS or _FIGURES.findall(later) != _FIGURES.findall(earlier):
         return False
     return set(words) - before <= _NOTHING_NEW and likeness(later, earlier) >= _AGAIN
+
+
+def one_referral(reply: str, colleague: str | None, phone: str | None, known: str = "") -> str:
+    """The reply that sends the buyer to our salesperson once. 30 Dec (live check): "For the food safety
+    question, Rizwan can give you a clear answer on +971 ... Rizwan, your salesperson, can give you a clear
+    answer on food safety for this cling film. You can reach him on +971 ...". What the colleague will do ("he
+    will call you") is news. `known`: the products of the order."""
+    name = _first(colleague)
+    digits = "".join(_FIGURES.findall(phone or ""))[-7:]
+    seen = set(_WORDS.findall(known.casefold()))
+    kept: list[str] = []
+    sent = False
+    for piece in pieces(reply):
+        words = _WORDS.findall(piece.casefold())
+        has_number = bool(digits) and digits in "".join(_FIGURES.findall(piece))
+        about_them = has_number or (bool(name) and name in words) or _THEM.search(piece) is not None
+        refers = about_them and (has_number or _GO_TO_THEM.search(piece) is not None)
+        if sent and refers and set(words) - seen <= _OF_A_REFERRAL and not _is_question(piece):
+            continue
+        sent = sent or refers
+        seen.update(words)
+        kept.append(piece)
+    return "".join(kept).strip()
+
+
+def _first(name: str | None) -> str:
+    return (name or "").split(" ")[0].casefold()
+
+
+_THEM: Final = re.compile(r"\b(?:him|her|them)\b", re.IGNORECASE)
+_GO_TO_THEM: Final = re.compile(
+    r"\b(?:you (?:can|could|may)|please|feel free to|just)\b[^.!?\n]*"
+    r"\b(?:reach|contact|call|ask|message|speak|talk|write)\b"
+    r"|\bcan (?:also )?(?:give|help|answer|confirm|tell|advise)\b",
+    re.IGNORECASE,
+)
+# another person in the sentence: "he" may be the buyer's manager then
+_SOMEBODY_ELSE: Final = re.compile(
+    r"\b(?:your|his|her|the|a|my|our) (?:\w+ )?(?:manager|boss|partner|colleague|husband|wife|brother|sister"
+    r"|son|friend|customer|client|buyer|chef|owner|team)\b",
+    re.IGNORECASE,
+)
+_HIM: Final = re.compile(
+    r"\b(reach|call|contact|message|email|text|ask|speak (?:to|with)|talk to|write to)\s+(?:him|her)\b"
+    r"|\b(give|send)\s+(?:him|her)(?=\s+an? (?:quick )?(?:call|ring|message|text|email)\b)",
+    re.IGNORECASE,
+)
+_HE: Final = re.compile(r"\b(?:he|she)(?= (?:will|can)\b|['\u2019]s\b)", re.IGNORECASE)
+_HIS: Final = re.compile(
+    r"\b(?:his|her)(?= (?:(?:direct|mobile|phone|whatsapp) )?(?:number|phone|mobile|email|line)\b)",
+    re.IGNORECASE,
+)
+
+
+def by_name(reply: str, colleague: str | None) -> str:
+    """ "You can reach Rizwan on ...", never "him": nobody told the AI which (30 Dec, live check). Only where
+    it can be nobody else: in the sentence that names our colleague or the next one, and no other person is
+    in it."""
+    first = (colleague or "").split(" ")[0]
+    named = re.compile(rf"\b{re.escape(first)}\b", re.IGNORECASE) if first else None
+    if named is None:
+        return reply
+    out: list[str] = []
+    before: str | None = None
+    for piece in pieces(reply):
+        here = named.search(piece)
+        name = here.group() if here is not None else before
+        if name is not None and _SOMEBODY_ELSE.search(piece) is None:
+            at = here.end() if here is not None else 0
+            rest = _HIM.sub(rf"\1\2 {name}", piece[at:])
+            out.append(piece[:at] + _HIS.sub(f"{name}'s", _HE.sub(name, rest)))
+        else:
+            out.append(piece)
+        before = here.group() if here is not None else None
+    return "".join(out).strip()
+
+
+def _is_question(piece: str) -> bool:
+    return without_last_emojis(piece).endswith(QUESTION_MARKS)
+
+
+_LINE: Final = 6  # words: a shorter sentence is a courtesy, not a statement
+_SAME: Final = 0.9  # word for word
+
+
+def not_again(reply: str, said: Sequence[str]) -> str:
+    """The reply, to a message that is only an email address or a phone number, without a statement our last
+    two replies made word for word. 30 Dec (live check): "Our sales team will confirm the delivery time on
+    your quotation." stood in three replies in a row. A reply never ends up empty."""
+    before = [p for text in said[-2:] for p in pieces(text)]
+
+    def repeats(piece: str) -> bool:
+        if len(_WORDS.findall(piece)) < _LINE or _is_question(piece):
+            return False
+        figures = _FIGURES.findall(piece)
+        return any(likeness(piece, b) >= _SAME and _FIGURES.findall(b) == figures for b in before)
+
+    left = _without(reply, repeats)
+    return left if any(not _is_question(p) for p in pieces(left)) else reply
+
+
+# what a counter-offer never calls itself: the buyer hears that there is nothing more to talk about
+_BEST: Final = re.compile(
+    r"\b(?:very )?(?:best|final|lowest|minimum|last)(?:(?:,| and)? (?:possible|best|final|lowest))*\s+"
+    r"(?=(?:offer|price|rate)\b)",
+    re.IGNORECASE,
+)
+_BEST_WE_CAN: Final = re.compile(r"\bthe (?:very )?best (i|we) can (do|offer)\b", re.IGNORECASE)
+
+
+def not_the_best(offer: str) -> str:
+    """ "Our offer is AED 309.67", never "our best offer": it was the first of several (30 Dec)."""
+    return _BEST.sub("", _BEST_WE_CAN.sub(r"what \1 can \2", offer))
 
 
 _ASKS: Final = re.compile(
@@ -151,6 +268,23 @@ def without_summary_below(text: str) -> str:
     return _without(text, lambda p: _SUMMARY_BELOW.search(p) is not None)
 
 
+_DETAILS_BELOW: Final = re.compile(
+    r"\b(?:address|e-?mail|details)\b(?:[^.!?\n]{0,24}\b(?:shown|listed|given|written))? below\b",
+    re.IGNORECASE,
+)
+_LINK: Final = re.compile(r"\blink\b|\btap\b|://", re.IGNORECASE)
+
+
+def without_details_below(text: str) -> str:
+    """The reply without a sentence about the address or the details under it, when none are shown there (30
+    Dec, live check: "once you confirm the address shown below", and nothing was)."""
+
+    def announced(piece: str) -> bool:
+        return _DETAILS_BELOW.search(piece) is not None and _LINK.search(piece) is None
+
+    return _without(text, announced) or text
+
+
 def beneath(text: str, line: str) -> str:
     """`line` after the reply; on a line of its own when the reply ends with a link."""
     last = text.rstrip().rsplit("\n", 1)[-1]
@@ -160,9 +294,14 @@ def beneath(text: str, line: str) -> str:
 __all__ = [
     "beneath",
     "beside_payment",
+    "by_name",
+    "not_again",
+    "not_the_best",
     "one_detail",
+    "one_referral",
     "said_once",
     "without_asking",
+    "without_details_below",
     "without_one",
     "without_questions",
     "without_summary_below",

@@ -333,6 +333,16 @@ class OutboundService:
         )
         return message_id
 
+    async def leaves_at(self, message_id: uuid.UUID) -> datetime | None:
+        """`HoldsReplies`: when a message still kept back goes out; None: it is on its way or gone."""
+        async with self._db.transaction(LogicalDb.AUTOMATION) as s:
+            waiting = select(OutboundMessage.not_before).where(
+                OutboundMessage.id == message_id,
+                OutboundMessage.status == "queued",
+                OutboundMessage.not_before > self._now(),
+            )
+            return (await s.execute(waiting)).scalar_one_or_none()
+
     async def _existing(self, idempotency_key: str) -> uuid.UUID | None:
         async with self._db.transaction(LogicalDb.AUTOMATION) as s:
             return (

@@ -26,8 +26,8 @@ from kx.crm.gateway import CrmGatewayImpl
 pytestmark = pytest.mark.db
 CRM = LogicalDb.CRM
 AI = AiRole.LEAD_QUALIFICATION
-CONTAINER = RequirementPatch(product_text="8325 aluminium container", quantity=D(20000), unit="pcs")
-FILM = RequirementPatch(product_text="cling film 30 cm", quantity=D(50), unit="rolls")
+CONTAINER = RequirementPatch(product_text="98325 aluminium container", quantity=D(20000), unit="pcs")
+FILM = RequirementPatch(product_text="cling film 31 cm", quantity=D(50), unit="rolls")
 
 
 async def _buyer_deal(databases: Databases, deps: CrmDeps) -> tuple[CrmGatewayImpl, uuid.UUID]:
@@ -49,17 +49,17 @@ async def test_the_ai_cannot_add_a_different_product_to_a_deal(
     with pytest.raises(RuleViolation) as info:
         await gw.update_requirement(deal_id, FILM, AI)
     assert info.value.extra["reason"] == "new_product"
-    assert await _products(gw, deal_id) == ["8325 aluminium container"]
+    assert await _products(gw, deal_id) == ["98325 aluminium container"]
 
 
 async def test_the_matching_lid_or_a_buyer_who_asks_stays_on_the_same_deal(
     databases: Databases, seed: Seed, deps: CrmDeps
 ) -> None:
     gw, deal_id = await _buyer_deal(databases, deps)
-    lid = RequirementPatch(product_text="8325 lid", quantity=D(20000), unit="pcs", same_deal=True)
+    lid = RequirementPatch(product_text="98325 lid", quantity=D(20000), unit="pcs", same_deal=True)
     await gw.update_requirement(deal_id, lid, AI)
     await gw.update_requirement(deal_id, CONTAINER.model_copy(update={"quantity": D(25000)}), AI)  # same line
-    assert await _products(gw, deal_id) == ["8325 aluminium container", "8325 lid"]
+    assert await _products(gw, deal_id) == ["98325 aluminium container", "98325 lid"]
 
 
 async def test_staff_add_lines_freely(databases: Databases, seed: Seed, deps: CrmDeps) -> None:
@@ -67,7 +67,7 @@ async def test_staff_add_lines_freely(databases: Databases, seed: Seed, deps: Cr
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         await deals.patch_requirement(s, deal, FILM, Actor("user", str(SALES_ID)))
-    assert await _products(gw, deal_id) == ["8325 aluminium container", "cling film 30 cm"]
+    assert await _products(gw, deal_id) == ["98325 aluminium container", "cling film 31 cm"]
 
 
 async def test_a_new_product_opens_its_own_deal_for_the_same_buyer(
@@ -87,13 +87,13 @@ async def test_a_new_product_opens_its_own_deal_for_the_same_buyer(
             a.source,
             a.currency,
         )
-    assert await _products(gw, second) == ["cling film 30 cm"]
-    assert await _products(gw, first) == ["8325 aluminium container"]  # nothing moved off the first deal
+    assert await _products(gw, second) == ["cling film 31 cm"]
+    assert await _products(gw, first) == ["98325 aluminium container"]  # nothing moved off the first deal
     ctx_a, ctx_b = await gw.deal_context(first), await gw.deal_context(second)
     assert [(o.number, o.stage, o.products) for o in ctx_a.other_open_deals] == [
-        (ctx_b.number, DealStage.NEW, "cling film 30 cm x 50 rolls")
+        (ctx_b.number, DealStage.NEW, "cling film 31 cm x 50 rolls")
     ]
-    assert [o.products for o in ctx_b.other_open_deals] == ["8325 aluminium container x 20,000 pcs"]
+    assert [o.products for o in ctx_b.other_open_deals] == ["98325 aluminium container x 20,000 pcs"]
 
 
 async def test_the_ai_moves_only_between_the_same_buyers_open_deals(
@@ -111,7 +111,7 @@ async def test_the_ai_moves_only_between_the_same_buyers_open_deals(
 
 
 # ---------------------------------------------------------------- 4 Dec: the second product never replaces
-OTHER_CONTAINER = RequirementPatch(product_text="8345 aluminium container", quantity=D(3000), unit="pcs")
+OTHER_CONTAINER = RequirementPatch(product_text="98345 aluminium container", quantity=D(3000), unit="pcs")
 
 
 async def _line_id(gw: CrmGatewayImpl, deal_id: uuid.UUID) -> uuid.UUID:
@@ -130,7 +130,7 @@ async def test_a_line_never_changes_to_another_product(
     assert info.value.extra["reason"] == "new_product"
     ctx = await gw.deal_context(deal_id)
     assert [(r.product_text, r.quantity) for r in ctx.requirements] == [
-        ("8325 aluminium container", D(20000))
+        ("98325 aluminium container", D(20000))
     ]
 
 
@@ -143,7 +143,7 @@ async def test_the_same_words_with_another_model_number_are_another_product(
     assert info.value.extra["reason"] == "new_product"
     # the same product named a little differently, on its own line id, is still the same line
     line = await _line_id(gw, deal_id)
-    more = RequirementPatch(requirement_id=line, product_text="8325 container 750 ml", quantity=D(25000))
+    more = RequirementPatch(requirement_id=line, product_text="98325 container 750 ml", quantity=D(25000))
     await gw.update_requirement(deal_id, more, AI)
     assert [r.quantity for r in (await gw.deal_context(deal_id)).requirements] == [D(25000)]
 
@@ -156,7 +156,7 @@ async def test_a_product_on_another_deal_sends_the_ai_there(
     with pytest.raises(RuleViolation) as info:  # on the film's deal the buyer talks about the container again
         await gw.update_requirement(second, CONTAINER.model_copy(update={"quantity": D(30000)}), AI)
     assert info.value.extra == {"reason": "other_deal", "deal_number": (await gw.deal_context(first)).number}
-    assert await _products(gw, second) == ["cling film 30 cm"]
+    assert await _products(gw, second) == ["cling film 31 cm"]
     assert [r.quantity for r in (await gw.deal_context(first)).requirements] == [D(20000)]
 
 
@@ -220,11 +220,11 @@ async def test_the_same_product_named_differently_is_the_same_line(
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_text="83120 aluminium container", quantity=D(800)), AI
+        deal_id, RequirementPatch(product_text="983120 aluminium container", quantity=D(800)), AI
     )
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_text="Aluminium Container 83120", quantity=D(1200)), AI
+        deal_id, RequirementPatch(product_text="Aluminium Container 983120", quantity=D(1200)), AI
     )
     assert [r.quantity for r in (await gw.deal_context(deal_id)).requirements] == [D(1200)]
     with pytest.raises(RuleViolation):
-        await gw.update_requirement(deal_id, RequirementPatch(product_text="83120 lid", quantity=D(800)), AI)
+        await gw.update_requirement(deal_id, RequirementPatch(product_text="983120 lid", quantity=D(800)), AI)

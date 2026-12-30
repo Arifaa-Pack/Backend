@@ -26,6 +26,7 @@ from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
 from kx.crm.models import Deal, QuoteVersion
 from kx.crm.negotiation.locks import ensure_discussed, ensure_not_locked, locked
+from kx.crm.negotiation.our_changes import SHOWN, as_read, by_our_team
 from kx.crm.quotes import api as quotes
 from kx.crm.quotes.api import WAITING, Order, day_words, in_words
 
@@ -78,6 +79,7 @@ async def view_of(session: AsyncSession, deal: Deal, order: Order) -> OrderView:
         state="open" if check is None else ("confirmed" if check.get("confirmed_at") else "shown"),
         asks=0 if check is None else int(check.get("asks") or 0),
         complete=ready,
+        by_our_team=await by_our_team(session, deal, order),
     )
 
 
@@ -156,6 +158,7 @@ async def show(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: 
         "kind": view.kind,
         "version_id": None if order.version is None else str(order.version.id),
         "key": order.key,
+        "read": as_read(order),
         "asks": asks,
         "shown_at": deps.now().isoformat(),
         "confirmed_at": None,
@@ -165,7 +168,7 @@ async def show(session: AsyncSession, deps: CrmDeps, deal_id: uuid.UUID, actor: 
     await record(
         session,
         actor,
-        "deal.order_shown",
+        SHOWN,
         "deal",
         deal.id,
         after={"order_check": deal.order_check},

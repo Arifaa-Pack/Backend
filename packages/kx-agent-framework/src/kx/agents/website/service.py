@@ -31,7 +31,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Final, Literal
 
@@ -275,7 +275,7 @@ class WebsiteTurns:
         channel: Literal["web_chat", "web_voice"] = "web_chat",
         emit: Emit | None = None,
     ) -> WebTurn:
-        text = visible_text(text)  # #380: before anything reads it
+        text, said_at = visible_text(text), datetime.now(UTC)  # #380: before anything reads it
         await self._probable_buyer(session_id, deal_id)  # #182: before `remember` marks the first turn
         context = await self.remember(session_id, context, engaged=True, turn=True)
         await self._greeting_into_chat(session_id, deal_id, language or "en")  # #233
@@ -308,6 +308,7 @@ class WebsiteTurns:
                 confirm_question=check.confirm,
                 confirm_value=check.value,
                 passed_on=check.passed_on,
+                said_at=said_at,
             )
         )
         if manifest is not None:

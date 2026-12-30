@@ -74,6 +74,8 @@ shipped with the package), `__init__.py` (public surface).
 | --- | --- |
 | `graphs/reading.py` | what a buyer's message asks (price, quantity, date, place, yes, change), read by the stronger model and checked by rules |
 | `runtime/order_summary.py` | the order summary in one fixed layout, from the CRM's own figures |
+| `runtime/tidy.py` | the last look at our own reply: one question, nothing said twice, no "shown below" without it (30 Dec) |
+| `guard/lids.py` | a lid is never "included": it is an item of its own (30 Dec) |
 | `runtime/team_news.py` | what our team decided, told to the buyer by the AI |
 | `tools/saved.py` | what a save did (moved to Qualified, quotation prepared, what is missing), told to the AI |
 | `tools/channel.py` | only the buyer's own words change their channel |

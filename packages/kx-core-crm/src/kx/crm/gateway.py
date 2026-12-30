@@ -565,6 +565,7 @@ class CrmGatewayImpl:
         basis: str | None = None,
         *,
         words: str = "",
+        said_at: datetime | None = None,
     ) -> CounterVerdict:
         async with self._tx() as s:
             return await negotiation.evaluate_counter(
@@ -577,6 +578,7 @@ class CrmGatewayImpl:
                 actor=Actor.ai(AiRole.DEAL_CLOSER),
                 basis=basis,
                 words=words,
+                said_at=said_at,
             )
 
     async def change_order(
@@ -695,11 +697,13 @@ class CrmGatewayImpl:
         channel: Channel,
         text: str,
         actor: AiRole,
+        *,
+        at: datetime | None = None,
     ) -> None:
         async with self._tx() as s:
             deal = await deal_svc.get_deal(s, deal_id, lock=direction == "in")
             await deal_svc.add_message(
-                s, deal, direction=direction, channel=channel, text=text, actor=Actor.ai(actor)
+                s, deal, direction=direction, channel=channel, text=text, actor=Actor.ai(actor), at=at
             )
             if direction == "in":
                 # §16 "the buyer replies -> the pending follow-ups are cancelled" (D63), on the website chat

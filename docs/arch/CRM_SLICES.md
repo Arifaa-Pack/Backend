@@ -90,12 +90,14 @@ Order = the order of the moves (least depended-on first, `_shared/` last). One c
 | `deals/whose_chat.py` | whose message it is, and which enquiry it goes on with |
 | `deals/links.py` | what opening a "continue on Telegram / WhatsApp" link does |
 | `deals/contact_via.py` | the one channel a buyer chose, for all their deals |
+| `deals/item_words.py` | which catalogue item the words of a line name; a container and its lid as two lines (30 Dec) |
 | `deals/qualify.py` | the system moves a deal to QUALIFIED, at every save |
 | `quotes/order.py`, `quotes/order_lines.py` | the order as it is discussed now, and which line of it a quotation line is |
 | `quotes/offers.py` | the newest price our side offered: a ladder step or the manager's |
 | `quotes/form.py`, `quotes/repeats.py` | what a quotation form shows and would send; the same form sent twice, or an old copy |
 | `negotiation/enquiry.py`, `negotiation/order_changes.py` | a change the buyer says is saved at once |
 | `negotiation/summary.py` | the full summary of the order and the buyer's yes to it |
+| `negotiation/our_changes.py` | what our team changed on the order since the buyer last read it, from the history of each line (30 Dec) |
 | `negotiation/final_quote.py`, `reviews.py`, `cost_mode.py` | taken out of `service.py`: the final quotation by hand, the AI review task, the v2 cost mode |
 | `negotiation/locks.py` | when the price and the order may be discussed, and when the order is locked |
 | `change_requests/cards.py`, `changes.py`, `prices.py`, `views.py` | a request's words, the change card, the price request, what the screens show |

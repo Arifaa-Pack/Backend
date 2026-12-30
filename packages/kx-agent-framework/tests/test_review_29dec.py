@@ -20,7 +20,7 @@ from kx.agents.guard.lids import lid_claims, without_lid_claims
 from kx.agents.guard.promises import left_to_team, promised_answer, without_approval_claim
 from kx.agents.guard.text import without_inner_notes
 from kx.agents.llm.service import ModelRouter, ModelSet
-from kx.agents.roles.language import shows_language
+from kx.agents.roles.language import written_in
 from kx.agents.roles.registry import ModelTier
 from kx.agents.router.service import route
 from kx.agents.runtime.context import AgentContext
@@ -273,7 +273,7 @@ async def test_a_reply_in_the_wrong_script_is_written_again() -> None:
     ],
 )
 def test_a_message_without_words_shows_no_language(text: str, shows: bool) -> None:
-    assert shows_language(text) is shows
+    assert (written_in(text) is not None) is shows
 
 
 ZH = "是的，我们可以送货到迪拜。盖子需要单独购买。您用这些容器做什么？"

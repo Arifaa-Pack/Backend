@@ -65,6 +65,12 @@ _QUOTATION: Final = re.compile(
     r"මිල ගණන්|කොටේෂන්",
     re.IGNORECASE,
 )
+# 30 Dec (live check): "Your final quotation is being prepared now", above our question for their yes
+_ON_ITS_WAY: Final = re.compile(
+    r"\bprepar|\bsen[dt]\b|\bsending\b|\bon (?:its|the) way\b|\bready\b|\bshortly\b|\bsoon\b|"
+    r"إعداد|نُ?عد|سنرسل|سأرسل|سيُ?رسل|إرسال|جاهز|तैयार|भेज|தயார|அனுப்ப|准备|发送|发给|发出|සූදානම්|සකස්|යව|එව",
+    re.IGNORECASE,
+)
 _DELIVERY: Final = re.compile(
     r"\bdeliver|\bship|\bdate\b|\blead time\b|\btiming\b|توصيل|تسليم|شحن", re.IGNORECASE
 )
@@ -99,6 +105,20 @@ def without_approval_claim(reply: str) -> str:
     return "".join(
         p for p in pieces(reply) if not _APPROVED.search(p) or _AMOUNT.search(p) or _NOT_YET.search(p)
     ).strip()
+
+
+def names_quotation(text: str) -> bool:
+    return _QUOTATION.search(text) is not None
+
+
+def without_early_quotation(reply: str) -> str:
+    """The reply above a summary that asks for a yes, without a sentence that says the quotation is being
+    prepared or sent already: it waits for that yes. "Once you confirm" stays."""
+
+    def early(piece: str) -> bool:
+        return names_quotation(piece) and bool(_ON_ITS_WAY.search(piece)) and not _NOT_YET.search(piece)
+
+    return "".join(p for p in pieces(reply) if not early(p)).strip()
 
 
 def left_to_team(sentence: str) -> bool:

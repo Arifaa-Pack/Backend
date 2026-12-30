@@ -18,7 +18,7 @@ import httpx
 import pytest
 from conftest import MD_ID, Seed, set_setting
 from fastapi import FastAPI
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 
 from kx.core import events as ev
 from kx.core.auth import TokenIssuer
@@ -86,6 +86,11 @@ async def env(
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://t") as client:
         yield Env(client, auth_deps, mailer, clock, databases)
+    async with databases.transaction(
+        LogicalDb.CRM
+    ) as s:  # else the round robin gives them other tests' deals
+        ours = or_(*(User.email.like(f"{start}-%@test.ae") for start in ("staff", "new", "x")))
+        await s.execute(update(User).where(ours).values(is_active=False))
 
 
 async def new_user(env: Env, role: str = "admin", *, break_glass: bool = False) -> tuple[str, str, uuid.UUID]:

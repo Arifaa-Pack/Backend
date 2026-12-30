@@ -38,7 +38,7 @@ from kx.core.visible_text import EMOJI
 WEBSITE_CHANNELS: Final = frozenset({"web_chat", "web_voice"})
 BEFORE_QUOTE: Final = frozenset({DealStage.NEW, DealStage.QUALIFIED})
 # the order can still change; once it is locked (or closed) it needs nothing from the buyer
-_OPEN_ORDER: Final = BEFORE_QUOTE | {DealStage.QUOTATION, DealStage.NEGOTIATION}
+OPEN_ORDER: Final = BEFORE_QUOTE | {DealStage.QUOTATION, DealStage.NEGOTIATION}
 # #298: on these channels a missing email is asked once, after the Requirement Summary was sent
 _EMAIL_LATER: Final = frozenset({"whatsapp", "telegram"})
 
@@ -51,6 +51,7 @@ SENTENCE_END: Final = re.compile(  # 29 Dec: no space after a Chinese mark
 LATELY: Final = 3  # our last replies whose questions are not asked again
 ALIKE: Final = 0.6  # two of our questions share so many words that the second one repeats the first
 _WORDS: Final = re.compile(r"\w+")
+MODEL_NO: Final = re.compile(r"(?<![\d.,])\d{3,}(?![\d.,]*\d)")  # the 8325 of "8325 lid"
 _NO_SPACES: Final = re.compile(r"[\u3040-\u30ff\u4e00-\u9fff]")  # a script without spaces: letter by letter
 
 
@@ -125,6 +126,11 @@ _CHANNEL_NAMES: Final = (
 
 def _offers_channels(question: str) -> bool:
     return sum(1 for c in _CHANNEL_NAMES if c.search(question)) > 1
+
+
+def names_channel(text: str) -> bool:
+    """Our own sentence names a channel ("Telegram it is!")."""
+    return any(c.search(text) for c in _CHANNEL_NAMES)
 
 
 def channel_asked(said: Sequence[str]) -> bool:
@@ -373,7 +379,7 @@ def still_open(ctx: AgentContext, deal: DealContext | None = None) -> list[Neede
 
 
 def _open(deal: DealContext, channel: str, topic: Topic | None) -> Iterator[tuple[Phrase, str | None]]:
-    if deal.stage in _OPEN_ORDER and deal.agreement != "locked":
+    if deal.stage in OPEN_ORDER and deal.agreement != "locked":
         yield from _for_the_order(deal, topic)
     # #298: on WhatsApp and Telegram, a missing email, once the Requirement Summary was sent
     if channel in _EMAIL_LATER and not deal.contact.has_email and summary_sent(deal):

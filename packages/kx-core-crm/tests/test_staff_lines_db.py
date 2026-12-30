@@ -34,7 +34,7 @@ async def test_an_unmatched_line_names_itself_and_staff_pick_the_item(
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
         deal_id,
-        RequirementPatch(product_text="container & lid (8342)", quantity=D(6000), unit="pcs"),
+        RequirementPatch(product_text="container & lid (98342)", quantity=D(6000), unit="pcs"),
         AiRole.CONCIERGE,
     )
     line = (await gw.deal_context(deal_id)).requirements[0].requirement_id
@@ -95,12 +95,12 @@ async def test_staff_add_a_line_that_never_merges(databases: Databases, seed: Se
     gw = CrmGatewayImpl(databases, deps)
     deal_id = await gw.resolve_deal("whatsapp", new_phone(), None)
     await gw.update_requirement(
-        deal_id, RequirementPatch(product_text="cling film 30 cm", quantity=D(50)), AiRole.CONCIERGE
+        deal_id, RequirementPatch(product_text="cling film 31 cm", quantity=D(50)), AiRole.CONCIERGE
     )
     async with databases.transaction(CRM) as s:
         deal = await deals.get_deal(s, deal_id, lock=True)
         await deals.add_line(
-            s, deal, RequirementPatch(product_text="cling film 30 cm", quantity=D(80)), STAFF
+            s, deal, RequirementPatch(product_text="cling film 31 cm", quantity=D(80)), STAFF
         )
         rows = (
             await s.execute(select(DealRequirement.quantity).where(DealRequirement.deal_id == deal_id))

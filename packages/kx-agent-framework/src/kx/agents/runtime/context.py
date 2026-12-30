@@ -11,6 +11,7 @@ import re
 import uuid
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
 
@@ -57,7 +58,7 @@ def numbers_told(said: Sequence[str]) -> frozenset[str]:
     return frozenset(n for text in said for n in _ENQUIRY_NUMBER.findall(text))
 
 
-MEASURE_AR: Final = {"kg": "كيلوغرام", "roll": "رول", "carton": "كرتون", "packet": "عبوة"}
+MEASURE_AR: Final = {"kg": "كيلوغرام", "roll": "رول", "carton": "كرتون", "packet": "عبوة", "unit": "وحدة"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,6 +187,7 @@ class AgentContext:
     # question is "Have you ordered with us before?"
     ask_known: bool = False
     listed: bool = False  # #365: the enquiry in full went out right before this answer
+    said_at: datetime | None = None  # when the buyer wrote this message (30 Dec: maybe before our last one)
     chat_so_far: str = (
         ""  # 27 Dec: the last turns as plain lines, for what is written or read outside an agent
     )

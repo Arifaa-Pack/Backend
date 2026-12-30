@@ -207,7 +207,14 @@ class Changed(_Frozen):
     language."""
 
     field: Literal[
-        "quantity", "product", "added", "delivery_date", "delivery_place", "collection", "unit_price"
+        "quantity",
+        "product",
+        "added",
+        "removed",
+        "delivery_date",
+        "delivery_place",
+        "collection",
+        "unit_price",
     ]
     now: str
     was: str | None = None
@@ -242,6 +249,9 @@ class OrderView(_Frozen):
     state: Literal["open", "shown", "confirmed"] = "open"
     asks: int = 0  # how often we asked for this yes
     complete: bool = False
+    # 30 Dec: what a colleague changed on the enquiry after the buyer last read it ("13 units" there, 14 now),
+    # and a unit price that moved by itself: the next summary says what is different
+    by_our_team: tuple[Changed, ...] = ()
 
 
 class OtherDeal(_Frozen):
@@ -791,6 +801,7 @@ class CrmGateway(Protocol):
         basis: str | None = None,
         *,
         words: str = "",  # the buyer's own words, for the person who has to decide
+        said_at: datetime | None = None,  # when they wrote them: before they read our offer, nothing moves
     ) -> CounterVerdict:
         """§12.2. 28 Dec: a quantity named with the price is saved on the order first; a price below the
         minimum is one request for the manager, brought up to date by every later message about the same
@@ -859,9 +870,12 @@ class CrmGateway(Protocol):
         channel: Channel,
         text: str,
         actor: AiRole,
+        *,
+        at: datetime | None = None,
     ) -> None:
         """A buyer message (`in`) or an AI reply (`out`) on the deal timeline (SRS: every message on the
-        deal). Inbound WhatsApp and email are recorded by the CRM from `message.received`."""
+        deal). Inbound WhatsApp and email are recorded by the CRM from `message.received`. `at`: when a reply
+        that is kept back goes out."""
         ...
 
     async def save_english(self, line_id: int, original: str, english: str) -> bool:
@@ -973,6 +987,14 @@ class MessageSender(Protocol):
     """Implemented by kx.automation (OutboundService). The only way anything leaves the platform."""
 
     async def send(self, request: OutboundRequest) -> uuid.UUID: ...
+
+
+@runtime_checkable
+class HoldsReplies(Protocol):
+    """30 Dec: a sender that keeps a reply back for a moment (the per-buyer limit) says when it goes out:
+    until then the buyer has not read it."""
+
+    async def leaves_at(self, message_id: uuid.UUID) -> datetime | None: ...
 
 
 @runtime_checkable

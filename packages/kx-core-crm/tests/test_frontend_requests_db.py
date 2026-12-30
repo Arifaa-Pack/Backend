@@ -173,6 +173,8 @@ async def test_a_salesperson_lists_who_can_cover_them_without_the_users_list(
     assert {f"Cover {tag}", f"Boss {tag}"} <= names
     assert not names & {f"{k.title()} {tag}" for k in ("gone", "deleted", "it", "web")}
     assert str(SALES_ID) not in {x["id"] for x in rows}
+    async with databases.transaction(CRM) as s:  # else the round robin gives them other tests' deals
+        await s.execute(update(m.User).where(m.User.id.in_(ids.values())).values(is_active=False))
     assert all(set(x) == {"id", "full_name", "role"} and x["role"] in ("sales", "manager") for x in rows)
     assert (await client.get("/v1/users")).status_code == 403
 

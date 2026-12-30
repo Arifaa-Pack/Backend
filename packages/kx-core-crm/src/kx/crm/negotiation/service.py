@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Final
 
@@ -43,7 +43,7 @@ from kx.crm._shared.settings import BusinessSettings
 from kx.crm.change_requests import api as change_requests
 from kx.crm.deals import api as deal_svc
 from kx.crm.deps import CrmDeps
-from kx.crm.models import Deal, NegotiationRound, QuoteVersion
+from kx.crm.models import Deal, NegotiationRound, QuoteVersion, TimelineEvent
 from kx.crm.negotiation import cost_mode, enquiry
 from kx.crm.negotiation.enquiry import Saved, Wish
 from kx.crm.negotiation.locks import ensure_discussed, ensure_not_locked
@@ -65,6 +65,7 @@ class _Ask:
     basis: str | None
     channel: str
     words: str
+    said_at: datetime | None = None
 
 
 async def evaluate_counter(
@@ -78,9 +79,10 @@ async def evaluate_counter(
     actor: Actor,
     basis: str | None = None,
     words: str = "",
+    said_at: datetime | None = None,
 ) -> CounterVerdict:
     """Answer a buyer's counter-offer; every answer is a recorded round (the deal row is locked). `words`:
-    their message, for the person who may have to decide."""
+    their message, for the person who may have to decide; `said_at`: when they wrote it."""
     deal = await deal_svc.get_deal(session, deal_id, lock=True)
     ensure_discussed(deal)
     await ensure_not_locked(session, deal)
@@ -89,7 +91,7 @@ async def evaluate_counter(
     s = await deps.settings.get(session)
     before = await quotes.order_now(session, deps, deal)
     await _ensure_open(session, deal, before)
-    ask = _Ask(ask_unit_price, basis, channel, words)
+    ask = _Ask(ask_unit_price, basis, channel, words, said_at)
     saved = await _with_quantity(session, deps, deal, before, ask_quantity, ask=ask, actor=actor)
     order = before if saved is None else saved.order
     change = None if saved is None else _said(saved)
@@ -112,6 +114,8 @@ async def evaluate_counter(
     if line.unit_price is None:  # the salesperson prices this quantity already: their price goes with it
         await enquiry.note_price(session, deps, deal, order, ask_unit_price, words=words, actor=actor)
         return _with_a_person(order.currency, "no_price", _K.CHANGE_REQUEST, change)
+    if await _before_our_offer(session, deal, order, ask):
+        return _stands(line, order.currency, OFFER_NOT_READ).model_copy(update={"change": change})
     if s.pricing_mode == "price_list":
         verdict = _in_range(state, line, ask, order.currency)
     else:
@@ -119,8 +123,8 @@ async def evaluate_counter(
         assert cost is not None
         old = cost_mode.replace_base(cost.state, held)
         verdict = cost_mode.counter(old, ask_unit_price, ask_quantity)
-    if verdict.kind is _K.NEEDS_MANAGER and await _just_decided(session, deal, line, ask_unit_price):
-        verdict = _managers_price(line, order.currency)
+    if verdict.kind is _K.NEEDS_MANAGER and await _just_decided(session, deal, order, ask_unit_price):
+        verdict = _stands(line, order.currency, MANAGER_STANDS)
     verdict = verdict.model_copy(update={"quantity": line.quantity, "change": change})
     await _record_round(
         session,
@@ -248,32 +252,71 @@ def _in_range(state: RangeState | None, line: OrderLine, ask: _Ask, currency: st
 
 
 MANAGER_STANDS: Final = "manager_price_stands"
+OFFER_NOT_READ: Final = "offer_not_read"
+_READS_IN: Final = timedelta(seconds=2)  # nobody reads our offer and answers it faster
 
 
-async def _just_decided(session: AsyncSession, deal: Deal, line: OrderLine, ask: Decimal | None) -> bool:
-    """30 Dec (live check): "why 305, I asked for 300", seconds after the manager had looked at the 300, went
-    to them as a second request. The first time, the AI says that this is their answer; a buyer who insists
-    after that is the manager's again."""
+async def _last_round(session: AsyncSession, deal: Deal) -> NegotiationRound | None:
     newest = select(NegotiationRound).where(NegotiationRound.deal_id == deal.id)
-    last = (
-        await session.execute(newest.order_by(NegotiationRound.round_no.desc()).limit(1))
-    ).scalar_one_or_none()
-    return (
-        last is not None
-        and last.verdict == "exception"
-        and last.offered_unit_price == line.unit_price
-        and last.offered_quantity == line.quantity
-        and (ask is None or line.unit_price is None or ask < line.unit_price)
+    return await session.scalar(newest.order_by(NegotiationRound.round_no.desc()).limit(1))
+
+
+async def _just_decided(session: AsyncSession, deal: Deal, order: Order, ask: Decimal | None) -> bool:
+    """30 Dec (live check): "why 305, I asked for 300", seconds after the manager had looked at the 300, went
+    to them as a second request, and so did "why not?" after their no. The first time, the AI says that this
+    is our answer. Whoever insists after that, offers more, or asks for another product or quantity, is the
+    manager's again."""
+    line, decided = order.main, await change_requests.last_decision(session, deal)
+    if line is None or decided is None or decided.closed_at is None:
+        return False
+    if ask is not None and line.unit_price is not None and ask >= line.unit_price:
+        return False
+    last = await _last_round(session, deal)
+    if last is not None and last.at > decided.closed_at:
+        return False
+    looked_at, now = decided.ask or {}, enquiry.ask_of(order, ask).as_json()
+    given = last is not None and last.verdict == "exception" and last.offered_quantity == line.quantity
+    if any(looked_at.get(k) not in (None, now[k]) for k in ("product", "unit", "pieces_per_unit")):
+        return False
+    if looked_at.get("quantity") not in (None, now["quantity"]) and not given:
+        return False
+    theirs = looked_at.get("unit_price")
+    return ask is None or (theirs is not None and ask <= Decimal(str(theirs)))
+
+
+async def _before_our_offer(session: AsyncSession, deal: Deal, order: Order, ask: _Ask) -> bool:
+    """30 Dec (live check): "can you do 300 per unit?", and while we wrote that we can do 336, "we order
+    every month". The second message answered nothing: the buyer had not read our offer, and the AI gave them
+    the 300 at once. The same after our yes to their price, and for fewer units. A better figure of theirs
+    (a higher price, more units) still counts."""
+    line, last = order.main, await _last_round(session, deal)
+    if ask.said_at is None or line is None or last is None or last.offered_unit_price is None:
+        return False
+    if order.version is None or last.quote_version_id != order.version.id:
+        return False  # they had another quotation since
+    if last.offered_quantity is not None and (line.quantity or 0) > last.offered_quantity:
+        return False
+    before = last.buyer_ask_unit_price
+    if ask.unit_price is not None:
+        ours = line.unit_price is not None and ask.unit_price >= line.unit_price
+        if ours or before is None or ask.unit_price > before:
+            return False
+    told = select(func.min(TimelineEvent.at)).where(
+        TimelineEvent.deal_id == deal.id, TimelineEvent.kind == "message_out", TimelineEvent.at >= last.at
     )
+    sent = await session.scalar(told)
+    return sent is None or ask.said_at <= sent + _READS_IN
 
 
-def _managers_price(line: OrderLine, currency: str) -> CounterVerdict:
+def _stands(line: OrderLine, currency: str, reason: str) -> CounterVerdict:
+    """The price they have from us, once more."""
     return CounterVerdict(
         kind=_K.COUNTER,
         offer_unit_price=line.unit_price,
         currency=currency,
         concessions_left=0,
-        reason=MANAGER_STANDS,
+        reason=reason,
+        quantity=line.quantity,
         pieces_per_unit=line.pieces_per_unit if line.pieces_per_unit > 1 else None,
         unit=line.unit,
     )

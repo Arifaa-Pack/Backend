@@ -12,7 +12,7 @@ from typing import Final
 
 __all__ = ["COUNTED", "counted_in", "measure_word", "pack_of", "per_words", "quantity_words"]
 
-_PIECE: Final = frozenset({"", "pc", "pcs", "piece", "pieces", "units"})
+_PIECE: Final = frozenset({"", "pc", "pcs", "piece", "pieces"})
 # "21 units", "60 kg", "1,000 pcs": a number with what it counts right after it, as buyers write it
 COUNTED: Final = re.compile(
     r"(\d[\d,.]*)\s*-?\s*(?:pcs|pieces?|units?|rolls?|cartons?|kgs?|قطعة|قطع|وحدة|وحدات|كرتون|كراتين|رول|كيلو|كجم)\b",
@@ -21,7 +21,13 @@ COUNTED: Final = re.compile(
 _PACK: Final = re.compile(
     r"(?<![\w.])(\d+(?:\.\d+)?)\s*[*x\u00d7]\s*(\d+(?:\.\d+)?)\s*(PCS|PIECES|PC|KGS?)\b", re.I
 )
-_SINGULAR: Final[dict[str, str]] = {"kgs": "kg", "rolls": "roll", "cartons": "carton", "packets": "packet"}
+_SINGULAR: Final[dict[str, str]] = {
+    "kgs": "kg",
+    "rolls": "roll",
+    "cartons": "carton",
+    "packets": "packet",
+    "units": "unit",  # a line not matched to an item yet counts the buyer's units, never pieces (30 Dec)
+}
 
 
 def counted_in(text: str) -> frozenset[Decimal]:
@@ -40,7 +46,7 @@ def pack_of(packing: str | None) -> tuple[Decimal, str] | None:
 
 
 def measure_word(unit: str | None) -> str:
-    """The one thing a price of a line in `unit` is for: "piece", "kg", "roll", "carton"."""
+    """The one thing a price of a line in `unit` is for: "piece", "unit", "kg", "roll", "carton"."""
     word = (unit or "").strip().lower()
     return "piece" if word in _PIECE else _SINGULAR.get(word, word)
 
@@ -56,7 +62,8 @@ def per_words(pieces_per_unit: int = 1, unit: str | None = "pcs", *, short: bool
 def quantity_words(quantity: Decimal, pieces_per_unit: int = 1, unit: str | None = "pcs") -> str:
     """ "6 units (6,000 pcs)" for an item sold in packs, else "6,000 pcs" or "7.5 kg"."""
     if pieces_per_unit <= 1:
-        return f"{_num(quantity)} {unit or 'pcs'}"
+        word = "unit" if unit == "units" and quantity == 1 else unit or "pcs"
+        return f"{_num(quantity)} {word}"
     word = "unit" if quantity == 1 else "units"
     base = "pcs" if unit in (None, "", "units") else unit  # the AI's view of a line in packs says "units"
     return f"{_num(quantity)} {word} ({_num(quantity * pieces_per_unit)} {base})"

@@ -51,14 +51,15 @@ from kx.agents.graphs.reading import (
 )
 from kx.agents.guard import delivery, lids
 from kx.agents.guard.claims import without_unnamed
-from kx.agents.guard.promises import left_to_team
+from kx.agents.guard.promises import left_to_team, names_quotation
 from kx.agents.llm.service import ModelSet
 from kx.agents.roles.registry import Phrase, team_member
 from kx.agents.runtime.context import AgentContext, OfferMade
 from kx.agents.runtime.middleware import order_facts
 from kx.agents.runtime.next_step import at_our_factory
-from kx.agents.runtime.order_summary import Summary, names_all, new_values, without_code
+from kx.agents.runtime.order_summary import Summary, figures, names_all, new_values, without_code
 from kx.agents.runtime.questions import without_repeats
+from kx.agents.runtime.tidy import not_the_best
 from kx.core.causes import FIXES
 from kx.core.contact_text import in_country
 from kx.core.contracts import (
@@ -113,8 +114,13 @@ _COUNTER_HOW: Final[dict[str, str]] = {
     "only from the buyer or from our quotation.",
     # 30 Dec (live check): "why 305, I asked for 300", seconds after our manager's answer
     "manager_price_stands": "They come back to the price they named, which we have just looked at for them. "
-    "Say warmly that we looked at their wish and that this is what we can do for their quantity, and ask "
-    "whether you should prepare the final quotation at this price.",
+    "Say warmly that we looked at their wish and that this is what we can do for their quantity (when the "
+    "chat gives a reason for it, say that reason again in other words), and ask whether you should prepare "
+    "the final quotation at this price.",
+    # 30 Dec (live check): a second message written before our offer had arrived
+    "offer_not_read": "They wrote this before they had read our offer. React warmly to what they tell you, "
+    "in a few words, then say our price for them once more and ask whether you should prepare the final "
+    "quotation at this price.",
     "ask_for_target": "They named no figure: ask which price they have in mind, or whether they could take a "
     "larger quantity or order today.",
 }
@@ -539,7 +545,7 @@ async def _priced(ctx: AgentContext, text: str, read: Reading, did: Did) -> Did:
     basis = None if ask.basis == "none" else ask.basis  # D67: the AI's judgement, the CRM's rules
     try:
         verdict = await ctx.gateway.evaluate_counter(
-            ctx.deal_id, ask.ask_unit_price, quantity, ctx.channel, basis, words=text
+            ctx.deal_id, ask.ask_unit_price, quantity, ctx.channel, basis, words=text, said_at=ctx.said_at
         )
     except RuleViolation as exc:
         return await _refused(ctx, text, read, did, exc)
@@ -675,6 +681,8 @@ class _Writer:
         if order is None or not order.complete:
             return self._shown(self.summary.now(), ask=False)
         changes = _said_changes(did)
+        if not changes and (updated := self.summary.updated(order)):  # 30 Dec: our own words, no other
+            return self._shown(updated)
         line = self.summary.changed(changes, order)  # nothing changed: "Great, Rohi! Here are the terms:"
         say = _SAY_CHANGED if changes else _SAY_AGREED
         return await self._first_line(self._shown(line), say, new_values(changes))
@@ -713,8 +721,17 @@ class _Writer:
         promised = left_to_team(written) or delivery.promises(
             written, delivery.Confirmed.of(self.ctx.deal, ())
         )
+        # 30 Dec (live check): "Your final quotation is being prepared now", above our question
+        early = asks and names_quotation(written)
         fits = short and names_all(written, values) and not lids.lid_claims(written, self.ctx.deal)
-        return written if fits and not promised else line
+        return written if fits and not (promised or early or self._strays(written, line, values)) else line
+
+    def _strays(self, written: str, line: str, values: Sequence[str]) -> bool:
+        """A figure that is neither in our line, a new value nor a product's name: "your 10 aluminium pots"
+        for 10 units of 76."""
+        order = self.ctx.deal.order
+        names = [ln.description for ln in order.lines] if order is not None else []
+        return bool(figures(written) - figures(" ".join((line, *values, *names))))
 
     def _thanks(self) -> str:
         """After the clear yes: one fixed thank-you with the salesperson and the enquiry reference ID (#374),
@@ -802,7 +819,7 @@ class _Writer:
         safe = f"{said} {ctx.prompts.phrase(Phrase.OFFER_QUESTION, ctx.language)}"
         # the prices they already have from us may be named too
         allowed = (_offer_price(v), *ctx.deal.allowed_prices)
-        reply = await self._compose(f"{offer} {ask_next} {_SELL}", allowed, safe=safe)
+        reply = not_the_best(await self._compose(f"{offer} {ask_next} {_SELL}", allowed, safe=safe))
         if not _says_offer(reply, v):
             # #243 (17 Dec live test): the CRM recorded this offer, so the buyer must read it before they can
             # accept it ("your last offer"); the fixed words go first when the model's reply left it out

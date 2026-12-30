@@ -486,12 +486,12 @@ async def _latest_deal(session: AsyncSession, contact: Contact) -> Deal | None:
     visit = visitors.guest_visit(contact)
     whose = Deal.primary_contact_id == contact.id if visit is None else visitors.reachable(visit)
     order = (
-        Deal.deleted_at.is_(None).desc(),
         Deal.stage.in_([s.value for s in OPEN_STAGES]).desc(),
         deal_svc.has_product().desc(),
         Deal.created_at.desc(),
     )
-    return (await session.execute(select(Deal).where(whose).order_by(*order).limit(1))).scalar_one_or_none()
+    live = select(Deal).where(whose, Deal.deleted_at.is_(None)).order_by(*order)  # never a deleted one
+    return (await session.execute(live.limit(1))).scalar_one_or_none()
 
 
 async def _unverified_message(session: AsyncSession, deps: CrmDeps, m: MessageReceived) -> None:
@@ -571,6 +571,8 @@ async def _deal_for_message(
         await telegram_chats.telegram_wrote(session, m.from_address_hash)
     writer = await deal_svc.contact_by_recipient_hash(session, m.from_address_hash)
     on_thread = await session.get(Deal, m.deal_ref) if m.deal_ref is not None else None
+    if on_thread is not None and on_thread.deleted_at is not None:  # 30 Dec: nobody looks at it any more
+        on_thread = None
     if on_thread is not None and (
         not proven
         or await whose_chat.goes_on(session, on_thread, writer, m.from_address_hash, actor, proves=joins)
@@ -578,7 +580,7 @@ async def _deal_for_message(
         return on_thread, writer
     if writer is None and m.contact_ref is not None:
         writer = await session.get(Contact, m.contact_ref)
-    if writer is None:
+    if writer is None or writer.deleted_at is not None:  # a buyer deleted in the CRM is a new buyer (30 Dec)
         return None, None
     if joins and visitors.guest_visit(writer) is None:
         await visitors.join_who_wrote(session, writer, m.from_address_hash, actor)

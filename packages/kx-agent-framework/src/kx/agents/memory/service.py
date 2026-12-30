@@ -280,7 +280,7 @@ class TurnStore:
         conversation_id: uuid.UUID,
         buyer: Collection[uuid.UUID],
         *,
-        limit: int = 6,
+        limit: int = 10,
         only: str | None = None,
     ) -> str | None:
         """#113 rule 7: the buyer's latest turns on the deal's OTHER channels (a quantity given on WhatsApp is

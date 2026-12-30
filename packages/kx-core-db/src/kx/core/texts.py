@@ -177,6 +177,32 @@ _define(
     si="හරි{name}! මම වෙනස් කළේ: {changes}. යාවත්කාලීන කොන්දේසි මෙන්න:",
 )
 _define(
+    "ai.order_updated",
+    "ai",
+    "Our team updated your order{name}: {changes}. Here is how it stands now:",
+    "30 Dec: above the summary when a colleague changed the enquiry after the buyer read the last one. "
+    '{changes} = what is different, for example "14 units (14,000 pcs) instead of 13 units (13,000 pcs)".'
+    + _NAME,
+    ar="حدّث فريقنا طلبك{name}: {changes}. هذا هو الطلب كما هو الآن:",
+    hi="हमारी टीम ने आपका ऑर्डर अपडेट किया है{name}: {changes}। अब ऑर्डर यह है:",
+    ta="எங்கள் குழு உங்கள் ஆர்டரை மாற்றியுள்ளது{name}: {changes}. இப்போதைய ஆர்டர் இதோ:",
+    zh="我们的团队更新了您的订单{name}\uff1a{changes}。目前的订单如下\uff1a",
+    si="අපගේ කණ්ඩායම ඔබේ ඇණවුම යාවත්කාලීන කළා{name}: {changes}. දැන් ඇණවුම මෙසේය:",
+)
+_define(
+    "ai.order_team_note",
+    "ai",
+    "Please note, our team updated your order: {changes}.",
+    "30 Dec: between the summary and its question when another line stands above it (the buyer changed "
+    "something too, or asked for an overview) and a colleague changed the enquiry since the buyer last read "
+    "it. {changes} = what is different.",
+    ar="يرجى الملاحظة أن فريقنا حدّث طلبك: {changes}.",
+    hi="कृपया ध्यान दें, हमारी टीम ने आपका ऑर्डर अपडेट किया है: {changes}।",
+    ta="கவனிக்கவும், எங்கள் குழு உங்கள் ஆர்டரை மாற்றியுள்ளது: {changes}.",
+    zh="请注意\uff0c我们的团队更新了您的订单\uff1a{changes}。",
+    si="කරුණාවෙන් සලකන්න, අපගේ කණ්ඩායම ඔබේ ඇණවුම යාවත්කාලීන කළා: {changes}.",
+)
+_define(
     "ai.order_kept",
     "ai",
     "Of course{name}, we keep the quotation as it was sent. Here are the terms:",

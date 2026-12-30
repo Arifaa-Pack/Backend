@@ -596,9 +596,12 @@ _EMAIL_COPY: Final[dict[str, str]] = {
     "in one short sentence; never promise when, and never say what we have on record.",
     "unconfirmed": "Not sent yet: a quotation goes only to an email address the buyer has confirmed. The "
     "address is shown to them under your reply, with the question whether it is right: do not ask it "
-    "yourself and do not repeat the address. Say in one short sentence that the email goes out as soon as "
-    "they confirm it.",
+    "yourself and do not repeat the address. Say in one short sentence that the email goes out {when}.",
 }
+_NOTHING_TO_COPY: Final = (  # 30 Dec (live check): "once you confirm the address shown below", and none was
+    "Nothing to do: they chose email, so the quotation goes there by itself once our team has approved it. "
+    "Say nothing about confirming an address, and never that it goes out now."
+)
 
 
 @tool
@@ -607,7 +610,16 @@ async def quote_by_email_too(runtime: Runtime) -> str:
     and by email", "send it to my email too"; #148). The same approved quotation then also goes by email. Not
     for a buyer who wants email INSTEAD of this channel: save that with set_contact preferred_channel."""
     ctx = runtime.context
-    return _EMAIL_COPY[await ctx.gateway.quote_by_email_too(ctx.deal_id, ctx.spec.role)]
+    deal = await ctx.gateway.deal_context(ctx.deal_id)
+    chosen = deal.contact.preferred_channel == "email" and deal.contact.has_email and not deal.contact.guest
+    if chosen and deal.latest_quote is None:
+        return _NOTHING_TO_COPY
+    outcome = await ctx.gateway.quote_by_email_too(ctx.deal_id, ctx.spec.role)
+    sent = deal.latest_quote is not None
+    when = (
+        "as soon as they confirm it" if sent else "once our team approved the quotation and they confirmed it"
+    )
+    return _EMAIL_COPY[outcome].format(when=when)
 
 
 @tool

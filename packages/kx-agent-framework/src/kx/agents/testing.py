@@ -391,6 +391,9 @@ class FakeCrmGateway:
         self.answers: list[tuple[str | None, str | None]] = []  # a card's AI answer and the message before
         self.english: dict[int, str] = {}  # #323: the English saved per timeline line
         self.bases: list[str | None] = []  # D67: what each counter was tied to
+        self.said_at: list[datetime | None] = []  # when the buyer wrote each counter
+        self.notes: list[str] = []  # what our salesperson reads on the deal
+        self.left_at: list[datetime | None] = []  # when each message goes out, if it is kept back
         self.variants: dict[str, tuple[VariantView, ...]] = {}  # website product id -> its ERP items (D61)
         # #115 (D6b): the buyer's other deals, opened during a test (`deal` stays the live primary deal: tests
         # replace it to change what the AI sees)
@@ -655,8 +658,10 @@ class FakeCrmGateway:
         basis: str | None = None,
         *,
         words: str = "",
+        said_at: datetime | None = None,
     ) -> CounterVerdict:
         self.calls.append(("evaluate_counter", ask_unit_price))
+        self.said_at.append(said_at)
         self.asks.append((ask_unit_price, ask_quantity))
         self.bases.append(basis)
         self.heard.append(words)
@@ -818,6 +823,7 @@ class FakeCrmGateway:
 
     async def add_timeline(self, deal_id: uuid.UUID, kind: str, summary: str, actor: AiRole) -> None:
         self.calls.append(("add_timeline", kind))
+        self.notes.append(summary)
 
     async def record_message(
         self,
@@ -826,8 +832,11 @@ class FakeCrmGateway:
         channel: Channel,
         text: str,
         actor: AiRole,
+        *,
+        at: datetime | None = None,
     ) -> None:
         self.calls.append(("record_message", direction))
+        self.left_at.append(at)
 
     async def save_english(self, line_id: int, original: str, english: str) -> bool:
         self.calls.append(("save_english", line_id))

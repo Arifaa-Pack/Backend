@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
+from kx.agents.llm.service import ModelSet
 from kx.agents.runtime.context import AgentContext
 from kx.agents.runtime.next_step import SENT_ON, WEBSITE_CHANNELS
 from kx.agents.runtime.runs import UsageMeter
@@ -34,6 +35,53 @@ CHANNEL_READ: Final = (
     "answer to our question. Set chosen=false when that message says nothing about it, only gives a name, a "
     "number or an address, says no to it, or asks for a copy {new} as well."
 )
+
+
+# 30 Dec (live check): "email me at ravi@..." and "ravi@..." after "WhatsApp, email or Telegram?" were now and
+# then noted as an address only: the deal waited in New for a channel the buyer had already chosen
+ANSWER_READ: Final = (
+    "You read where a buyer wants our quotation and our messages. {asked} This chat is {here}. Answer with "
+    "the channel the buyer's message below chooses, in any words or language.\n"
+    "- When we asked where to send it, an email address alone means email and a phone number alone means "
+    "WhatsApp.\n"
+    "- this_chat: they want it here, where they are writing now.\n"
+    "- none: the message does not say where. An address or a number they only introduce themselves with, "
+    "without our question, chooses nothing, and neither does the address of somebody else."
+)
+
+
+class ChannelAnswer(BaseModel):
+    """The FAST reading of the first choice of a channel."""
+
+    channel: Literal["whatsapp", "email", "telegram", "this_chat", "none"] = Field(
+        description="where the message says our quotation should go; none when it does not say"
+    )
+
+
+async def first_choice(model: ModelSet, ctx: AgentContext, question: str | None, text: str) -> str | None:
+    """The channel this message chooses, for a buyer who has not chosen one yet; None: none, or the reading
+    failed (the AI may still save it with its tool)."""
+    asked = f'We just asked: "{question}"' if question else "We have not asked where to send them."
+    here = f"on {_NAMES[ctx.channel]}" if ctx.channel in _NAMES else "on our website"
+    try:
+        async with asyncio.timeout(READ_SECONDS):
+            read = await model.structured(ChannelAnswer).ainvoke(
+                [SystemMessage(ANSWER_READ.format(asked=asked, here=here)), HumanMessage(text.strip()[:500])],
+                {"callbacks": [UsageMeter(ctx.log)], "run_name": "channel_answer_read"},
+            )
+        chosen = ChannelAnswer.model_validate(read).channel
+    except Exception as exc:
+        log.warning(
+            "turn.channel_answer_read_failed",
+            error=type(exc).__name__,
+            cause="channel_choice_read_failed",
+            fix=FIXES["channel_choice_read_failed"],
+        )
+        return None
+    log.info("turn.channel_answer_read", chosen=chosen, asked=question is not None)
+    if chosen == "this_chat":
+        return ctx.channel if ctx.channel in _NAMES else None
+    return None if chosen == "none" else chosen
 
 
 class ChannelChoice(BaseModel):
@@ -101,4 +149,11 @@ def channel_said(ctx: AgentContext, before: ContactView, now: ContactView) -> st
     return said
 
 
-__all__ = ["CHANNEL_READ", "ChannelChoice", "channel_said", "only_their_choice"]
+__all__ = [
+    "CHANNEL_READ",
+    "ChannelAnswer",
+    "ChannelChoice",
+    "channel_said",
+    "first_choice",
+    "only_their_choice",
+]

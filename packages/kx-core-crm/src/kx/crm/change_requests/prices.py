@@ -18,6 +18,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Final, Literal
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from kx.core import events as ev
@@ -78,6 +79,13 @@ class Ask:
 async def price_card(session: AsyncSession, deal: Deal, *, lock: bool = True) -> ChangeRequest | None:
     """The open price request of the deal, locked unless it is only read."""
     return await open_card(session, deal.id, "price", lock=lock)
+
+
+async def last_decision(session: AsyncSession, deal: Deal) -> ChangeRequest | None:
+    """The newest price request of the deal, when the manager or the MD answered it: with a price, or a no."""
+    stmt = select(ChangeRequest).where(ChangeRequest.deal_id == deal.id, ChangeRequest.type == "price")
+    newest = await session.scalar(stmt.order_by(ChangeRequest.created_at.desc()).limit(1))
+    return newest if newest is not None and newest.status in ("resolved", "declined") else None
 
 
 async def ask_price(

@@ -48,6 +48,10 @@ async def goes_on(
 ) -> bool:
     """May this message go on with the enquiry its thread names? `proves=False` (a stop): the buyer who asks
     us to stop does not take over the enquiry of whoever typed their number."""
+    if deal.deleted_at is not None or (await service.contact_of(session, deal)).deleted_at is not None:
+        # 30 Dec (live check): the enquiry, or its buyer, was deleted in the CRM. The AI is off there and
+        # nobody looks at it, so a buyer who wrote again got no answer
+        return False
     if writer is None or writer.deleted_at is not None:  # nobody else's (staff changed the address, say)
         return True
     if writer.id == deal.primary_contact_id:
@@ -79,7 +83,8 @@ async def deal_of_chat(
     deal = await session.get(Deal, on_thread) if on_thread is not None else None
     if deal is None or not await goes_on(session, deal, writer, address_hash, actor):
         if deal is not None:
-            log.info("chat.enquiry_of_another", deal_ref=str(deal.id), channel=channel)
+            why = "deleted" if deal.deleted_at is not None else "another_buyer"
+            log.info("chat.enquiry_not_theirs", deal_ref=str(deal.id), channel=channel, why=why)
         deal = await service.resolve_deal(session, channel, address, None, actor, current=current)
         writer = await service.contact_by_recipient_hash(session, address_hash)  # maybe made just now
     return Chat(

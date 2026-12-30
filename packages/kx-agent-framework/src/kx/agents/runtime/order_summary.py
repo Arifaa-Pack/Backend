@@ -47,6 +47,9 @@ _ITEM: Final[dict[str, str]] = {
     "zh": "{product}\uff1a{amount}",
 }
 _FOR: Final[dict[str, str]] = {"en": "{price} for {amount}", "ar": "{price} لـ {amount}"}
+# 3 to 10 of something is said in the plural in Arabic: "10 وحدات", "12 وحدة"
+_FEW_AR: Final = re.compile(r"(?<![\d.,])(10|[3-9]) (وحدة|قطعة)(?!\w)")
+_PLURAL_AR: Final = {"وحدة": "وحدات", "قطعة": "قطع"}
 _PER_UNIT: Final[dict[str, str]] = {
     "ar": "للوحدة ({pieces} قطعة)",
     "hi": "प्रति यूनिट ({pieces} pcs)",
@@ -54,8 +57,9 @@ _PER_UNIT: Final[dict[str, str]] = {
     "zh": "每单位 ({pieces} pcs)",
     "si": "ඒකකයකට ({pieces} pcs)",
 }
-# what our own words for an amount or a wait say in Arabic
+# what our own words for an amount or a wait say in Arabic. 30 Dec (live check): "AED 354.00 per وحدة"
 _IN_AR: Final = (
+    *((f" per {word}", f" لكل {arabic}") for word, arabic in (*MEASURE_AR.items(), ("piece", "قطعة"))),
     (" units", " وحدة"),
     (" unit", " وحدة"),
     (" pcs", " قطعة"),
@@ -121,6 +125,31 @@ _NOTED: Final[dict[str, dict[str, str]]] = {
 }
 
 
+# 30 Dec (live check): what our team changed since the buyer last read the order
+_BY_US: Final[dict[str, dict[str, str]]] = {
+    "en": _NOTED["en"]
+    | {
+        "added": "{now} added",
+        "removed": "{now} taken off",
+        "unit_price": "the price is now {now} instead of {was}",
+        "price_of": "the price of {product} is now {now} instead of {was}",
+    },
+    "ar": _NOTED["ar"]
+    | {
+        "removed": "بدون {now}",
+        "unit_price": "السعر الآن {now} بدلاً من {was}",
+        "price_of": "سعر {product} الآن {now} بدلاً من {was}",
+    },
+}
+# the other languages name only the new values; an item that is gone has none
+_TAKEN_OFF: Final[dict[str, str]] = {
+    "hi": "{now} हटाया गया",
+    "ta": "{now} நீக்கப்பட்டது",
+    "zh": "已移除{now}",
+    "si": "{now} ඉවත් කරන ලදී",
+}
+
+
 def lang(language: str) -> str:
     return language.split("-", 1)[0].lower()
 
@@ -182,6 +211,17 @@ class Summary:
         said = self._each(changes, order, _CHANGED, date=long_date)
         return self.say(Phrase.ORDER_CHANGED, changes=self._listed(said)) if said else self.agreed()
 
+    def updated(self, order: OrderView) -> str:
+        """What a colleague changed since the buyer last read the order, above the rows; "" when nothing."""
+        said = self._each(order.by_our_team, order, _BY_US, date=long_date)
+        return self.say(Phrase.ORDER_UPDATED, changes=self._listed(said)) if said else ""
+
+    def team_note(self, order: OrderView) -> str:
+        """The same between the rows and the question, when another line stands above them: beside the buyer's
+        own change, in an overview, after "no, leave it"."""
+        said = self._each(order.by_our_team, order, _BY_US, date=long_date)
+        return self.say(Phrase.ORDER_TEAM_NOTE, changes=self._listed(said)) if said else ""
+
     def noted(self, changes: Sequence[Changed], order: OrderView | None) -> str:
         """ "Noted, Rizu: delivery by Saturday 9 January 2027.": always the full date (fix.md 29, 31)."""
         said = self._each(changes, order, _NOTED, date=full_date)
@@ -220,16 +260,17 @@ class Summary:
         )
 
     # ------------------------------------------------------------------ the rows
-    def block(self, order: OrderView, *, ask: bool, beside: Sequence[str] = ()) -> str:
-        """The rows of the order (and `beside`, the contact details the same question asks about), then the
-        question for a clear yes (`ask`), else what our team decides first."""
+    def block(self, order: OrderView, *, ask: bool, beside: Sequence[str] = (), note: str = "") -> str:
+        """The rows of the order (and `beside`, the contact details the same question asks about), what our
+        team changed in it (`note`), then the question for a clear yes (`ask`), else what our team decides
+        first."""
         if ask:
             end = self.question(order)
         else:
             end = self.waiting(order) if self.spoken else "\n".join(self._waits(order))
         parts = [self.rows(order), beside]
         said = [_sentences(p) if self.spoken else "\n".join(p) for p in parts]
-        return self.sep.join(x for x in (*said, end) if x)
+        return self.sep.join(x for x in (*said, note, end) if x)
 
     def question(self, order: OrderView) -> str:
         key = Phrase.ORDER_QUESTION_FIRST if order.kind == "first" else Phrase.ORDER_QUESTION
@@ -347,6 +388,7 @@ class Summary:
         if lang(self.language) == "ar":
             for ours, theirs in _IN_AR:
                 text = text.replace(ours, theirs)
+            text = _FEW_AR.sub(lambda m: f"{m.group(1)} {_PLURAL_AR[m.group(2)]}", text)
         return text
 
     def _to_buyer(self, waits: str) -> str:
@@ -373,7 +415,9 @@ class Summary:
         now = c.now if c.day is None else written(c.day, self.language)
         now, was = self._ours(now), self._ours(c.was or "")
         if words is None:
-            return now
+            return (
+                now if c.field != "removed" else _TAKEN_OFF.get(lang(self.language), "{now}").format(now=now)
+            )
         key: str = c.field
         if c.field == "collection":
             key = "deliver" if c.now == "delivery" else "collect"
@@ -381,6 +425,8 @@ class Summary:
         if c.field == "quantity":
             was, now = _from_to(was, now) if not full else (was, now)
             key = "quantity_of" if product else "quantity"
+        if c.field == "unit_price" and product and "price_of" in words:
+            key = "price_of"
         if not was and "{was}" in words[key]:  # nothing was said before it
             return now if product is None else words["quantity_of"].split("{now}")[0] + now
         return words[key].format(now=now, was=was, product=product or "")
@@ -400,16 +446,22 @@ def _product_of(order: OrderView | None, line_no: int | None) -> str | None:
     """The product of the line, when the order has several; None for the only one."""
     if order is None or line_no is None or len(order.lines) < 2:
         return None
-    line = next((ln for ln in order.lines if ln.line_no == line_no), None)
+    # before the quotation the lines have no number of their own: their place on the order
+    line = next((ln for n, ln in enumerate(order.lines, start=1) if (ln.line_no or n) == line_no), None)
     return None if line is None else without_code(line.description)
 
 
 def _from_to(was: str, now: str) -> tuple[str, str]:
     """ "from 2 to 3 units", "from 40 to 60 kg": the unit once, without the pieces beside it."""
     a, b = _AMOUNT.fullmatch(was), _AMOUNT.fullmatch(now)
-    if a is None or b is None or a.group(2).rstrip("s") != b.group(2).rstrip("s"):
+    if a is None or b is None or _one_of(a.group(2)) != _one_of(b.group(2)):
         return was, now
     return a.group(1), f"{b.group(1)} {b.group(2)}"
+
+
+def _one_of(word: str) -> str:
+    """ "unit" of "units", in Arabic too."""
+    return next((one for one, many in _PLURAL_AR.items() if word == many), word.rstrip("s"))
 
 
 def _sentences(rows: Sequence[str]) -> str:

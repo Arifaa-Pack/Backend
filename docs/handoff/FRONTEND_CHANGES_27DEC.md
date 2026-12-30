@@ -113,7 +113,7 @@ pcs" above it and "= AED 0.1127 a piece" under the box. Before, `0.10` meant per
 | Empty enquiries are hidden. The button "Chats without a product" shows them (#367) | `visits=true` on `GET /v1/deals` and `/v1/deals/buyers` | pipeline toolbar |
 | A reminder the buyer asked for is a task, "Contact the buyer" (#378) | task kind `callback` | Inbox |
 | Priced items the website does not show, with a form to link them (#381; manager and admin) | `website_warning` on the product (`not_linked`, `not_published`), `PUT /v1/catalogue/products/{sku}/website-link` | Products |
-| A new editable text, "Asking whether to revise the quotation" | `ai.change_read_back` in the texts list | Message texts, by itself |
+| A new editable text, "Asking whether to revise the quotation" (gone again since 28 Dec: the order summary asks for the yes) | `ai.change_read_back` in the texts list | Message texts, by itself |
 
 A message that never reached the buyer is now a task for the salesperson, with the reason (#382). It uses the existing
 inbox, so there is nothing to build.

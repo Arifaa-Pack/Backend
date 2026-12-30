@@ -14,7 +14,7 @@ from decimal import Decimal as D
 
 import httpx
 import pytest
-from conftest import LIST_CATEGORY, MGR_ID, PRICE_LIST_FROM, SALES_ID
+from conftest import LIST_CATEGORY, MGR_ID, PRICE_LIST_FROM
 from sqlalchemy import func, select
 from test_api_db import Auth
 from test_api_db import api as api  # noqa: PLC0414 - re-export the `api` fixture
@@ -59,6 +59,16 @@ async def _cards(dbs: Databases, deal_id: uuid.UUID) -> list[m.ChangeRequest]:
     async with dbs.transaction(CRM) as s:
         rows = await s.execute(select(m.ChangeRequest).where(m.ChangeRequest.deal_id == deal_id))
         return list(rows.scalars())
+
+
+async def _owner(dbs: Databases, deal_id: uuid.UUID) -> m.User:
+    """The salesperson the round robin gave the deal to: another one for each test."""
+    async with dbs.transaction(CRM) as s:
+        deal = await s.get(m.Deal, deal_id)
+        assert deal is not None
+        owner = await s.get(m.User, deal.owner_user_id)
+        assert owner is not None
+        return owner
 
 
 async def _line_id(gw: CrmGatewayImpl, deal_id: uuid.UUID) -> uuid.UUID:
@@ -461,7 +471,9 @@ async def test_what_the_crm_cannot_decide(databases: Databases, deps: CrmDeps) -
     (card,) = await _cards(databases, deal_id)
     assert (card.type, card.buyer_text, card.waits_for) == ("quantity", "only 5 units", "team")
     (told,) = await outbox(databases, ev.CHANGE_REQUESTED, deal_id)  # 27 Dec: the manager hears it too
-    assert told["assigned_to"]["name"] == "Sara" and [n["name"] for n in told["notify"]] == ["The Manager"]
+    owner = await _owner(databases, deal_id)
+    assert told["assigned_to"]["name"] == owner.full_name
+    assert [n["name"] for n in told["notify"]] == ["The Manager"]
     with pytest.raises(RuleViolation) as refused:  # no yes to an order without our price
         await gw.read_back_terms(deal_id, CLOSER)
     assert refused.value.extra["reason"] == "order_not_ready"
@@ -510,10 +522,10 @@ async def test_a_quantity_named_while_the_manager_decides_is_in_the_same_request
     told = (await outbox(databases, ev.STAFF_NOTICE, deal_id))[-1]
     assert told["text"].startswith("Price request: AED 100.00 per unit for 120 units (60,000 pcs) (D-")
     assert "the buyer changed it (before: AED 100.00 per unit for 100 units" in told["text"]
-    assert {n["name"] for n in told["notify"]} == {"The Manager", "Sara"} and told["card_ref"] == str(
-        price.id
-    )
-    auth.as_(Role.SALES, SALES_ID)
+    owner = await _owner(databases, deal_id)
+    assert {n["name"] for n in told["notify"]} == {"The Manager", owner.full_name}
+    assert told["card_ref"] == str(price.id)
+    auth.as_(Role.SALES, owner.id)
     listed = (await client.get("/v1/change-requests", params={"deal_id": str(deal_id)})).json()
     assert [c["type"] for c in listed] == ["price"]
     v, _ = await _latest(databases, deal_id)

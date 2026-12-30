@@ -72,7 +72,7 @@ async def test_an_english_line_costs_no_model_call() -> None:
 async def test_a_latin_line_the_model_finds_english_already_is_not_saved() -> None:
     svc, gw, model = _service([StaffEnglish(already_english=True)])
 
-    assert await svc.write_english(8, "ok thanks, send it", "ar") is False
+    assert await svc.write_english(8, "ok thanks", "ar") is False
 
     assert len(model.calls) == 1 and gw.english == {}
 

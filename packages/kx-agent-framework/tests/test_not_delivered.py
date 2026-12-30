@@ -6,6 +6,7 @@ sold by weight is said per kg. No database: the service call is replaced, as in 
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -71,6 +72,22 @@ async def test_a_reply_that_is_accepted_says_so() -> None:
     assert await deliver("Yes, we make them.", "en") is True
     (out,) = sender.sent
     assert out.subject == "Your enquiry D-1"  # an email the AI starts itself says what it is about
+
+
+async def test_a_reply_kept_back_says_when_it_leaves() -> None:
+    """30 Dec: six quick replies use up the buyer's limit, and the next one waits in the outbox."""
+    leaves = datetime(2026, 12, 30, 9, 0, 25, tzinfo=UTC)
+
+    class Holding:
+        async def send(self, request: OutboundRequest) -> uuid.UUID:
+            return uuid.uuid4()
+
+        async def leaves_at(self, message_id: uuid.UUID) -> datetime | None:
+            return leaves
+
+    _, handlers = _handlers(Holding())
+    deliver = handlers._deliver(ReplyAddress("telegram", CHAT_ID), uuid.uuid4(), "agent-reply:1")
+    assert await deliver("We can do ...", "en") == leaves
 
 
 async def test_a_quotation_outcome_with_nowhere_to_write_is_not_called_sent(

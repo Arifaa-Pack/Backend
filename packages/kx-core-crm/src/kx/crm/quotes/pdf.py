@@ -499,7 +499,7 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "Delivery",
         "needed_by": "Needed by",
         "next": "Next steps",
-        "next_text": "Our sales team is preparing your quotation. You'll receive it on WhatsApp shortly.",
+        "next_text": "Our sales team is preparing your quotation. You'll receive it shortly.",
         "no_prices": "This summary lists what you asked for. Prices follow in your quotation.",
         # #286 (16 Dec): the quantity and the packing in plain words
         "units": "units",
@@ -518,7 +518,7 @@ SUMMARY_LABELS: Final[dict[str, dict[str, str]]] = {
         "delivery": "التسليم",
         "needed_by": "مطلوب بحلول",
         "next": "الخطوات التالية",
-        "next_text": "يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك على واتساب قريباً.",
+        "next_text": "يقوم فريق المبيعات لدينا بإعداد عرض السعر. سيصلك قريباً.",
         "no_prices": "يعرض هذا الملخص ما طلبته. ستصلك الأسعار في عرض السعر.",
         "units": "وحدة",
         "packing": "التعبئة",
@@ -588,6 +588,8 @@ def _asked_for(ln: SummaryLine) -> str:
         return f"{fmt_qty(ln.quantity.normalize())} kg of {ln.description}"
     if ln.units and ln.quantity > ln.units:
         return f"{quantity_words(ln.units, int(ln.quantity / ln.units), ln.unit)} of {ln.description}"
+    if ln.unit == "units":  # not matched to an item yet: "4 Aluminium Pot & Lid, ref L" were 4 units
+        return f"{quantity_words(ln.quantity, 1, ln.unit)} of {ln.description}"
     return f"{fmt_qty(ln.quantity)} {ln.description}"
 
 
